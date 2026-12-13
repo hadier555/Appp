@@ -18,11 +18,12 @@ import {
   TRACK_COORDS,
   YARD_TOKEN_COORDS,
 } from './ludoEngine.js';
-import { get2048Style, GRID_2048 } from './merge2048Engine.js';
+import { findMergeablePairs2048, get2048Style, GRID_2048 } from './merge2048Engine.js';
 import { isPlateAttached, isScrewBlocked } from './screwSolver.js';
 import { isTubeComplete } from './solver.js';
 import { pointInPolygon, STATE_FACTIONS } from './stateWarEngine.js';
 import { AGARIO_CELL_COLORS } from './agarioEngine.js';
+import { GUN_CRATE_TYPES } from './gunBlasterEngine.js';
 
 const BLOCK_COLOR_IDS = [0, 1, 2, 4, 6, 7, 9]; // Red, Orange, Yellow, Green, Cyan, Blue, Purple
 
@@ -1864,6 +1865,10 @@ export class GameRenderer {
     }
     if (state.modeId === 'agario') {
       this.renderAgarioMode(state, dt, timeSec);
+      return;
+    }
+    if (state.modeId === 'gunblaster') {
+      this.renderGunBlasterMode(state, dt, timeSec);
       return;
     }
 
@@ -3934,19 +3939,20 @@ export class GameRenderer {
   }
 
   // -------------------------
-  // CUBE 2048 RENDERER
+  // CUBE 2048 RENDERER (Goal Strip + Pair Glow + Clickable D-Pad)
   // -------------------------
   compute2048Metrics() {
     const w = this.width;
     const h = this.height;
     const padX = 16;
-    const padBot = 46;
-    const boardSide = Math.max(220, Math.min(w - padX * 2, h - padBot - 16, 460));
+    const padTop = 44;
+    const padBot = 92;
+    const boardSide = Math.max(200, Math.min(w - padX * 2, h - padTop - padBot - 8, 430));
     const gap = Math.max(6, Math.round(boardSide * 0.025));
     const innerPad = Math.max(8, Math.round(boardSide * 0.03));
     const cellSize = (boardSide - innerPad * 2 - gap * (GRID_2048 - 1)) / GRID_2048;
     const x = (w - boardSide) / 2;
-    const y = Math.max(10, (h - padBot - boardSide) / 2 + 4);
+    const y = padTop + Math.max(4, (h - padTop - padBot - boardSide) / 2);
 
     this.cube2048Metrics = {
       x,
@@ -3968,6 +3974,16 @@ export class GameRenderer {
         if (px >= cx - m.gap * 0.5 && px <= cx + m.cellSize + m.gap * 0.5 && py >= cy - m.gap * 0.5 && py <= cy + m.cellSize + m.gap * 0.5) {
           return { r, c };
         }
+      }
+    }
+    return null;
+  }
+
+  get2048DpadAtPoint(px, py) {
+    if (!this.c2048DpadRects) return null;
+    for (const [dir, rect] of Object.entries(this.c2048DpadRects)) {
+      if (px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h) {
+        return dir;
       }
     }
     return null;
@@ -4045,6 +4061,30 @@ export class GameRenderer {
 
     ctx.drawImage(this.boardCacheCanvas, m.x - 8, m.y - 8, m.side + 16, m.side + 16);
 
+    // 2. Top Goal Strip (crystal-clear target preview above board)
+    ctx.save();
+    const goalPillW = Math.min(310, Math.max(230, m.side));
+    const goalPillH = 32;
+    const goalPillX = w / 2 - goalPillW / 2;
+    const goalPillY = Math.max(6, m.y - 40);
+    roundedRectPath(ctx, goalPillX, goalPillY, goalPillW, goalPillH, 16);
+    ctx.fillStyle = 'rgba(6, 12, 36, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 245, 212, 0.36)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    const goalMiniSize = 22;
+    const goalSp = getOrBuild2048Sprite(skin.id, state.targetTile, goalMiniSize, this.dpr);
+    ctx.fillStyle = '#E2F5FF';
+    ctx.font = '800 11.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const captionTop = state.hammerArmed ? 'Tap any cube to smash!' : 'Match same numbers (2+2=4) -> Goal:';
+    ctx.fillText(captionTop, goalPillX + 12, goalPillY + goalPillH / 2 + 0.5);
+    ctx.drawImage(goalSp.canvas, goalPillX + goalPillW - goalMiniSize - 10, goalPillY + (goalPillH - goalMiniSize) / 2, goalSp.size, goalSp.size);
+    ctx.restore();
+
     // 3. Tiles (sliding transition OR resting board with pop/spawn bounce)
     if (state.slideAnim) {
       const t = easeOutCubic(Math.min(1, state.slideAnim.progress));
@@ -4057,6 +4097,13 @@ export class GameRenderer {
         ctx.drawImage(sp.canvas, dx, dy, sp.size, sp.size);
       }
     } else {
+      const mergePairs = findMergeablePairs2048(state.board);
+      const mergeSet = new Set();
+      for (const pr of mergePairs) {
+        mergeSet.add(`${pr.r1},${pr.c1}`);
+        mergeSet.add(`${pr.r2},${pr.c2}`);
+      }
+
       for (let r = 0; r < GRID_2048; r++) {
         for (let c = 0; c < GRID_2048; c++) {
           const cell = state.board[r][c];
@@ -4073,7 +4120,53 @@ export class GameRenderer {
           } else {
             ctx.drawImage(sp.canvas, pt.x, pt.y, sp.size, sp.size);
           }
+
+          if (mergeSet.has(`${r},${c}`)) {
+            const glowAlpha = (0.4 + 0.35 * Math.sin(timeSec * 5)).toFixed(2);
+            ctx.save();
+            roundedRectPath(ctx, pt.x + 1.5, pt.y + 1.5, m.cellSize - 3, m.cellSize - 3, Math.max(8, m.cellSize * 0.2));
+            ctx.strokeStyle = `rgba(255, 255, 255, ${glowAlpha})`;
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+            ctx.restore();
+          }
         }
+      }
+
+      // Draw subtle pulsing "+" connector between matching adjacent/unobstructed pairs
+      const pairPulse = 0.55 + 0.45 * Math.sin(timeSec * 5);
+      for (const pr of mergePairs) {
+        const p1 = cellCoord(pr.r1, pr.c1);
+        const p2 = cellCoord(pr.r2, pr.c2);
+        const cx1 = p1.x + m.cellSize / 2;
+        const cy1 = p1.y + m.cellSize / 2;
+        const cx2 = p2.x + m.cellSize / 2;
+        const cy2 = p2.y + m.cellSize / 2;
+        const midX = (cx1 + cx2) * 0.5;
+        const midY = (cy1 + cy2) * 0.5;
+        ctx.save();
+        ctx.strokeStyle = `rgba(0, 245, 212, ${(0.34 + 0.25 * pairPulse).toFixed(2)})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx1, cy1);
+        ctx.lineTo(cx2, cy2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(midX, midY, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#041428';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#00F5D4';
+        ctx.stroke();
+        ctx.fillStyle = '#00F5D4';
+        ctx.font = '900 12px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+', midX, midY + 0.5);
+        ctx.restore();
       }
     }
 
@@ -4114,24 +4207,69 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 6. Subtle instruction pill below board
+    // 6. Clickable 3D D-Pad Buttons below board + Swipe tip
+    const btnDirs = ['left', 'up', 'down', 'right'];
+    const gapD = 10;
+    const bw = Math.min(68, Math.max(52, (m.side - gapD * 3) / 4));
+    const bh = 48;
+    const totalDpadW = bw * 4 + gapD * 3;
+    const startDx = w / 2 - totalDpadW / 2;
+    const dpadY = m.y + m.side + 12;
+    this.c2048DpadRects = {};
+
+    btnDirs.forEach((dir, idx) => {
+      const bx = startDx + idx * (bw + gapD);
+      const by = dpadY;
+      this.c2048DpadRects[dir] = { x: bx, y: by, w: bw, h: bh };
+      const isHinted = state.hint2048 === dir;
+
+      ctx.save();
+      // 3D beveled button shadow
+      roundedRectPath(ctx, bx, by + 3, bw, bh, 14);
+      ctx.fillStyle = isHinted ? '#007864' : 'rgba(2, 6, 22, 0.72)';
+      ctx.fill();
+
+      roundedRectPath(ctx, bx, by, bw, bh, 14);
+      const bGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+      if (isHinted) {
+        bGrad.addColorStop(0, '#00F5D4');
+        bGrad.addColorStop(1, '#00A8FF');
+      } else {
+        bGrad.addColorStop(0, 'rgba(38, 62, 130, 0.92)');
+        bGrad.addColorStop(1, 'rgba(14, 24, 64, 0.96)');
+      }
+      ctx.fillStyle = bGrad;
+      ctx.fill();
+      ctx.lineWidth = isHinted ? 2.2 : 1.5;
+      ctx.strokeStyle = isHinted ? '#FFFFFF' : 'rgba(112, 199, 255, 0.42)';
+      ctx.stroke();
+
+      // Draw crisp directional arrow vector inside button
+      const acx = bx + bw / 2;
+      const acy = by + bh / 2;
+      const rotMap = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+      ctx.translate(acx, acy);
+      ctx.rotate(rotMap[dir]);
+      ctx.fillStyle = isHinted ? '#041424' : '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-2, -10);
+      ctx.lineTo(-2, -4);
+      ctx.lineTo(-10, -4);
+      ctx.lineTo(-10, 4);
+      ctx.lineTo(-2, 4);
+      ctx.lineTo(-2, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+
     ctx.save();
-    const pillW = Math.min(260, m.side);
-    const pillY = m.y + m.side + 12;
-    roundedRectPath(ctx, w / 2 - pillW / 2, pillY, pillW, 26, 13);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(226, 232, 255, 0.85)';
-    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(200, 225, 255, 0.78)';
+    ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const caption = state.hammerArmed
-      ? 'Tap any cube on the grid to smash it!'
-      : `Swipe any direction to merge up to ${state.targetTile}!`;
-    ctx.fillText(caption, w / 2, pillY + 13);
+    ctx.fillText('Tap Arrows or Swipe to slide all cubes', w / 2, dpadY + bh + 14);
     ctx.restore();
 
     this.drawParticlesAndPopups(ctx);
@@ -4435,6 +4573,30 @@ export class GameRenderer {
         ctx.stroke();
       }
       ctx.restore();
+    }
+
+    // 4b. Smooth Active Troop Stream Conduits
+    if (state.streams && state.streams.length > 0) {
+      for (const stream of state.streams) {
+        const fromS = state.states[stream.fromId];
+        const toS = state.states[stream.toId];
+        if (!fromS || !toS) continue;
+        const p1 = this.worldToScreenStateWar(fromS.cx, fromS.cy, state);
+        const p2 = this.worldToScreenStateWar(toS.cx, toS.cy, state);
+        const fac = STATE_FACTIONS[stream.owner] || STATE_FACTIONS[1];
+
+        ctx.save();
+        ctx.strokeStyle = `${fac.light}77`;
+        ctx.lineWidth = 4.5 * badgeScale;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([7, 8]);
+        ctx.lineDashOffset = -timeSec * 44;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 5. Marching Troop Squads (Smooth 60fps Soldier Cubes in Flight)
@@ -5125,6 +5287,439 @@ export class GameRenderer {
 
     this.drawParticlesAndPopups(ctx);
   }
+
+  // -------------------------
+  // GUN BLASTER 3D TURRET & CRATES RENDERER
+  // -------------------------
+  computeGunMetrics() {
+    const w = this.width;
+    const h = this.height;
+    const padX = Math.max(8, w * 0.025);
+    const padY = 6;
+    const arenaW = Math.min(w - padX * 2, 500);
+    const arenaH = Math.max(280, h - padY * 2);
+    const x = (w - arenaW) / 2;
+    const y = padY;
+    this.gunMetrics = { x, y, w: arenaW, h: arenaH };
+    return this.gunMetrics;
+  }
+
+  renderGunBlasterMode(state, dt, timeSec) {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const skin = getSkinById('gunblaster', state.skinId);
+    const isGold = skin.id === 'gun_gold';
+    const isPlasma = skin.id === 'gun_plasma';
+
+    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    const m = this.computeGunMetrics();
+    this.updateParticlesAndPopups(dt);
+
+    const toPxX = (nx) => m.x + nx * m.w;
+    const toPxY = (ny) => m.y + ny * m.h;
+
+    // 1. Tactical Firing Range Frame & Perspective Grid
+    ctx.save();
+    roundedRectPath(ctx, m.x, m.y, m.w, m.h, 22);
+    const rangeGrad = ctx.createLinearGradient(0, m.y, 0, m.y + m.h);
+    if (isGold) {
+      rangeGrad.addColorStop(0, 'rgba(32, 20, 6, 0.88)');
+      rangeGrad.addColorStop(1, 'rgba(18, 11, 4, 0.94)');
+    } else if (isPlasma) {
+      rangeGrad.addColorStop(0, 'rgba(26, 8, 52, 0.88)');
+      rangeGrad.addColorStop(1, 'rgba(14, 4, 34, 0.94)');
+    } else {
+      rangeGrad.addColorStop(0, 'rgba(6, 18, 44, 0.88)');
+      rangeGrad.addColorStop(1, 'rgba(4, 10, 28, 0.94)');
+    }
+    ctx.fillStyle = rangeGrad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = isGold ? 'rgba(255, 212, 38, 0.45)' : isPlasma ? 'rgba(212, 56, 255, 0.48)' : 'rgba(0, 229, 255, 0.42)';
+    ctx.stroke();
+    ctx.clip();
+
+    // Subtle range grid lanes
+    ctx.strokeStyle = isGold
+      ? 'rgba(255, 212, 38, 0.08)'
+      : isPlasma
+      ? 'rgba(212, 56, 255, 0.09)'
+      : 'rgba(0, 229, 255, 0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 6; i++) {
+      const gx = m.x + (m.w * i) / 6;
+      ctx.beginPath();
+      ctx.moveTo(gx, m.y);
+      ctx.lineTo(gx, m.y + m.h);
+      ctx.stroke();
+    }
+    const scrollShift = (timeSec * 32) % 44;
+    for (let gy = m.y + scrollShift; gy < m.y + m.h; gy += 44) {
+      ctx.beginPath();
+      ctx.moveTo(m.x, gy);
+      ctx.lineTo(m.x + m.w, gy);
+      ctx.stroke();
+    }
+
+    // 2. Danger Laser Line
+    const dangerPy = toPxY(state.dangerY);
+    const dangerPulse = 0.55 + 0.45 * Math.sin(timeSec * 6.5);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 30, 86, ${(0.55 + dangerPulse * 0.4).toFixed(2)})`;
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([10, 6]);
+    ctx.lineDashOffset = -timeSec * 24;
+    ctx.beginPath();
+    ctx.moveTo(m.x + 10, dangerPy);
+    ctx.lineTo(m.x + m.w - 10, dangerPy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(255, 110, 140, ${(0.55 + dangerPulse * 0.35).toFixed(2)})`;
+    ctx.font = '900 9px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('DEFENSE LINE', m.x + m.w - 14, dangerPy - 7);
+    ctx.restore();
+
+    // 3. Laser Sight Dotted Guide from Gun
+    const gx = toPxX(state.gunX);
+    const gy = toPxY(state.gunY);
+    ctx.save();
+    ctx.strokeStyle = isGold
+      ? 'rgba(255, 215, 0, 0.28)'
+      : isPlasma
+      ? 'rgba(212, 56, 255, 0.32)'
+      : 'rgba(0, 245, 212, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(gx, gy);
+    ctx.lineTo(gx + Math.cos(state.aimAngle) * m.h * 0.78, gy + Math.sin(state.aimAngle) * m.h * 0.78);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. TNT & Air-Strike Blast Shockwaves
+    for (const bl of state.blasts) {
+      const bx = toPxX(bl.x);
+      const by = toPxY(bl.y);
+      const br = bl.r * m.w * (0.25 + bl.progress * 0.95);
+      const alpha = Math.max(0, 1 - bl.progress);
+      const bGrad = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+      bGrad.addColorStop(0, `rgba(255, 255, 210, ${(alpha * 0.85).toFixed(2)})`);
+      bGrad.addColorStop(0.45, `rgba(255, 110, 20, ${(alpha * 0.65).toFixed(2)})`);
+      bGrad.addColorStop(1, 'rgba(255, 30, 86, 0)');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(255, 230, 120, ${(alpha * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 3 * alpha;
+      ctx.beginPath();
+      ctx.arc(bx, by, br * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 5. 3D Falling Crates (Wood, Armored Steel, TNT, Ammo Drop, Mega Vault Boss)
+    for (const cr of state.crates) {
+      const cx = toPxX(cr.x);
+      const cy = toPxY(cr.y);
+      const cw = cr.w * m.w;
+      const ch = cr.h * m.h;
+      const style = GUN_CRATE_TYPES[cr.type] || GUN_CRATE_TYPES.wood;
+      const wob = cr.wobble > 0 ? Math.sin(cr.wobble * 24) * 0.08 * cr.wobble : 0;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(cr.rot + wob);
+
+      // Drop shadow
+      roundedRectPath(ctx, -cw / 2 + 2, -ch / 2 + 6, cw, ch, 10);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fill();
+
+      // 3D beveled crate body
+      roundedRectPath(ctx, -cw / 2, -ch / 2, cw, ch, 10);
+      const cGrad = ctx.createLinearGradient(0, -ch / 2, 0, ch / 2);
+      cGrad.addColorStop(0, style.light);
+      cGrad.addColorStop(0.42, style.hex);
+      cGrad.addColorStop(1, style.dark);
+      ctx.fillStyle = cGrad;
+      ctx.fill();
+
+      ctx.lineWidth = cr.type === 'boss' ? 3 : 2;
+      ctx.strokeStyle = style.border;
+      ctx.stroke();
+
+      // Type-specific surface detail
+      if (cr.type === 'wood') {
+        ctx.strokeStyle = 'rgba(72, 28, 0, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-cw / 2 + 6, -ch / 2 + 6);
+        ctx.lineTo(cw / 2 - 6, ch / 2 - 6);
+        ctx.moveTo(cw / 2 - 6, -ch / 2 + 6);
+        ctx.lineTo(-cw / 2 + 6, ch / 2 - 6);
+        ctx.stroke();
+      } else if (cr.type === 'steel') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        const rx = cw * 0.36;
+        const ry = ch * 0.32;
+        for (const [dx, dy] of [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry]]) {
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (cr.type === 'tnt') {
+        ctx.fillStyle = '#FFE600';
+        ctx.fillRect(-cw * 0.42, -9, cw * 0.84, 18);
+        ctx.fillStyle = '#520014';
+        ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('TNT', 0, 0.5);
+      } else if (cr.type === 'ammo') {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(2, -10);
+        ctx.lineTo(-5, 1);
+        ctx.lineTo(0, 1);
+        ctx.lineTo(-2, 10);
+        ctx.lineTo(5, -1);
+        ctx.lineTo(0, -1);
+        ctx.closePath();
+        ctx.fill();
+      } else if (cr.type === 'boss') {
+        ctx.fillStyle = '#FFE600';
+        ctx.font = '900 10px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MEGA VAULT', 0, -ch * 0.22);
+      }
+
+      // Hit white flash
+      if (cr.hitFlash > 0) {
+        roundedRectPath(ctx, -cw / 2, -ch / 2, cw, ch, 10);
+        ctx.fillStyle = `rgba(255, 255, 255, ${(cr.hitFlash * 0.52).toFixed(2)})`;
+        ctx.fill();
+      }
+
+      // HP badge pill
+      const hpVal = Math.max(1, Math.ceil(cr.hp));
+      if (cr.type === 'boss') {
+        const bw = cw * 0.8;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        roundedRectPath(ctx, -bw / 2, ch * 0.14, bw, 10, 5);
+        ctx.fill();
+        ctx.fillStyle = '#FFE600';
+        roundedRectPath(ctx, -bw / 2 + 1.5, ch * 0.14 + 1.5, Math.max(4, (bw - 3) * (cr.hp / cr.maxHp)), 7, 4);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(hpVal), 0, -1);
+      } else if (cr.type !== 'tnt') {
+        const badgeW = 24;
+        roundedRectPath(ctx, -badgeW / 2, -ch / 2 - 7, badgeW, 15, 7);
+        ctx.fillStyle = 'rgba(6, 12, 32, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = style.border;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 10px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(hpVal), 0, -ch / 2 + 0.5);
+      }
+
+      ctx.restore();
+    }
+
+    // 6. Falling Power-Up Orbs (3X Spread / Rapid / Pierce)
+    for (const pk of state.pickups) {
+      const px = toPxX(pk.x);
+      const py = toPxY(pk.y);
+      const pr = 15 + Math.sin(pk.pulse) * 1.8;
+      const pColor = pk.kind === 'spread' ? '#00E5FF' : pk.kind === 'rapid' ? '#FFD426' : '#E033FF';
+      const pLbl = pk.kind === 'spread' ? '3X' : pk.kind === 'rapid' ? 'FAST' : 'LASER';
+
+      ctx.save();
+      const aura = ctx.createRadialGradient(px, py, 2, px, py, pr * 1.6);
+      aura.addColorStop(0, `${pColor}99`);
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(px, py, pr * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fillStyle = '#071330';
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = pColor;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 9.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pLbl, px, py + 0.5);
+      ctx.restore();
+    }
+
+    // 7. Spinning Brass Casings & 3D Crate Splinters
+    for (const cs of state.casings) {
+      ctx.save();
+      ctx.translate(toPxX(cs.x), toPxY(cs.y));
+      ctx.rotate(cs.rot);
+      ctx.globalAlpha = Math.max(0, Math.min(1, cs.life * 1.4));
+      ctx.fillStyle = '#FFD426';
+      ctx.fillRect(-3.5, -1.8, 7, 3.6);
+      ctx.restore();
+    }
+    for (const sp of state.splinters) {
+      const sz = sp.size * m.w;
+      ctx.save();
+      ctx.translate(toPxX(sp.x), toPxY(sp.y));
+      ctx.rotate(sp.rot);
+      ctx.globalAlpha = Math.max(0, Math.min(1, sp.life / sp.maxLife));
+      ctx.fillStyle = sp.color;
+      ctx.fillRect(-sz / 2, -sz / 3, sz, sz * 0.66);
+      ctx.restore();
+    }
+
+    // 8. High-Speed Bullets & Glowing Tracers
+    for (const b of state.bullets) {
+      const bx = toPxX(b.x);
+      const by = toPxY(b.y);
+      const ang = Math.atan2(b.vy, b.vx);
+      const bColor =
+        b.kind === 'pierce'
+          ? '#E033FF'
+          : b.kind === 'spread'
+          ? '#00F5D4'
+          : b.kind === 'rapid'
+          ? '#FFD426'
+          : isGold
+          ? '#FFE11D'
+          : '#38BDF8';
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(ang);
+      const tGrad = ctx.createLinearGradient(-22, 0, 8, 0);
+      tGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      tGrad.addColorStop(0.55, bColor);
+      tGrad.addColorStop(1, '#FFFFFF');
+      ctx.fillStyle = tGrad;
+      roundedRectPath(ctx, -20, -3.5, 28, 7, 3.5);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 9. High-Graphics 3D Gun / Turret Rig
+    ctx.save();
+    ctx.translate(gx, gy);
+
+    // Turret base pad
+    const padGrad = ctx.createRadialGradient(0, -4, 4, 0, 4, 34);
+    padGrad.addColorStop(0, isGold ? '#7A540E' : isPlasma ? '#5A1B8E' : '#1E3A7A');
+    padGrad.addColorStop(1, '#070C20');
+    ctx.beginPath();
+    ctx.arc(0, 6, 30, 0, Math.PI * 2);
+    ctx.fillStyle = padGrad;
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = isGold ? '#FFD426' : isPlasma ? '#E033FF' : '#00E5FF';
+    ctx.stroke();
+
+    // Rotated Gun Body + Recoil Slide
+    ctx.rotate(state.aimAngle);
+    const kick = (state.recoil || 0) * 10;
+    ctx.translate(-kick, 0);
+
+    // Twin barrel struts
+    const bodyMain = isGold ? '#FFB800' : isPlasma ? '#C026D3' : '#00A8FF';
+    const bodyLight = isGold ? '#FFF2A6' : isPlasma ? '#F5BAFF' : '#99F0FF';
+    const bodyDark = isGold ? '#6B3E00' : isPlasma ? '#4C0A6E' : '#092B68';
+
+    // Barrel shroud
+    const barrelGrad = ctx.createLinearGradient(0, -10, 0, 10);
+    barrelGrad.addColorStop(0, bodyLight);
+    barrelGrad.addColorStop(0.45, bodyMain);
+    barrelGrad.addColorStop(1, bodyDark);
+    roundedRectPath(ctx, 4, -8.5, 42, 17, 5);
+    ctx.fillStyle = barrelGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+
+    // Glowing heat coils on barrel
+    ctx.fillStyle = isGold ? '#FFE600' : isPlasma ? '#00F5D4' : '#00FFE5';
+    ctx.fillRect(18, -4.5, 6, 9);
+    ctx.fillRect(28, -4.5, 6, 9);
+
+    // Muzzle brake tip
+    roundedRectPath(ctx, 44, -10.5, 10, 21, 3);
+    ctx.fillStyle = '#0B132B';
+    ctx.fill();
+    ctx.strokeStyle = bodyLight;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Receiver dome
+    const recGrad = ctx.createRadialGradient(-3, -4, 2, 0, 0, 18);
+    recGrad.addColorStop(0, '#FFFFFF');
+    recGrad.addColorStop(0.35, bodyMain);
+    recGrad.addColorStop(1, bodyDark);
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fillStyle = recGrad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+
+    // Muzzle Flash Starburst
+    if (state.muzzleFlash > 0.05) {
+      const fAlpha = state.muzzleFlash;
+      const fSize = 18 + fAlpha * 16;
+      const mGrad = ctx.createRadialGradient(58, 0, 2, 58, 0, fSize);
+      mGrad.addColorStop(0, `rgba(255, 255, 255, ${fAlpha.toFixed(2)})`);
+      mGrad.addColorStop(0.4, `rgba(255, 215, 60, ${(fAlpha * 0.85).toFixed(2)})`);
+      mGrad.addColorStop(1, 'rgba(255, 90, 0, 0)');
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.arc(58, 0, fSize, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 10. Active Power-up / Bottom Control Pill
+    ctx.save();
+    const tipW = Math.min(280, m.w - 20);
+    const tipY = m.y + m.h - 32;
+    roundedRectPath(ctx, w / 2 - tipW / 2, tipY, tipW, 24, 12);
+    ctx.fillStyle = 'rgba(4, 10, 28, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = state.powerUp ? '#00F5D4' : 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = state.powerUp ? '#00F5D4' : 'rgba(226, 240, 255, 0.9)';
+    ctx.font = '900 10.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const gunCaption = state.powerUp
+      ? `${state.powerUp.toUpperCase()} MODE ACTIVE (${Math.ceil(state.powerUpTimer)}s)`
+      : 'Hold & Drag anywhere to aim and blast crates!';
+    ctx.fillText(gunCaption, w / 2, tipY + 12);
+    ctx.restore();
+
+    ctx.restore(); // end firing range clip
+    this.drawParticlesAndPopups(ctx);
+  }
 }
 
 function fpCheck(revealed, flipProgress) {
@@ -5464,6 +6059,60 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
+    return;
+  }
+
+  if (modeId === 'gunblaster') {
+    const bodyMain = skinId === 'gun_gold' ? '#FFB800' : skinId === 'gun_plasma' ? '#D438FF' : '#00A8FF';
+    // 2 target crates at top right
+    const crate1 = { x: w * 0.62, y: h * 0.28, col: '#FF9500', lbl: '' };
+    const crate2 = { x: w * 0.82, y: h * 0.34, col: '#FF1E56', lbl: 'TNT' };
+    for (const c of [crate1, crate2]) {
+      const cw = 20;
+      const ch = 16;
+      roundedRectPath(ctx, c.x - cw / 2, c.y - ch / 2, cw, ch, 4);
+      ctx.fillStyle = c.col;
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#FFE600';
+      ctx.stroke();
+      if (c.lbl) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 7px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(c.lbl, c.x, c.y + 0.5);
+      }
+    }
+
+    // Bullet tracer streak
+    const bt = (timeSec * 2.2) % 1;
+    const bx = w * 0.28 + bt * (w * 0.42);
+    const by = h * 0.72 - bt * (h * 0.4);
+    ctx.strokeStyle = '#00F5D4';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx - 10, by + 6);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    // Mini 3D tilted turret bottom-left
+    ctx.save();
+    ctx.translate(w * 0.22, h * 0.76);
+    ctx.rotate(-0.65);
+    roundedRectPath(ctx, 0, -5, 26, 10, 3);
+    ctx.fillStyle = bodyMain;
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#0B173D';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
     return;
   }
 

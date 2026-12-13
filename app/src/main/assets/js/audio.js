@@ -538,6 +538,54 @@ class AudioController {
     this.vibrate(26);
   }
 
+  playGunShot(isOvercharged = false) {
+    // Punchy futuristic cannon fire + crisp mechanical bolt snap
+    this.playTone(isOvercharged ? 420 : 320, 68, 0.085, 'sawtooth', isOvercharged ? 0.16 : 0.13, 0, false);
+    this.playNoiseBurst(0.06, isOvercharged ? 2600 : 1950, 1.6, 0.14, 0, 'bandpass');
+    this.playTone(120, 52, 0.07, 'triangle', 0.18, 0, false);
+  }
+
+  playCrateHit() {
+    this.playTone(340, 190, 0.045, 'triangle', 0.12, 0, false);
+    this.playNoiseBurst(0.035, 1400, 2.2, 0.08, 0, 'bandpass');
+  }
+
+  playCrateBreak(isTnt = false) {
+    if (isTnt) {
+      this.playBomb();
+      return;
+    }
+    this.playTone(260, 88, 0.14, 'triangle', 0.2, 0, false);
+    this.playNoiseBurst(0.13, 920, 1.4, 0.15, 0, 'bandpass');
+    this.playSynthPluck(784, 0.14, 0.14, 0.02, 4600, true);
+    this.vibrate(16);
+  }
+
+  playPowerUp() {
+    const notes = [587.33, 783.99, 1046.5, 1396.91];
+    notes.forEach((n, idx) => {
+      this.playSynthPluck(n, 0.2, 0.17, idx * 0.038, 5400, true);
+    });
+    this.vibrate(20);
+  }
+
+  playChestOpen() {
+    this.playNoiseBurst(0.16, 2200, 1.4, 0.11, 0, 'bandpass');
+    const chord = [440, 554.37, 659.25, 880, 1108.73, 1318.51];
+    chord.forEach((n, idx) => {
+      this.playSynthPluck(n, 0.38, 0.19, idx * 0.06, 5800, true);
+    });
+    this.vibrate(28);
+  }
+
+  playLevelUpRank() {
+    const fanfare = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+    fanfare.forEach((n, idx) => {
+      this.playSynthPluck(n, 0.44, 0.22, idx * 0.065, 6200, true);
+    });
+    this.vibrate(30);
+  }
+
   vibrate(ms) {
     if (!storage.data.settings.vibration) return;
     const clamped = Math.max(10, Math.min(30, ms));

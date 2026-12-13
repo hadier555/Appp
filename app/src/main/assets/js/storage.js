@@ -3,8 +3,13 @@ import {
   DAILY_STREAK_REWARDS,
   GAME_MODES,
   getMaxLevelForMode,
+  getRankForAccountLevel,
+  getXpForAccountLevel,
   MILESTONE_QUESTS,
   SAVE_KEY,
+  SHOP_CHESTS,
+  SHOP_UPGRADES,
+  TROPHY_ROAD_MILESTONES,
 } from '../config.js';
 
 function createDefaultSave() {
@@ -44,6 +49,17 @@ function createDefaultSave() {
     ludoWins: 0,
     stateWarWins: 0,
     agarioWins: 0,
+    gunWins: 0,
+    xp: 0,
+    accountLevel: 1,
+    winStreak: 0,
+    upgrades: {
+      coin_magnet: 0,
+      gun_power: 0,
+      sw_surge: 0,
+      ag_boost: 0,
+    },
+    claimedTrophyRoad: {},
     lastMode: GAME_MODES[0].id,
     ludoSeats: ['human', 'bot', 'bot', 'bot'],
   };
@@ -88,6 +104,31 @@ function sanitizeSave(raw) {
   }
   if (typeof raw.agarioWins === 'number' && Number.isFinite(raw.agarioWins) && raw.agarioWins >= 0) {
     save.agarioWins = Math.floor(raw.agarioWins);
+  }
+  if (typeof raw.gunWins === 'number' && Number.isFinite(raw.gunWins) && raw.gunWins >= 0) {
+    save.gunWins = Math.floor(raw.gunWins);
+  }
+  if (typeof raw.xp === 'number' && Number.isFinite(raw.xp) && raw.xp >= 0) {
+    save.xp = Math.floor(raw.xp);
+  }
+  if (typeof raw.accountLevel === 'number' && Number.isFinite(raw.accountLevel) && raw.accountLevel >= 1) {
+    save.accountLevel = Math.min(999, Math.floor(raw.accountLevel));
+  }
+  if (typeof raw.winStreak === 'number' && Number.isFinite(raw.winStreak) && raw.winStreak >= 0) {
+    save.winStreak = Math.min(99, Math.floor(raw.winStreak));
+  }
+  if (raw.upgrades && typeof raw.upgrades === 'object') {
+    for (const up of SHOP_UPGRADES) {
+      const val = raw.upgrades[up.id];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        save.upgrades[up.id] = Math.max(0, Math.min(up.maxLevel, Math.floor(val)));
+      }
+    }
+  }
+  if (raw.claimedTrophyRoad && typeof raw.claimedTrophyRoad === 'object') {
+    for (const [k, v] of Object.entries(raw.claimedTrophyRoad)) {
+      if (v === true) save.claimedTrophyRoad[k] = true;
+    }
   }
   if (raw.claimedQuests && typeof raw.claimedQuests === 'object') {
     for (const [k, v] of Object.entries(raw.claimedQuests)) {
@@ -260,6 +301,7 @@ class StorageManager {
     if (quest.type === 'ludoWins') return this.data.ludoWins || 0;
     if (quest.type === 'stateWarWins') return this.data.stateWarWins || 0;
     if (quest.type === 'agarioWins') return this.data.agarioWins || 0;
+    if (quest.type === 'gunWins') return this.data.gunWins || 0;
     if (quest.type === 'skins') {
       return Object.values(this.data.unlockedSkins || {}).filter(Boolean).length;
     }
@@ -284,6 +326,138 @@ class StorageManager {
     this.data.coins += q.reward;
     this.persist();
     return q.reward;
+  }
+
+  getAllTotalStars() {
+    let total = 0;
+    for (const m of GAME_MODES) total += this.getTotalStars(m.id);
+    return total;
+  }
+
+  getAccountProgress() {
+    const lvl = this.data.accountLevel || 1;
+    const needed = getXpForAccountLevel(lvl);
+    const xp = this.data.xp || 0;
+    const rank = getRankForAccountLevel(lvl);
+    return {
+      accountLevel: lvl,
+      xp,
+      needed,
+      pct: Math.min(100, Math.round((xp / Math.max(1, needed)) * 100)),
+      rank,
+      winStreak: this.data.winStreak || 0,
+    };
+  }
+
+  addXp(amount) {
+    let xp = (this.data.xp || 0) + Math.max(0, Math.floor(amount));
+    let lvl = this.data.accountLevel || 1;
+    let leveledUp = false;
+    let bonusCoins = 0;
+    while (xp >= getXpForAccountLevel(lvl)) {
+      xp -= getXpForAccountLevel(lvl);
+      lvl += 1;
+      leveledUp = true;
+      bonusCoins += 40 + lvl * 15;
+    }
+    this.data.xp = xp;
+    this.data.accountLevel = lvl;
+    if (bonusCoins > 0) {
+      this.data.coins += bonusCoins;
+    }
+    this.persist();
+    return {
+      leveledUp,
+      newLevel: lvl,
+      bonusCoins,
+      rank: getRankForAccountLevel(lvl),
+    };
+  }
+
+  getUpgradeLevel(upgradeId) {
+    return (this.data.upgrades && this.data.upgrades[upgradeId]) || 0;
+  }
+
+  buyUpgrade(upgradeId) {
+    const def = SHOP_UPGRADES.find((u) => u.id === upgradeId);
+    if (!def) return { ok: false, reason: 'invalid' };
+    const cur = this.getUpgradeLevel(upgradeId);
+    if (cur >= def.maxLevel) return { ok: false, reason: 'max' };
+    const cost = def.costs[cur];
+    if (this.data.coins < cost) return { ok: false, reason: 'coins' };
+    this.data.coins -= cost;
+    this.data.upgrades[upgradeId] = cur + 1;
+    this.persist();
+    return { ok: true, newLevel: cur + 1, cost };
+  }
+
+  openShopChest(chestId) {
+    const chest = SHOP_CHESTS.find((c) => c.id === chestId);
+    if (!chest) return { ok: false, reason: 'invalid' };
+    if (this.data.coins < chest.cost) return { ok: false, reason: 'coins' };
+    this.data.coins -= chest.cost;
+
+    const lockedSkins = [];
+    for (const mode of GAME_MODES) {
+      for (const skin of mode.skins) {
+        if (!this.isSkinUnlocked(skin.id)) {
+          lockedSkins.push({ mode, skin });
+        }
+      }
+    }
+
+    let unlockedSkin = null;
+    if (lockedSkins.length > 0 && Math.random() <= chest.skinChance) {
+      const pick = lockedSkins[Math.floor(Math.random() * lockedSkins.length)];
+      this.data.unlockedSkins[pick.skin.id] = true;
+      this.data.selectedSkin[pick.mode.id] = pick.skin.id;
+      unlockedSkin = { modeName: pick.mode.name, skinName: pick.skin.name, accent: pick.skin.accent };
+    }
+
+    let bonusCoins =
+      chest.minCoins + Math.floor(Math.random() * (chest.maxCoins - chest.minCoins + 1));
+    if (!unlockedSkin && lockedSkins.length === 0) {
+      bonusCoins += chest.id === 'chest_royal' ? 400 : 180;
+    }
+    this.data.coins += bonusCoins;
+    const xpRes = this.addXp(chest.xp);
+    this.persist();
+
+    return {
+      ok: true,
+      chest,
+      unlockedSkin,
+      bonusCoins,
+      xpGained: chest.xp,
+      xpRes,
+    };
+  }
+
+  getClaimableTrophyCount() {
+    const stars = this.getAllTotalStars();
+    let count = 0;
+    for (const m of TROPHY_ROAD_MILESTONES) {
+      if (!this.data.claimedTrophyRoad[m.id] && stars >= m.stars) count++;
+    }
+    return count;
+  }
+
+  claimTrophyMilestone(milestoneId) {
+    const m = TROPHY_ROAD_MILESTONES.find((item) => item.id === milestoneId);
+    if (!m || this.data.claimedTrophyRoad[milestoneId]) return null;
+    if (this.getAllTotalStars() < m.stars) return null;
+    this.data.claimedTrophyRoad[milestoneId] = true;
+    this.data.coins += m.coins;
+    const xpRes = this.addXp(m.xp);
+    this.persist();
+    return { milestone: m, xpRes };
+  }
+
+  resetWinStreak() {
+    if ((this.data.winStreak || 0) > 0) {
+      this.data.winStreak = 0;
+      this.persist();
+    }
   }
 
   addCoins(amount) {
@@ -322,12 +496,32 @@ class StorageManager {
       this.data.unlockedLevel[modeId] = nextLevel;
     }
     this.data.currentLevel[modeId] = nextLevel;
-    this.data.coins += coinsEarned;
+
+    // Apply Coin Magnet upgrade + Win Streak bonus
+    this.data.winStreak = Math.min(20, (this.data.winStreak || 0) + 1);
+    const magnetLv = this.getUpgradeLevel('coin_magnet');
+    const magnetMult = 1 + magnetLv * 0.15;
+    const streakMult = this.data.winStreak >= 5 ? 1.5 : this.data.winStreak >= 3 ? 1.25 : 1.0;
+    const finalCoins = Math.round(coinsEarned * magnetMult * streakMult);
+
+    this.data.coins += finalCoins;
     if (modeId === 'ludo') this.data.ludoWins = (this.data.ludoWins || 0) + 1;
     if (modeId === 'statewar') this.data.stateWarWins = (this.data.stateWarWins || 0) + 1;
     if (modeId === 'agario') this.data.agarioWins = (this.data.agarioWins || 0) + 1;
+    if (modeId === 'gunblaster') this.data.gunWins = (this.data.gunWins || 0) + 1;
     this.data.lastMode = modeId;
+
+    const xpEarned = 28 + starsEarned * 14 + Math.min(30, this.data.winStreak * 4);
+    const xpRes = this.addXp(xpEarned);
     this.persist();
+    return {
+      finalCoins,
+      xpEarned,
+      winStreak: this.data.winStreak,
+      streakMult,
+      magnetMult,
+      xpRes,
+    };
   }
 
   skipLevel(modeId, level) {

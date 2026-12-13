@@ -508,7 +508,7 @@ export function findBestPlayerAttackHint(states) {
   let best = null;
   let bestScore = -Infinity;
   for (const src of playerStates) {
-    const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
+    const sendAmt = Math.max(1, Math.floor(src.troops) - 1);
     for (const nbId of src.neighbors) {
       const dst = states[nbId];
       if (!dst || dst.owner === 1) continue;

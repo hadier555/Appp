@@ -85,11 +85,103 @@ export const MILESTONE_QUESTS = [
   { id: 'q_first_win', title: 'First Victory', desc: 'Clear any 1 level', type: 'cleared', target: 1, reward: 50 },
   { id: 'q_stars_15', title: 'Star Collector', desc: 'Earn 15 total stars', type: 'stars', target: 15, reward: 90 },
   { id: 'q_worlds_5', title: 'World Explorer', desc: 'Play 5 different game worlds', type: 'worlds', target: 5, reward: 120 },
+  { id: 'q_gun_win', title: 'Crate Marksman', desc: 'Win 1 Gun Blaster mission', type: 'gunWins', target: 1, reward: 140 },
   { id: 'q_agario_win', title: 'Arena Apex', desc: 'Win 1 Agar.io arena battle', type: 'agarioWins', target: 1, reward: 140 },
   { id: 'q_ludo_win', title: 'Ludo Champion', desc: 'Win 1 Ludo Master match', type: 'ludoWins', target: 1, reward: 130 },
   { id: 'q_statewar_win', title: 'Map Conqueror', desc: 'Win 1 State War battle', type: 'stateWarWins', target: 1, reward: 130 },
   { id: 'q_cleared_25', title: 'Cube Legend', desc: 'Clear 25 total levels', type: 'cleared', target: 25, reward: 260 },
-  { id: 'q_skins_13', title: 'Style Collector', desc: 'Unlock 14 total skins', type: 'skins', target: 14, reward: 220 },
+  { id: 'q_skins_13', title: 'Style Collector', desc: 'Unlock 15 total skins', type: 'skins', target: 15, reward: 240 },
+];
+
+export const PLAYER_RANKS = [
+  { minLevel: 1, title: 'Rookie', hex: '#00CCFF', badge: 'TIER I' },
+  { minLevel: 3, title: 'Bronze Striker', hex: '#FF9500', badge: 'TIER II' },
+  { minLevel: 6, title: 'Silver Ace', hex: '#E2E8F0', badge: 'TIER III' },
+  { minLevel: 10, title: 'Gold Tactician', hex: '#FFE600', badge: 'TIER IV' },
+  { minLevel: 16, title: 'Diamond Titan', hex: '#00F5E9', badge: 'TIER V' },
+  { minLevel: 24, title: 'Cube Master', hex: '#D438FF', badge: 'LEGEND' },
+];
+
+export function getXpForAccountLevel(accountLevel) {
+  const lvl = Math.max(1, Math.floor(accountLevel));
+  return 100 + (lvl - 1) * 60;
+}
+
+export function getRankForAccountLevel(accountLevel) {
+  let active = PLAYER_RANKS[0];
+  for (const r of PLAYER_RANKS) {
+    if (accountLevel >= r.minLevel) active = r;
+  }
+  return active;
+}
+
+export const SHOP_UPGRADES = [
+  {
+    id: 'coin_magnet',
+    name: 'Coin Magnet',
+    desc: '+15% bonus coins on every level win',
+    accent: '#FFE600',
+    maxLevel: 5,
+    costs: [100, 200, 340, 500, 720],
+  },
+  {
+    id: 'gun_power',
+    name: 'Gun Blaster Core',
+    desc: '+14% fire rate & bullet power in Gun Blaster',
+    accent: '#FF6B00',
+    maxLevel: 5,
+    costs: [90, 180, 300, 450, 650],
+  },
+  {
+    id: 'sw_surge',
+    name: 'State War Surge',
+    desc: '+10% troop regen & march speed in State War',
+    accent: '#00CCFF',
+    maxLevel: 5,
+    costs: [90, 180, 300, 450, 650],
+  },
+  {
+    id: 'ag_boost',
+    name: 'Agar.io Bio-Boost',
+    desc: '+6 start mass & +4% glide speed in Agar.io',
+    accent: '#00FF9D',
+    maxLevel: 5,
+    costs: [90, 180, 300, 450, 650],
+  },
+];
+
+export const SHOP_CHESTS = [
+  {
+    id: 'chest_neon',
+    name: 'Neon Mystery Chest',
+    desc: 'Chance for a random locked Skin + bonus Coins & XP',
+    cost: 220,
+    accent: '#00F5E9',
+    skinChance: 0.72,
+    minCoins: 90,
+    maxCoins: 280,
+    xp: 80,
+  },
+  {
+    id: 'chest_royal',
+    name: 'Royal Legend Vault',
+    desc: 'Guaranteed random Skin (or 650 Coins) + big XP boost',
+    cost: 500,
+    accent: '#FFE600',
+    skinChance: 1.0,
+    minCoins: 180,
+    maxCoins: 460,
+    xp: 180,
+  },
+];
+
+export const TROPHY_ROAD_MILESTONES = [
+  { id: 'tr_5', stars: 5, title: 'Starter Cache', coins: 80, xp: 60, accent: '#00CCFF' },
+  { id: 'tr_15', stars: 15, title: 'Silver Vault', coins: 150, xp: 100, accent: '#E2E8F0' },
+  { id: 'tr_35', stars: 35, title: 'Gold Arsenal', coins: 260, xp: 160, accent: '#FFE600' },
+  { id: 'tr_65', stars: 65, title: 'Diamond Core', coins: 420, xp: 240, accent: '#00F5E9' },
+  { id: 'tr_120', stars: 120, title: 'Master Crown', coins: 750, xp: 400, accent: '#D438FF' },
+  { id: 'tr_220', stars: 220, title: 'Grand Legend', coins: 1250, xp: 650, accent: '#FF6B00' },
 ];
 
 export const AD_DEFAULTS = {
@@ -604,6 +696,49 @@ export const GAME_MODES = [
         accent: '#FF2EA6',
         bgTop: '#130422',
         bgBottom: '#330A4D',
+        isLight: false,
+      },
+    ],
+  },
+  {
+    id: 'gunblaster',
+    index: 12,
+    name: 'Gun Blaster',
+    shortName: 'Gun Blaster',
+    subtitle: 'Blast 3D crates, unlock power ammo & clear missions',
+    accent: '#FF6B00',
+    maxLevel: 1000,
+    featuredBadge: 'NEW GAME',
+    cardBg: 'linear-gradient(135deg, rgba(255,107,0,0.48), rgba(255,30,86,0.34))',
+    skins: [
+      {
+        id: 'gun_neon',
+        name: 'Cyber Striker',
+        desc: 'Obsidian firing range & neon orange pulse rifle',
+        free: true,
+        accent: '#FF6B00',
+        bgTop: '#07061C',
+        bgBottom: '#260C2E',
+        isLight: false,
+      },
+      {
+        id: 'gun_gold',
+        name: '24K Tactical',
+        desc: 'Gilded command bunker & golden tracer rounds',
+        free: false,
+        accent: '#FFE600',
+        bgTop: '#160C04',
+        bgBottom: '#361E08',
+        isLight: false,
+      },
+      {
+        id: 'gun_plasma',
+        name: 'Plasma Titan',
+        desc: 'Hyper cobalt hangar & twin cyan plasma cannon',
+        free: false,
+        accent: '#00F5E9',
+        bgTop: '#030C2B',
+        bgBottom: '#0B2E66',
         isLight: false,
       },
     ],

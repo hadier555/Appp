@@ -220,3 +220,55 @@ export function findBest2048Hint(board) {
   }
   return bestDir;
 }
+
+export function findMergeablePairs2048(board) {
+  const pairs = [];
+  if (!board) return pairs;
+
+  // Horizontal unobstructed matching pairs
+  for (let r = 0; r < GRID_2048; r++) {
+    let prevC = -1;
+    for (let c = 0; c < GRID_2048; c++) {
+      if (!board[r][c]) continue;
+      if (prevC >= 0 && board[r][prevC].val === board[r][c].val) {
+        pairs.push({
+          r1: r,
+          c1: prevC,
+          r2: r,
+          c2: c,
+          val: board[r][c].val,
+          dir: 'h',
+          adjacent: c - prevC === 1,
+        });
+        prevC = -1;
+      } else {
+        prevC = c;
+      }
+    }
+  }
+
+  // Vertical unobstructed matching pairs
+  for (let c = 0; c < GRID_2048; c++) {
+    let prevR = -1;
+    for (let r = 0; r < GRID_2048; r++) {
+      if (!board[r][c]) continue;
+      if (prevR >= 0 && board[prevR][c].val === board[r][c].val) {
+        pairs.push({
+          r1: prevR,
+          c1: c,
+          r2: r,
+          c2: c,
+          val: board[r][c].val,
+          dir: 'v',
+          adjacent: r - prevR === 1,
+        });
+        prevR = -1;
+      } else {
+        prevR = r;
+      }
+    }
+  }
+
+  return pairs;
+}
+
