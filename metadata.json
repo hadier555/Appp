@@ -1,0 +1,6 @@
+{
+  "name": "Cube Master",
+  "description": "Cube Master - Offline 3D neon puzzle game featuring Colour Link, Colour Slot, Cube Blast, Screw Cube, Candy Crush, and Tarakki progress.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,535 @@
+// Procedural Voronoi World Map & Tactical AI Engine for State War (State.io)
+
+export const STATE_FACTIONS = [
+  { id: 0, name: 'Neutral', hex: '#4B5E80', light: '#8BA2CC', dark: '#212C42', border: '#A7BFE6', text: '#F8FAFC' },
+  { id: 1, name: 'You', hex: '#00A8FF', light: '#80E5FF', dark: '#00429E', border: '#00F5E9', text: '#FFFFFF' },
+  { id: 2, name: 'Ruby', hex: '#FF1E56', light: '#FF96B2', dark: '#940029', border: '#FF7096', text: '#FFFFFF' },
+  { id: 3, name: 'Solar', hex: '#FF9500', light: '#FFD685', dark: '#944300', border: '#FFE57F', text: '#1C0D00' },
+  { id: 4, name: 'Emerald', hex: '#00FF9D', light: '#9EFFD6', dark: '#006E42', border: '#69FFBE', text: '#002414' },
+  { id: 5, name: 'Violet', hex: '#D438FF', light: '#F2AEFF', dark: '#65069E', border: '#EA80FC', text: '#FFFFFF' },
+];
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function polygonAreaAndCentroid(poly) {
+  let area2 = 0;
+  let cx = 0;
+  let cy = 0;
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = poly[i];
+    const p2 = poly[(i + 1) % n];
+    const cross = p1.x * p2.y - p2.x * p1.y;
+    area2 += cross;
+    cx += (p1.x + p2.x) * cross;
+    cy += (p1.y + p2.y) * cross;
+  }
+  const area = area2 * 0.5;
+  if (Math.abs(area) < 1e-7) {
+    let sx = 0;
+    let sy = 0;
+    for (const p of poly) {
+      sx += p.x;
+      sy += p.y;
+    }
+    return { area: 0, cx: sx / Math.max(1, n), cy: sy / Math.max(1, n) };
+  }
+  return {
+    area: Math.abs(area),
+    cx: cx / (6 * area),
+    cy: cy / (6 * area),
+  };
+}
+
+// Clip convex polygon to half-plane closer to siteA than siteB
+function clipHalfPlane(poly, ax, ay, bx, by) {
+  if (poly.length === 0) return [];
+  const mx = (ax + bx) * 0.5;
+  const my = (ay + by) * 0.5;
+  const nx = ax - bx;
+  const ny = ay - by;
+
+  const isInside = (p) => (p.x - mx) * nx + (p.y - my) * ny >= 0;
+  const intersect = (p1, p2) => {
+    const d1 = (p1.x - mx) * nx + (p1.y - my) * ny;
+    const d2 = (p2.x - mx) * nx + (p2.y - my) * ny;
+    const denom = d1 - d2;
+    if (Math.abs(denom) < 1e-9) return { x: p1.x, y: p1.y };
+    const t = d1 / denom;
+    return {
+      x: p1.x + t * (p2.x - p1.x),
+      y: p1.y + t * (p2.y - p1.y),
+    };
+  };
+
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i];
+    const prev = poly[(i + poly.length - 1) % poly.length];
+    const curIn = isInside(cur);
+    const prevIn = isInside(prev);
+    if (curIn) {
+      if (!prevIn) out.push(intersect(prev, cur));
+      out.push(cur);
+    } else if (prevIn) {
+      out.push(intersect(prev, cur));
+    }
+  }
+  return out;
+}
+
+function buildWorldHull(rng) {
+  // Organic chamfered continent bounds inside [0.06..0.94] x [0.06..0.94]
+  const pts = [
+    { x: 0.14 + rng() * 0.04, y: 0.07 + rng() * 0.03 },
+    { x: 0.50 + (rng() - 0.5) * 0.06, y: 0.055 + rng() * 0.025 },
+    { x: 0.85 - rng() * 0.04, y: 0.08 + rng() * 0.04 },
+    { x: 0.94 - rng() * 0.03, y: 0.34 + (rng() - 0.5) * 0.05 },
+    { x: 0.93 - rng() * 0.03, y: 0.68 + (rng() - 0.5) * 0.05 },
+    { x: 0.84 - rng() * 0.04, y: 0.92 - rng() * 0.03 },
+    { x: 0.50 + (rng() - 0.5) * 0.06, y: 0.945 - rng() * 0.025 },
+    { x: 0.15 + rng() * 0.04, y: 0.91 - rng() * 0.03 },
+    { x: 0.06 + rng() * 0.03, y: 0.67 + (rng() - 0.5) * 0.05 },
+    { x: 0.065 + rng() * 0.03, y: 0.33 + (rng() - 0.5) * 0.05 },
+  ];
+  return pts;
+}
+
+function buildVoronoiCells(sites, boundsPoly) {
+  const cells = [];
+  for (let i = 0; i < sites.length; i++) {
+    let poly = boundsPoly.map((p) => ({ x: p.x, y: p.y }));
+    for (let j = 0; j < sites.length; j++) {
+      if (i === j) continue;
+      poly = clipHalfPlane(poly, sites[i].x, sites[i].y, sites[j].x, sites[j].y);
+      if (poly.length === 0) break;
+    }
+    const { area, cx, cy } = polygonAreaAndCentroid(poly);
+    cells.push({ poly, area, cx, cy });
+  }
+  return cells;
+}
+
+function pointSegDistSq(px, py, ax, ay, bx, by) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const wx = px - ax;
+  const wy = py - ay;
+  const len2 = vx * vx + vy * vy;
+  let t = len2 > 1e-12 ? (wx * vx + wy * vy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const dx = px - (ax + t * vx);
+  const dy = py - (ay + t * vy);
+  return dx * dx + dy * dy;
+}
+
+function polygonsTouch(polyA, polyB) {
+  let sharedPts = 0;
+  const epsSq = 0.004 * 0.004;
+  for (const va of polyA) {
+    for (let j = 0; j < polyB.length; j++) {
+      const b1 = polyB[j];
+      const b2 = polyB[(j + 1) % polyB.length];
+      if (pointSegDistSq(va.x, va.y, b1.x, b1.y, b2.x, b2.y) < epsSq) {
+        sharedPts++;
+        if (sharedPts >= 2) return true;
+      }
+    }
+  }
+  for (const vb of polyB) {
+    for (let i = 0; i < polyA.length; i++) {
+      const a1 = polyA[i];
+      const a2 = polyA[(i + 1) % polyA.length];
+      if (pointSegDistSq(vb.x, vb.y, a1.x, a1.y, a2.x, a2.y) < epsSq) {
+        sharedPts++;
+        if (sharedPts >= 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function pointInPolygon(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function getStateWarConfig(level) {
+  const lvl = Math.max(1, level);
+  if (lvl === 1) {
+    return {
+      numStates: 8,
+      numEnemies: 1,
+      aiInterval: 3.1,
+      playerRegenMult: 1.18,
+      enemyRegenMult: 0.85,
+      playerStart: 16,
+      enemyStart: 10,
+      neutralMin: 3,
+      neutralMax: 6,
+      maxTroops: 99,
+      difficultyLabel: 'Easy',
+    };
+  }
+  if (lvl === 2) {
+    return {
+      numStates: 12,
+      numEnemies: 2,
+      aiInterval: 2.5,
+      playerRegenMult: 1.08,
+      enemyRegenMult: 0.95,
+      playerStart: 16,
+      enemyStart: 11,
+      neutralMin: 4,
+      neutralMax: 8,
+      maxTroops: 110,
+      difficultyLabel: 'Medium',
+    };
+  }
+  if (lvl === 3) {
+    return {
+      numStates: 16,
+      numEnemies: 3,
+      aiInterval: 2.05,
+      playerRegenMult: 1.0,
+      enemyRegenMult: 1.0,
+      playerStart: 16,
+      enemyStart: 12,
+      neutralMin: 4,
+      neutralMax: 10,
+      maxTroops: 120,
+      difficultyLabel: 'Hard',
+    };
+  }
+  const extra = Math.min(4, Math.floor((lvl - 3) / 6));
+  const numEnemies = lvl >= 6 ? 4 : 3;
+  return {
+    numStates: Math.min(20, 16 + extra),
+    numEnemies,
+    aiInterval: Math.max(1.38, 2.0 - Math.min(0.55, (lvl - 3) * 0.03)),
+    playerRegenMult: 1.0,
+    enemyRegenMult: Math.min(1.16, 1.0 + (lvl - 3) * 0.01),
+    playerStart: 16,
+    enemyStart: Math.min(20, 12 + Math.floor((lvl - 3) / 4)),
+    neutralMin: 5,
+    neutralMax: Math.min(16, 10 + Math.floor((lvl - 3) / 3)),
+    maxTroops: 140,
+    difficultyLabel: lvl >= 6 ? 'Extreme' : 'Hard',
+  };
+}
+
+export function generateStateWarLevel(level) {
+  const cfg = getStateWarConfig(level);
+  const rng = mulberry32(918273 + level * 7919);
+  const boundsPoly = buildWorldHull(rng);
+
+  // Stratified grid seed placement for well-proportioned states
+  const cols = Math.ceil(Math.sqrt(cfg.numStates * 1.1));
+  const rows = Math.ceil(cfg.numStates / cols);
+  const slots = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      slots.push({ r, c });
+    }
+  }
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [slots[i], slots[j]] = [slots[j], slots[i]];
+  }
+
+  let sites = [];
+  for (let i = 0; i < cfg.numStates; i++) {
+    const sl = slots[i];
+    const x = 0.12 + ((sl.c + 0.2 + rng() * 0.6) / cols) * 0.76;
+    const y = 0.12 + ((sl.r + 0.2 + rng() * 0.6) / rows) * 0.76;
+    sites.push({ x, y });
+  }
+
+  // 2 passes of Lloyd relaxation so every polygon has clean proportions
+  let cells = buildVoronoiCells(sites, boundsPoly);
+  for (let pass = 0; pass < 2; pass++) {
+    sites = cells.map((cell, idx) =>
+      cell.poly.length >= 3 ? { x: cell.cx, y: cell.cy } : sites[idx]
+    );
+    cells = buildVoronoiCells(sites, boundsPoly);
+  }
+
+  const states = cells.map((cell, id) => {
+    // Slightly inset polygon for crisp coastline separation
+    const shrink = 0.038;
+    const poly = cell.poly.map((p) => ({
+      x: p.x + (cell.cx - p.x) * shrink,
+      y: p.y + (cell.cy - p.y) * shrink,
+    }));
+    const regenBase = 0.78 + Math.min(0.45, Math.sqrt(Math.max(0.01, cell.area)) * 1.4);
+    return {
+      id,
+      cx: cell.cx,
+      cy: cell.cy,
+      rawPoly: cell.poly,
+      poly,
+      neighbors: [],
+      owner: 0,
+      troops: cfg.neutralMin + Math.floor(rng() * (cfg.neutralMax - cfg.neutralMin + 1)),
+      regenBase,
+      maxTroops: cfg.maxTroops,
+      captureFlash: 0,
+      pulseAnim: 0,
+    };
+  });
+
+  // Compute adjacency graph from Voronoi touching boundaries
+  for (let i = 0; i < states.length; i++) {
+    for (let j = i + 1; j < states.length; j++) {
+      if (polygonsTouch(states[i].rawPoly, states[j].rawPoly)) {
+        states[i].neighbors.push(j);
+        states[j].neighbors.push(i);
+      }
+    }
+  }
+
+  // Guarantee single connected graph
+  const visited = new Set([0]);
+  const queue = [0];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    for (const nb of states[cur].neighbors) {
+      if (!visited.has(nb)) {
+        visited.add(nb);
+        queue.push(nb);
+      }
+    }
+  }
+  while (visited.size < states.length) {
+    let bestU = -1;
+    let bestV = -1;
+    let bestDist = Infinity;
+    for (const u of visited) {
+      for (let v = 0; v < states.length; v++) {
+        if (visited.has(v)) continue;
+        const d = Math.hypot(states[u].cx - states[v].cx, states[u].cy - states[v].cy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestU = u;
+          bestV = v;
+        }
+      }
+    }
+    if (bestU >= 0 && bestV >= 0) {
+      states[bestU].neighbors.push(bestV);
+      states[bestV].neighbors.push(bestU);
+      visited.add(bestV);
+      const bfs = [bestV];
+      while (bfs.length > 0) {
+        const cur = bfs.shift();
+        for (const nb of states[cur].neighbors) {
+          if (!visited.has(nb)) {
+            visited.add(nb);
+            bfs.push(nb);
+          }
+        }
+      }
+    } else {
+      break;
+    }
+  }
+
+  // Pick Player start state (prefer lower-left / bottom quadrant for ergonomic thumb start)
+  let playerIdx = 0;
+  let bestPlayerScore = Infinity;
+  for (let i = 0; i < states.length; i++) {
+    const s = states[i];
+    const score = s.cx * 0.7 + (1 - s.cy) * 1.1;
+    if (score < bestPlayerScore) {
+      bestPlayerScore = score;
+      playerIdx = i;
+    }
+  }
+  states[playerIdx].owner = 1;
+  states[playerIdx].troops = cfg.playerStart;
+
+  // Pick Enemy AI starts using greedy farthest-point placement
+  const taken = [playerIdx];
+  for (let e = 0; e < cfg.numEnemies; e++) {
+    let bestIdx = -1;
+    let bestMinD = -1;
+    for (let i = 0; i < states.length; i++) {
+      if (taken.includes(i)) continue;
+      let minD = Infinity;
+      for (const t of taken) {
+        const d = Math.hypot(states[i].cx - states[t].cx, states[i].cy - states[t].cy);
+        if (d < minD) minD = d;
+      }
+      if (minD > bestMinD) {
+        bestMinD = minD;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) {
+      taken.push(bestIdx);
+      states[bestIdx].owner = e + 2;
+      states[bestIdx].troops = cfg.enemyStart;
+    }
+  }
+
+  // Clean up temporary rawPoly
+  for (const s of states) {
+    delete s.rawPoly;
+  }
+
+  return {
+    states,
+    config: cfg,
+    boundsPoly,
+  };
+}
+
+export function getStateWarStats(states) {
+  const total = states.length;
+  let playerCount = 0;
+  let enemyCount = 0;
+  let neutralCount = 0;
+  let playerTroops = 0;
+  const activeEnemies = new Set();
+
+  for (const s of states) {
+    if (s.owner === 1) {
+      playerCount++;
+      playerTroops += Math.floor(s.troops);
+    } else if (s.owner === 0) {
+      neutralCount++;
+    } else {
+      enemyCount++;
+      activeEnemies.add(s.owner);
+    }
+  }
+
+  return {
+    total,
+    playerCount,
+    enemyCount,
+    neutralCount,
+    playerTroops,
+    activeEnemies: Array.from(activeEnemies),
+    pct: Math.round((playerCount / Math.max(1, total)) * 100),
+    won: playerCount === total && total > 0,
+  };
+}
+
+export function computeEnemyAiMove(states, marches, enemyOwner, level) {
+  const owned = states.filter((s) => s.owner === enemyOwner && Math.floor(s.troops) >= 4);
+  if (owned.length === 0) return null;
+
+  let bestMove = null;
+  let bestScore = -Infinity;
+
+  for (const src of owned) {
+    const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
+    for (const nbId of src.neighbors) {
+      const dst = states[nbId];
+      if (!dst) continue;
+
+      if (dst.owner === enemyOwner) {
+        // Reinforce border states if src is safe interior with excess troops
+        const srcHasHostileNeighbor = src.neighbors.some((id) => states[id].owner !== enemyOwner);
+        const dstHasHostileNeighbor = dst.neighbors.some((id) => states[id].owner !== enemyOwner);
+        if (!srcHasHostileNeighbor && dstHasHostileNeighbor && src.troops >= 14) {
+          const score = 12 + (src.troops - dst.troops) * 0.4;
+          if (score > bestScore) {
+            bestScore = score;
+            bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };
+          }
+        }
+        continue;
+      }
+
+      // Evaluate attacking neutral or opponent state
+      const incomingFriendly = marches
+        .filter((m) => m.toId === dst.id && m.owner === enemyOwner)
+        .reduce((acc, m) => acc + m.amount, 0);
+      const effectiveSend = sendAmt + incomingFriendly;
+      const margin = effectiveSend - dst.troops;
+      if (margin < (level <= 2 ? 2 : 0.5)) continue;
+
+      let score = margin * 2.2;
+      if (dst.owner === 0) score += 14; // Prefer grabbing cheap neutral land
+      else if (dst.owner === 1) score += level >= 3 ? 11 : 4; // Aggressive vs player on harder levels
+      else score += 8;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };
+      }
+    }
+  }
+
+  // If no immediate favorable capture, launch pressure attack once troops exceed 22
+  if (!bestMove) {
+    let fallbackScore = -Infinity;
+    for (const src of owned) {
+      if (src.troops < 22) continue;
+      const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
+      for (const nbId of src.neighbors) {
+        const dst = states[nbId];
+        if (!dst || dst.owner === enemyOwner) continue;
+        const score = sendAmt - dst.troops;
+        if (score > fallbackScore) {
+          fallbackScore = score;
+          bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };
+        }
+      }
+    }
+  }
+
+  return bestMove;
+}
+
+export function findBestPlayerAttackHint(states) {
+  const playerStates = states.filter((s) => s.owner === 1 && Math.floor(s.troops) >= 2);
+  if (playerStates.length === 0) return null;
+
+  let best = null;
+  let bestScore = -Infinity;
+  for (const src of playerStates) {
+    const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
+    for (const nbId of src.neighbors) {
+      const dst = states[nbId];
+      if (!dst || dst.owner === 1) continue;
+      const margin = sendAmt - dst.troops;
+      const score = margin * 2.5 + (dst.owner === 0 ? 12 : 16);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { fromId: src.id, toId: dst.id };
+      }
+    }
+  }
+  // Fallback: reinforce front-line state if no winning enemy/neutral attack
+  if (!best) {
+    for (const src of playerStates) {
+      for (const nbId of src.neighbors) {
+        const dst = states[nbId];
+        if (dst && dst.owner === 1 && dst.neighbors.some((id) => states[id].owner !== 1)) {
+          return { fromId: src.id, toId: dst.id };
+        }
+      }
+    }
+  }
+  return best;
+}

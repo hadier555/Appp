@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <title>Cube Master</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="bg-blobs" aria-hidden="true">
+      <div class="bg-blob b1"></div>
+      <div class="bg-blob b2"></div>
+      <div class="bg-blob b3"></div>
+    </div>
+
+    <!-- 1. SPLASH SCREEN -->
+    <section id="screen-splash" class="screen splash-screen active" aria-label="Splash">
+      <div class="splash-emblem-ring" aria-hidden="true">
+        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="" />
+      </div>
+      <h1 class="splash-title">Cube<br />Master</h1>
+      <div class="splash-sub">12 Worlds &bull; Hyper 3D Arcade &amp; Arena</div>
+    </section>
+
+    <!-- 2. HOME SCREEN -->
+    <section id="screen-home" class="screen" aria-label="Home">
+      <div class="screen-inner">
+        <header class="top-bar home-top-bar">
+          <div class="top-bar-group">
+            <button id="btn-settings" type="button" class="icon-btn home-util-btn" aria-label="Settings"></button>
+            <button id="btn-daily" type="button" class="icon-btn home-util-btn home-daily-btn" aria-label="Daily Reward">
+              <span class="badge-dot" id="daily-dot" style="display:none;"></span>
+            </button>
+          </div>
+          <div class="coin-pill home-coin-pill" aria-label="Coins">
+            <span class="icon" id="home-coin-icon"></span>
+            <span id="home-coins">0</span>
+          </div>
+        </header>
+
+        <div class="home-hero-card">
+          <img class="home-hero-art" src="img/home-hero.jpg" alt="Cube Master showcase" />
+          <div class="home-hero-scrim" aria-hidden="true"></div>
+          <div class="home-hero-content">
+            <div class="home-logo-badge">
+              <img class="home-logo-img" src="img/game-logo.jpg" alt="Cube Master logo" />
+            </div>
+            <div class="home-hero-text">
+              <div class="home-brand-pill">TARAKKI &bull; 12 HYPER WORLDS</div>
+              <h1 class="home-logo-title">Cube Master</h1>
+              <div id="home-stats-pill" class="home-stats-row"></div>
+              <div id="home-tarakki-bar" class="tarakki-wrap"></div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-home-play" type="button" class="btn-primary home-play-btn"></button>
+
+        <div id="rewards-strip" class="rewards-strip" aria-label="Rewards Hub">
+          <button id="btn-open-daily-streak" type="button" class="reward-hub-btn streak" aria-label="7-Day Streak">
+            <span class="reward-hub-dot" id="streak-dot" style="display:none;"></span>
+          </button>
+          <button id="btn-open-spin" type="button" class="reward-hub-btn spin" aria-label="Lucky Spin Wheel">
+            <span class="reward-hub-dot" id="spin-dot" style="display:none;"></span>
+          </button>
+          <button id="btn-open-quests" type="button" class="reward-hub-btn quests" aria-label="Milestone Quests">
+            <span class="reward-hub-badge" id="quests-badge" style="display:none;">0</span>
+          </button>
+        </div>
+
+        <div class="home-scroll">
+          <div class="home-section-label">FEATURED ARCADE PUZZLES</div>
+          <div id="home-featured-slot" class="featured-row"></div>
+          <div class="home-section-label">CLASSIC SORT CHALLENGES</div>
+          <div id="home-mode-grid" class="mode-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. LEVEL MAP SCREEN -->
+    <section id="screen-levels" class="screen" aria-label="Level Map">
+      <div class="screen-inner">
+        <header class="top-bar">
+          <button id="btn-levels-back" type="button" class="icon-btn" aria-label="Back"></button>
+          <div class="screen-title-center" id="levels-title">Classic Sort</div>
+          <div class="top-bar-group">
+            <button id="btn-open-skins" type="button" class="skins-pill-btn" aria-label="Skins"></button>
+            <div class="coin-pill">
+              <span class="icon" id="levels-coin-icon"></span>
+              <span id="levels-coins">0</span>
+            </div>
+          </div>
+        </header>
+
+        <div id="chapter-tabs" class="chapter-tabs"></div>
+        <div id="level-grid-scroll" class="level-grid-scroll">
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SKIN PICKER SCREEN -->
+    <section id="screen-skins" class="screen" aria-label="Skins">
+      <div class="screen-inner">
+        <header class="top-bar">
+          <button id="btn-skins-back" type="button" class="icon-btn" aria-label="Back"></button>
+          <div class="screen-title-center" id="skins-title">Skins</div>
+          <div class="coin-pill">
+            <span class="icon" id="skins-coin-icon"></span>
+            <span id="skins-coins">0</span>
+          </div>
+        </header>
+        <div id="skins-list" class="skins-list"></div>
+      </div>
+    </section>
+
+    <!-- 5. GAME SCREEN -->
+    <section id="screen-game" class="screen game-screen" aria-label="Game">
+      <div class="game-shell">
+        <header class="game-top-bar">
+          <button id="btn-game-back" type="button" class="icon-btn" aria-label="Back"></button>
+          <div class="game-level-info">
+            <div class="game-level-num" id="game-level-title">Level 1</div>
+            <div class="game-mode-label" id="game-mode-label">Classic Sort</div>
+          </div>
+          <div class="top-bar-group">
+            <button id="btn-skip-level" type="button" class="skip-pill-btn" aria-label="Skip Level"></button>
+            <div class="coin-pill">
+              <span class="icon" id="game-coin-icon"></span>
+              <span id="game-coins">0</span>
+            </div>
+          </div>
+        </header>
+
+        <div id="timer-bar-wrap" class="timer-bar-wrap">
+          <div class="timer-track">
+            <div id="timer-fill" class="timer-fill"></div>
+          </div>
+          <div id="timer-label" class="timer-label">60s</div>
+        </div>
+
+        <div id="candy-hud" class="candy-hud"></div>
+
+        <div class="game-board-wrap">
+          <div id="fps-badge" class="fps-badge" style="display:none;">60 FPS</div>
+          <canvas id="game-canvas"></canvas>
+        </div>
+
+        <footer class="game-bottom-bar">
+          <button id="btn-undo" type="button" class="action-btn" aria-label="Undo"></button>
+          <button id="btn-candy-hammer" type="button" class="action-btn" style="display:none;" aria-label="Lollipop Hammer"></button>
+          <button id="btn-ludo-setup" type="button" class="action-btn" style="display:none;" aria-label="Ludo Players"></button>
+          <button id="btn-ludo-roll" type="button" class="action-btn ludo-roll-btn" style="display:none;" aria-label="Roll Dice"></button>
+          <button id="btn-agario-split" type="button" class="action-btn agario-split-btn" style="display:none;" aria-label="Split Cell"></button>
+          <button id="btn-agario-eject" type="button" class="action-btn agario-eject-btn" style="display:none;" aria-label="Eject Mass"></button>
+          <button id="btn-restart" type="button" class="action-btn" aria-label="Restart"></button>
+          <button id="btn-hint" type="button" class="action-btn" aria-label="Hint"></button>
+          <button id="btn-reveal-all" type="button" class="action-btn" style="display:none;" aria-label="Reveal All"></button>
+          <button id="btn-extra-tube" type="button" class="action-btn" aria-label="Extra Tube"></button>
+        </footer>
+      </div>
+    </section>
+  </div>
+
+  <canvas id="confetti-canvas" style="display:none;"></canvas>
+  <div id="modal-root" class="modal-backdrop" role="dialog" aria-modal="true"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

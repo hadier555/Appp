@@ -1,0 +1,5387 @@
+import {
+  APP_VERSION,
+  COIN_PRICES,
+  DAILY_STREAK_REWARDS,
+  GAME_MODES,
+  GAME_NAME,
+  getMaxLevelForMode,
+  getModeById,
+  getSkinById,
+  getTimeRushDuration,
+  ITEM_COLORS,
+  MILESTONE_QUESTS,
+  PRIVACY_URL,
+  SPIN_WHEEL_SLICES,
+} from '../config.js';
+import { audio } from './audio.js';
+import { adsBridge } from './bridge.js';
+import {
+  blastBlockArea,
+  BLOCK_CALLOUTS,
+  BLOCK_GRID,
+  canPlacePiece,
+  dealBlockTray,
+  findBestBlockHint,
+  generateBlockLevel,
+  hasAnyPiecePlacement,
+  placePieceAndClear,
+} from './blockEngine.js';
+import {
+  applyCandyClearAndGravity,
+  CANDY_CALLOUTS,
+  CANDY_SIZE,
+  countRemainingJelly,
+  findCandyHint,
+  generateCandyLevel,
+  resolveCandyStep,
+  resolveSpecialComboSwap,
+  shuffleCandyBoard,
+} from './candyEngine.js';
+import {
+  generateFlowLevel,
+  getFlowStats,
+  isFlowPairConnected,
+} from './flowEngine.js';
+import { ICONS } from './icons.js';
+import {
+  chooseBestBotMove,
+  countFinishedTokens,
+  createLudoPlayers,
+  findOpponentsAtGlobalIndex,
+  getGlobalTrackIndex,
+  getLegalTokenMoves,
+  getMoveHopSteps,
+  getNextActivePlayerIndex,
+  getTokenBoardGridCoord,
+  hasPlayerWon,
+  LUDO_COLORS,
+  LUDO_PRESETS,
+} from './ludoEngine.js';
+import {
+  findBest2048Hint,
+  generate2048Level,
+  get2048Style,
+  getMaxTile2048,
+  GRID_2048,
+  has2048Moves,
+  shuffle2048Board,
+  slideBoard2048,
+  spawn2048Tile,
+} from './merge2048Engine.js';
+import { CANDY_PALETTE, getBlockColorObj, GameRenderer, renderMiniPreview } from './renderer.js';
+import {
+  applyBoxDrain,
+  canTapScrew,
+  generateScrewLevel,
+  hasAnyScrewMove,
+  isPlateAttached,
+  isScrewBoardWon,
+  SCREW_BUFFER_BASE,
+  solveScrewPuzzle,
+} from './screwSolver.js';
+import {
+  canMove,
+  generateLevel,
+  getMoveCountForMode,
+  hasAnyValidMove,
+  isBoardSolved,
+  isTubeComplete,
+  solvePuzzle,
+} from './solver.js';
+import { storage } from './storage.js';
+import {
+  ejectAgarioMass,
+  generateAgarioLevel,
+  getAgarioStats,
+  massToRadius,
+  reviveAgarioPlayer,
+  splitAgarioPlayer,
+  stepAgarioSimulation,
+} from './agarioEngine.js';
+import {
+  computeEnemyAiMove,
+  findBestPlayerAttackHint,
+  generateStateWarLevel,
+  getStateWarStats,
+  STATE_FACTIONS,
+} from './stateWarEngine.js';
+
+const $ = (id) => document.getElementById(id);
+
+class ConfettiSystem {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.pieces = [];
+    this.active = false;
+  }
+
+  start() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.canvas.width = w * dpr;
+    this.canvas.height = h * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.canvas.style.display = 'block';
+    this.active = true;
+
+    const colors = ['#FF3B5C', '#FFC83D', '#2EE59D', '#22D3EE', '#A855F7', '#F472B6'];
+    this.pieces = Array.from({ length: 80 }, () => ({
+      x: w * 0.5 + (Math.random() - 0.5) * 100,
+      y: h * 0.35 + (Math.random() - 0.5) * 60,
+      vx: (Math.random() - 0.5) * 420,
+      vy: -180 - Math.random() * 340,
+      w: 7 + Math.random() * 6,
+      h: 5 + Math.random() * 6,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 10,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life: 0,
+    }));
+  }
+
+  stop() {
+    this.active = false;
+    this.pieces = [];
+    this.canvas.style.display = 'none';
+  }
+
+  updateAndDraw(dt) {
+    if (!this.active) return;
+    const ctx = this.ctx;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    let alive = 0;
+    for (const p of this.pieces) {
+      p.life += dt;
+      p.vy += 680 * dt;
+      p.vx *= 0.99;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vRot * dt;
+
+      if (p.y < h + 40) {
+        alive++;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+    }
+    if (alive === 0) {
+      this.stop();
+    }
+  }
+}
+
+class ColorSortManiaApp {
+  constructor() {
+    this.currentScreen = 'splash';
+    this.activeModeId = storage.data.lastMode || GAME_MODES[0].id;
+    this.activeChapterStart = 1;
+    this.modalOpen = null;
+    this.paused = false;
+    this.ludoFastBots = false;
+    this.toastTimer = null;
+    this.previewCanvases = [];
+
+    this.canvas = $('game-canvas');
+    this.renderer = new GameRenderer(this.canvas);
+    this.confetti = new ConfettiSystem($('confetti-canvas'));
+
+    this.gameState = null;
+    this.lastTimeMs = performance.now();
+    this.totalTimeSec = 0;
+    this.previewAccum = 0.05;
+    this.fpsAccum = 0;
+    this.fpsFrames = 0;
+    this.spinRafId = 0;
+    this.spinAnimating = false;
+
+    this.initStaticIcons();
+    this.bindEvents();
+    this.syncCoinsUI();
+    this.renderHome();
+
+    // Start 60fps loop
+    requestAnimationFrame((ts) => this.loop(ts));
+
+    // Splash transition (1.2s)
+    window.setTimeout(() => {
+      if (this.currentScreen === 'splash') {
+        this.navigateTo('home');
+        adsBridge.showBannerOnce();
+      }
+    }, 1200);
+  }
+
+  initStaticIcons() {
+    $('btn-settings').innerHTML = `<span class="icon">${ICONS.gear}</span>`;
+    $('btn-daily').innerHTML = `<span class="icon">${ICONS.gift}</span><span class="badge-dot" id="daily-dot" style="display:none;"></span>`;
+    $('home-coin-icon').innerHTML = ICONS.coin;
+    $('levels-coin-icon').innerHTML = ICONS.coin;
+    $('skins-coin-icon').innerHTML = ICONS.coin;
+    $('game-coin-icon').innerHTML = ICONS.coin;
+
+    const streakBtn = $('btn-open-daily-streak');
+    if (streakBtn) {
+      streakBtn.innerHTML = `<span class="icon">${ICONS.flame}</span><span>Streak</span><span class="reward-hub-dot" id="streak-dot" style="display:none;"></span>`;
+    }
+    const spinBtn = $('btn-open-spin');
+    if (spinBtn) {
+      spinBtn.innerHTML = `<span class="icon">${ICONS.wheel}</span><span>Spin</span><span class="reward-hub-dot" id="spin-dot" style="display:none;"></span>`;
+    }
+    const questsBtn = $('btn-open-quests');
+    if (questsBtn) {
+      questsBtn.innerHTML = `<span class="icon">${ICONS.crown}</span><span>Quests</span><span class="reward-hub-badge" id="quests-badge" style="display:none;">0</span>`;
+    }
+
+    $('btn-levels-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
+    $('btn-skins-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
+    $('btn-game-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
+    $('btn-open-skins').innerHTML = `<span class="icon">${ICONS.palette}</span><span>Skins</span>`;
+  }
+
+  bindEvents() {
+    // Unlock audio on first user interaction
+    const unlockOnce = () => {
+      audio.unlock();
+      window.removeEventListener('pointerdown', unlockOnce, true);
+    };
+    window.addEventListener('pointerdown', unlockOnce, true);
+
+    $('btn-settings').addEventListener('click', () => {
+      audio.playTap();
+      this.openSettingsModal();
+    });
+
+    $('btn-daily').addEventListener('click', () => {
+      audio.playTap();
+      this.openDailyModal();
+    });
+
+    const streakBtn = $('btn-open-daily-streak');
+    if (streakBtn) {
+      streakBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.openDailyModal();
+      });
+    }
+    const spinBtn = $('btn-open-spin');
+    if (spinBtn) {
+      spinBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.openSpinModal();
+      });
+    }
+    const questsBtn = $('btn-open-quests');
+    if (questsBtn) {
+      questsBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.openQuestsModal();
+      });
+    }
+
+    $('btn-home-play').addEventListener('click', () => {
+      audio.playTap();
+      const modeId = storage.data.lastMode || 'classic';
+      const lvl = storage.data.currentLevel[modeId] || 1;
+      this.startLevel(modeId, lvl);
+    });
+
+    $('btn-levels-back').addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo('home');
+    });
+
+    $('btn-open-skins').addEventListener('click', () => {
+      audio.playTap();
+      this.renderSkinPicker(this.activeModeId);
+      this.navigateTo('skins');
+    });
+
+    $('btn-skins-back').addEventListener('click', () => {
+      audio.playTap();
+      if (this.activeModeId === 'ludo') {
+        this.renderHome();
+        this.navigateTo('home');
+        this.openLudoSetupModal();
+        return;
+      }
+      this.renderLevelMap(this.activeModeId);
+      this.navigateTo('levels');
+    });
+
+    $('btn-game-back').addEventListener('click', () => {
+      audio.playTap();
+      if (this.activeModeId === 'ludo') {
+        this.renderHome();
+        this.navigateTo('home');
+        return;
+      }
+      this.renderLevelMap(this.activeModeId);
+      this.navigateTo('levels');
+    });
+
+    $('btn-skip-level').addEventListener('click', () => {
+      audio.playTap();
+      this.handleSkipLevel();
+    });
+
+    $('btn-undo').addEventListener('click', () => this.handleUndo());
+    $('btn-candy-hammer').addEventListener('click', () => this.handleCandyHammer());
+    $('btn-ludo-setup').addEventListener('click', () => {
+      audio.playTap();
+      this.openLudoSetupModal();
+    });
+    $('btn-ludo-roll').addEventListener('click', () => this.rollLudoDice(true));
+    $('btn-agario-split').addEventListener('click', () => this.handleAgarioSplit());
+    $('btn-agario-eject').addEventListener('click', () => this.handleAgarioEject());
+    $('btn-restart').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(this.activeModeId, this.gameState.level);
+    });
+    $('btn-hint').addEventListener('click', () => this.handleHint());
+    $('btn-reveal-all').addEventListener('click', () => this.handleRevealAll());
+    $('btn-extra-tube').addEventListener('click', () => this.handleExtraTube());
+
+    this.candyDragStart = null;
+    this.swipe2048Start = null;
+    this.swPointer = null;
+    this.canvas.addEventListener('pointerdown', (e) => this.handleBoardTap(e));
+    this.canvas.addEventListener('pointermove', (e) => this.handleBoardMove(e));
+    window.addEventListener('pointerup', (e) => this.handleBoardPointerUp(e));
+    window.addEventListener('pointercancel', (e) => this.handleBoardPointerUp(e));
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.currentScreen !== 'game' || this.modalOpen || !this.gameState) return;
+        if (this.gameState.modeId !== 'statewar') return;
+        e.preventDefault();
+        this.adjustStateWarZoom(e.deltaY < 0 ? 0.15 : -0.15);
+      },
+      { passive: false }
+    );
+
+    window.addEventListener('keydown', (e) => {
+      if (this.currentScreen !== 'game' || this.modalOpen || !this.gameState) return;
+      if (this.gameState.modeId === 'agario') {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          this.handleAgarioSplit();
+        } else if (e.key === 'w' || e.key === 'W' || e.key === 'e' || e.key === 'E') {
+          e.preventDefault();
+          this.handleAgarioEject();
+        }
+        return;
+      }
+      if (this.gameState.modeId !== 'cube2048') return;
+      const keyMap = {
+        ArrowLeft: 'left',
+        a: 'left',
+        A: 'left',
+        ArrowRight: 'right',
+        d: 'right',
+        D: 'right',
+        ArrowUp: 'up',
+        w: 'up',
+        W: 'up',
+        ArrowDown: 'down',
+        s: 'down',
+        S: 'down',
+      };
+      const dir = keyMap[e.key];
+      if (dir) {
+        e.preventDefault();
+        this.execute2048Move(dir);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      this.renderer.resize();
+    });
+
+    // Android back button event from wrapper
+    window.addEventListener('gamebridge:back', () => {
+      this.handleBackEvent();
+    });
+
+    // Pause / Resume lifecycle
+    window.addEventListener('gamebridge:pause', () => this.setPaused(true));
+    window.addEventListener('gamebridge:resume', () => this.setPaused(false));
+    document.addEventListener('visibilitychange', () => {
+      this.setPaused(document.hidden);
+    });
+  }
+
+  setPaused(paused) {
+    this.paused = paused;
+    audio.setPaused(paused);
+    if (!paused) {
+      this.lastTimeMs = performance.now();
+    }
+  }
+
+  handleBackEvent() {
+    if (this.modalOpen) {
+      this.closeModal();
+      return;
+    }
+    if (this.currentScreen === 'game') {
+      if (this.activeModeId === 'ludo') {
+        this.renderHome();
+        this.navigateTo('home');
+        return;
+      }
+      this.renderLevelMap(this.activeModeId);
+      this.navigateTo('levels');
+      return;
+    }
+    if (this.currentScreen === 'skins') {
+      if (this.activeModeId === 'ludo') {
+        this.renderHome();
+        this.navigateTo('home');
+        return;
+      }
+      this.renderLevelMap(this.activeModeId);
+      this.navigateTo('levels');
+      return;
+    }
+    if (this.currentScreen === 'levels') {
+      this.renderHome();
+      this.navigateTo('home');
+      return;
+    }
+    if (this.currentScreen === 'home') {
+      this.openExitModal();
+    }
+  }
+
+  navigateTo(screenName) {
+    this.currentScreen = screenName;
+    const map = {
+      splash: $('screen-splash'),
+      home: $('screen-home'),
+      levels: $('screen-levels'),
+      skins: $('screen-skins'),
+      game: $('screen-game'),
+    };
+    for (const [key, el] of Object.entries(map)) {
+      if (key === screenName) el.classList.add('active');
+      else el.classList.remove('active');
+    }
+
+    if (screenName === 'home') {
+      this.previewAccum = 0.05;
+      this.renderHome();
+    } else if (screenName === 'skins') {
+      this.previewAccum = 0.05;
+    } else if (screenName === 'game') {
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+      this.renderer.resize();
+    }
+
+    const fpsBadge = $('fps-badge');
+    if (fpsBadge) {
+      fpsBadge.style.display =
+        screenName === 'game' && storage.data.settings.showFps !== false ? 'block' : 'none';
+    }
+  }
+
+  syncCoinsUI() {
+    const coins = String(storage.data.coins);
+    $('home-coins').textContent = coins;
+    $('levels-coins').textContent = coins;
+    $('skins-coins').textContent = coins;
+    $('game-coins').textContent = coins;
+
+    const canDaily = storage.canClaimDaily();
+    const dot = $('daily-dot');
+    if (dot) dot.style.display = canDaily ? 'block' : 'none';
+
+    const streakDot = $('streak-dot');
+    if (streakDot) streakDot.style.display = canDaily ? 'block' : 'none';
+
+    const spinDot = $('spin-dot');
+    if (spinDot) spinDot.style.display = storage.canFreeSpin() ? 'block' : 'none';
+
+    const qBadge = $('quests-badge');
+    if (qBadge) {
+      const readyCount = storage.getClaimableQuestCount();
+      qBadge.textContent = String(readyCount);
+      qBadge.style.display = readyCount > 0 ? 'inline-flex' : 'none';
+    }
+  }
+
+  showToast(message) {
+    const el = $('toast');
+    el.textContent = message;
+    el.classList.add('show');
+    if (this.toastTimer) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      el.classList.remove('show');
+    }, 2400);
+  }
+
+  // -------------------------
+  // HOME SCREEN
+  // -------------------------
+  renderHome() {
+    this.syncCoinsUI();
+    const lastMode = getModeById(storage.data.lastMode || 'classic');
+    const curLvl = storage.data.currentLevel[lastMode.id] || 1;
+    $('btn-home-play').innerHTML = `<span class="home-play-pill-icon"><span class="icon">${ICONS.play}</span></span><span>PLAY &bull; ${lastMode.shortName.toUpperCase()} LV.${curLvl}</span>`;
+
+    const statsEl = $('home-stats-pill');
+    const tarakkiEl = $('home-tarakki-bar');
+    let totalStars = 0;
+    let totalCleared = 0;
+    let totalMax = 0;
+    for (const m of GAME_MODES) {
+      totalStars += storage.getTotalStars(m.id);
+      totalCleared += Math.max(0, (storage.data.unlockedLevel[m.id] || 1) - 1);
+      totalMax += getMaxLevelForMode(m.id);
+    }
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <span class="hero-stat-chip"><span class="icon">${ICONS.star}</span><span>${totalStars} Stars</span></span>
+        <span class="hero-stat-chip"><span class="icon">${ICONS.check}</span><span>${totalCleared} Cleared</span></span>
+      `;
+    }
+    if (tarakkiEl) {
+      const rank =
+        totalCleared >= 150
+          ? 'Grand Cube Master'
+          : totalCleared >= 60
+          ? 'Neon Legend'
+          : totalCleared >= 20
+          ? 'Cube Pro'
+          : totalCleared >= 5
+          ? 'Rising Star'
+          : 'Rookie';
+      const pct = Math.max(3, Math.min(100, Math.round((totalCleared / Math.max(1, totalMax)) * 100)));
+      tarakkiEl.innerHTML = `
+        <div class="tarakki-label-row">
+          <span>Tarakki: ${rank}</span>
+          <span>${totalCleared} / ${totalMax}</span>
+        </div>
+        <div class="tarakki-track">
+          <div class="tarakki-fill" style="width:${pct}%;"></div>
+        </div>
+      `;
+    }
+
+    const featuredSlot = $('home-featured-slot');
+    featuredSlot.innerHTML = '';
+    const grid = $('home-mode-grid');
+    grid.innerHTML = '';
+    this.previewCanvases = [];
+
+    // Order featured modes: NEW GAME -> HOT 500 -> BEST GAME
+    const badgeRank = { 'NEW GAME': 0, 'HOT 500': 1, 'BEST GAME': 2 };
+    const featuredModes = GAME_MODES.filter((m) => !!m.featuredBadge).sort(
+      (a, b) => (badgeRank[a.featuredBadge] ?? 9) - (badgeRank[b.featuredBadge] ?? 9)
+    );
+    const standardModes = GAME_MODES.filter((m) => !m.featuredBadge);
+
+    const makeOpenHandler = (mode) => () => {
+      audio.playTap();
+      this.activeModeId = mode.id;
+      storage.setLastMode(mode.id);
+      if (mode.id === 'ludo') {
+        this.openLudoSetupModal();
+        return;
+      }
+      const targetLvl = storage.data.currentLevel[mode.id] || 1;
+      this.activeChapterStart = Math.floor((targetLvl - 1) / 100) * 100 + 1;
+      this.renderLevelMap(mode.id);
+      this.navigateTo('levels');
+    };
+
+    for (const mode of featuredModes) {
+      const unlocked = storage.data.unlockedLevel[mode.id] || 1;
+      const cur = storage.data.currentLevel[mode.id] || unlocked;
+      const skinId = storage.data.selectedSkin[mode.id] || mode.skins[0].id;
+      const modeMax = getMaxLevelForMode(mode.id);
+      const pct = Math.max(2, Math.min(100, (unlocked / modeMax) * 100));
+      const badgeCls =
+        mode.featuredBadge === 'NEW GAME'
+          ? 'badge-new-game'
+          : mode.featuredBadge === 'HOT 500'
+          ? 'badge-hot-game'
+          : 'badge-best-game';
+
+      const fCard = document.createElement('button');
+      fCard.type = 'button';
+      fCard.className = 'featured-card';
+      fCard.style.background = mode.cardBg;
+      fCard.style.setProperty('--card-accent', mode.accent);
+      fCard.innerHTML = `
+        <div class="featured-badges">
+          <span class="${badgeCls}">${mode.featuredBadge}</span>
+        </div>
+        <div class="featured-preview-wrap">
+          <canvas></canvas>
+        </div>
+        <div class="featured-info">
+          <div class="mode-card-name">${mode.name}</div>
+          <div class="mode-card-meta">
+            <span>Lv ${cur}/${modeMax}</span>
+            <span class="meta-stars"><span class="icon">${ICONS.star}</span>${storage.getTotalStars(mode.id)}</span>
+            <span class="card-play-badge">PLAY</span>
+          </div>
+          <div class="mode-progress-track">
+            <div class="mode-progress-fill" style="width:${pct}%; background:${mode.accent};"></div>
+          </div>
+        </div>
+      `;
+      fCard.addEventListener('click', makeOpenHandler(mode));
+      featuredSlot.appendChild(fCard);
+      this.previewCanvases.push({
+        canvas: fCard.querySelector('canvas'),
+        modeId: mode.id,
+        skinId,
+      });
+    }
+
+    for (const mode of standardModes) {
+      const unlocked = storage.data.unlockedLevel[mode.id] || 1;
+      const cur = storage.data.currentLevel[mode.id] || unlocked;
+      const skinId = storage.data.selectedSkin[mode.id] || mode.skins[0].id;
+      const modeMax = getMaxLevelForMode(mode.id);
+      const pct = Math.max(2, Math.min(100, (unlocked / modeMax) * 100));
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'mode-card';
+      card.style.background = mode.cardBg;
+      card.style.setProperty('--card-accent', mode.accent);
+      card.innerHTML = `
+        <div class="mode-preview-wrap">
+          <canvas class="mode-preview-canvas"></canvas>
+        </div>
+        <div>
+          <div class="mode-card-name">${mode.name}</div>
+          <div class="mode-card-meta">
+            <span>Lv ${cur}/${modeMax}</span>
+            <span class="meta-stars"><span class="icon">${ICONS.star}</span>${storage.getTotalStars(mode.id)}</span>
+            <span class="card-play-badge">PLAY</span>
+          </div>
+          <div class="mode-progress-track">
+            <div class="mode-progress-fill" style="width:${pct}%; background:${mode.accent};"></div>
+          </div>
+        </div>
+      `;
+
+      card.addEventListener('click', makeOpenHandler(mode));
+      grid.appendChild(card);
+      const cvs = card.querySelector('canvas');
+      this.previewCanvases.push({ canvas: cvs, modeId: mode.id, skinId });
+    }
+  }
+
+  // -------------------------
+  // LEVEL MAP SCREEN
+  // -------------------------
+  renderLevelMap(modeId) {
+    this.activeModeId = modeId;
+    this.syncCoinsUI();
+    const mode = getModeById(modeId);
+    const modeMax = getMaxLevelForMode(modeId);
+    $('levels-title').textContent = `${mode.name}`;
+
+    const unlocked = Math.min(modeMax, storage.data.unlockedLevel[modeId] || 1);
+    const current = Math.min(modeMax, storage.data.currentLevel[modeId] || unlocked);
+    const starsMap = storage.data.stars[modeId] || {};
+
+    if (this.activeChapterStart > modeMax) {
+      this.activeChapterStart = Math.floor((current - 1) / 100) * 100 + 1;
+    }
+
+    const tabsEl = $('chapter-tabs');
+    tabsEl.innerHTML = '';
+    for (let start = 1; start <= modeMax; start += 100) {
+      const end = Math.min(modeMax, start + 99);
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `chapter-pill${this.activeChapterStart === start ? ' active' : ''}`;
+      pill.textContent = `${start}-${end}`;
+      pill.addEventListener('click', () => {
+        audio.playTap();
+        this.activeChapterStart = start;
+        this.renderLevelMap(modeId);
+      });
+      tabsEl.appendChild(pill);
+    }
+
+    const grid = $('level-grid');
+    grid.innerHTML = '';
+    const chapterEnd = Math.min(modeMax, this.activeChapterStart + 99);
+
+    for (let lvl = this.activeChapterStart; lvl <= chapterEnd; lvl++) {
+      const isUnlocked = lvl <= unlocked;
+      const isCurrent = lvl === current;
+      const earnedStars = starsMap[lvl] || 0;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `level-bubble${isCurrent ? ' current' : ''}${!isUnlocked ? ' locked' : ''}`;
+      btn.disabled = !isUnlocked;
+
+      if (!isUnlocked) {
+        btn.innerHTML = `
+          <span class="level-num">${lvl}</span>
+          <span class="icon" style="width:15px;height:15px;opacity:0.75;">${ICONS.lock}</span>
+        `;
+      } else {
+        let starsHtml = '';
+        for (let s = 1; s <= 3; s++) {
+          starsHtml += `<span class="icon">${s <= earnedStars ? ICONS.star : ICONS.starDim}</span>`;
+        }
+        btn.innerHTML = `
+          <span class="level-num">${lvl}</span>
+          <div class="level-stars-row">${starsHtml}</div>
+        `;
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          this.startLevel(modeId, lvl);
+        });
+      }
+
+      grid.appendChild(btn);
+    }
+  }
+
+  // -------------------------
+  // SKIN PICKER SCREEN
+  // -------------------------
+  renderSkinPicker(modeId) {
+    this.activeModeId = modeId;
+    this.syncCoinsUI();
+    const mode = getModeById(modeId);
+    $('skins-title').textContent = `${mode.shortName} Skins`;
+
+    const list = $('skins-list');
+    list.innerHTML = '';
+    this.previewCanvases = [];
+
+    const selectedSkinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
+    const adsOn = adsBridge.isAdsEnabled();
+
+    for (const skin of mode.skins) {
+      const unlocked = storage.isSkinUnlocked(skin.id);
+      const isSelected = selectedSkinId === skin.id;
+
+      const card = document.createElement('div');
+      card.className = `skin-card${isSelected ? ' selected' : ''}`;
+      card.innerHTML = `
+        <div class="skin-preview-box">
+          <canvas class="skin-preview-canvas"></canvas>
+        </div>
+        <div class="skin-info-row">
+          <div>
+            <div class="skin-name">${skin.name}</div>
+            <div class="skin-desc">${skin.desc}</div>
+          </div>
+          ${isSelected ? '<span class="skin-equipped-pill">EQUIPPED</span>' : ''}
+        </div>
+        <div class="skin-actions"></div>
+      `;
+
+      const actionsEl = card.querySelector('.skin-actions');
+      if (unlocked) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isSelected ? 'btn-secondary' : 'btn-primary';
+        btn.disabled = isSelected;
+        btn.innerHTML = isSelected
+          ? `<span class="icon">${ICONS.check}</span><span>Selected</span>`
+          : `<span>Select</span>`;
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          storage.selectSkin(modeId, skin.id);
+          this.renderSkinPicker(modeId);
+          this.showToast(`${skin.name} equipped!`);
+        });
+        actionsEl.appendChild(btn);
+      } else {
+        const coinBtn = document.createElement('button');
+        coinBtn.type = 'button';
+        coinBtn.className = 'btn-primary';
+        coinBtn.innerHTML = `<span class="icon">${ICONS.coin}</span><span>Unlock ${COIN_PRICES.skinUnlock}</span>`;
+        coinBtn.addEventListener('click', () => {
+          audio.playTap();
+          if (storage.spendCoins(COIN_PRICES.skinUnlock)) {
+            storage.unlockSkin(skin.id);
+            storage.selectSkin(modeId, skin.id);
+            audio.playCoin();
+            this.renderSkinPicker(modeId);
+            this.showToast(`${skin.name} unlocked!`);
+          } else {
+            this.showToast('Not enough coins');
+          }
+        });
+        actionsEl.appendChild(coinBtn);
+
+        if (adsOn) {
+          const adBtn = document.createElement('button');
+          adBtn.type = 'button';
+          adBtn.className = 'btn-accent';
+          adBtn.innerHTML = `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: Unlock</span>`;
+          adBtn.addEventListener('click', async () => {
+            audio.playTap();
+            const earned = await adsBridge.showRewarded();
+            if (earned) {
+              storage.unlockSkin(skin.id);
+              storage.selectSkin(modeId, skin.id);
+              audio.playCoin();
+              this.renderSkinPicker(modeId);
+              this.showToast(`${skin.name} unlocked!`);
+            } else {
+              this.showToast('Ad not ready, try again');
+            }
+          });
+          actionsEl.appendChild(adBtn);
+        }
+      }
+
+      list.appendChild(card);
+      const cvs = card.querySelector('canvas');
+      this.previewCanvases.push({ canvas: cvs, modeId, skinId: skin.id });
+    }
+    this.previewAccum = 0.05;
+  }
+
+  // -------------------------
+  // GAMEPLAY
+  // -------------------------
+  startLevel(modeId, level) {
+    if (modeId === 'ludo') {
+      this.startLudoMatch(storage.data.ludoSeats, level);
+      return;
+    }
+    this.closeModal();
+    this.confetti.stop();
+    adsBridge.resetWinRewardedFlag();
+
+    this.activeModeId = modeId;
+    storage.setCurrentLevel(modeId, level);
+
+    const mode = getModeById(modeId);
+    const skinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
+    const skin = getSkinById(modeId, skinId);
+
+    if (modeId === 'screw') {
+      const sc = generateScrewLevel(level);
+      this.gameState = {
+        modeId: 'screw',
+        skinId,
+        level,
+        plates: sc.plates,
+        screws: sc.screws,
+        activeBoxes: sc.activeBoxes,
+        boxQueue: sc.boxQueue,
+        buffer: [],
+        bufferMax: SCREW_BUFFER_BASE,
+        parMoves: sc.parMoves,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 5,
+        extraTubeUsed: false,
+        activeScrewAnims: [],
+        visualScrewAnims: [],
+        boxSlideAnims: [0, 0],
+        fallingPlates: [],
+        screwShakes: {},
+        bufferShake: 0,
+        hintScrewIdx: -1,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'candy') {
+      const cg = generateCandyLevel(level);
+      this.gameState = {
+        modeId: 'candy',
+        skinId,
+        level,
+        board: cg.board,
+        numColors: cg.numColors,
+        movesLeft: cg.movesLeft,
+        maxMoves: cg.maxMoves,
+        score: 0,
+        targetScore: cg.targetScore,
+        collectGoals: cg.collectGoals,
+        jellyLeft: cg.jellyLeft,
+        totalJelly: cg.totalJelly,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 0,
+        selectedCell: null,
+        swapAnim: null,
+        fallAnim: null,
+        cascadeCombo: 0,
+        candyHint: null,
+        hammerArmed: false,
+        extraTubeUsed: false,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'blocks') {
+      const bg = generateBlockLevel(level);
+      this.gameState = {
+        modeId: 'blocks',
+        skinId,
+        level,
+        board: bg.board,
+        tray: bg.tray,
+        rng: bg.rng,
+        score: 0,
+        targetScore: bg.targetScore,
+        streak: 0,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 5,
+        selectedPieceIdx: -1,
+        hoverAnchor: null,
+        dragState: null,
+        bombArmed: false,
+        blockHint: null,
+        extraTubeUsed: false,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'flow') {
+      const fg = generateFlowLevel(level);
+      const paths = {};
+      for (const p of fg.pairs) paths[p.colorId] = [];
+      this.gameState = {
+        modeId: 'flow',
+        skinId,
+        level,
+        size: fg.size,
+        pairs: fg.pairs,
+        paths,
+        parMoves: fg.parMoves,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 5,
+        activeFlowColor: null,
+        flowHint: null,
+        extraTubeUsed: false,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'cube2048') {
+      const g2 = generate2048Level(level);
+      this.gameState = {
+        modeId: 'cube2048',
+        skinId,
+        level,
+        board: g2.board,
+        targetTile: g2.targetTile,
+        targetScore: g2.targetScore,
+        score: 0,
+        maxTile: getMaxTile2048(g2.board),
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 5,
+        slideAnim: null,
+        hammerArmed: false,
+        hint2048: null,
+        extraTubeUsed: false,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'statewar') {
+      const sw = generateStateWarLevel(level);
+      this.gameState = {
+        modeId: 'statewar',
+        skinId,
+        level,
+        states: sw.states,
+        config: sw.config,
+        marches: [],
+        selectedStateId: null,
+        dragFromId: null,
+        dragHoverId: null,
+        dragPos: null,
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        elapsedSec: 0,
+        hudSyncAccum: 0,
+        aiTimer: 1.4,
+        aiTurnCursor: 0,
+        speedMult: 1,
+        captureStreak: 0,
+        captureStreakTimer: 0,
+        stateWarHint: null,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 0,
+        extraTubeUsed: false,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'agario') {
+      const ag = generateAgarioLevel(level);
+      this.gameState = {
+        ...ag,
+        modeId: 'agario',
+        skinId,
+        elapsedSec: 0,
+        hudSyncAccum: 0,
+        agarioEatAudioCooldown: 0,
+        agarioDrag: { active: false, startX: 0, startY: 0, curX: 0, curY: 0, pointerId: null },
+        agarioLeaderboard: [],
+        agarioHintTarget: null,
+        lastTapAt: 0,
+        lastTapX: 0,
+        lastTapY: 0,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 0,
+        extraTubeUsed: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+      this.gameState.agarioLeaderboard = getAgarioStats(this.gameState).leaderboard;
+    } else {
+      const generated = generateLevel(modeId, level);
+      const revealed = generated.tubes.map((t) =>
+        t.map((_, idx) => modeId !== 'mystery' || idx === t.length - 1)
+      );
+      const maxTime = modeId === 'timerush' ? getTimeRushDuration(generated.numColors) : 0;
+
+      this.gameState = {
+        modeId,
+        skinId,
+        level,
+        tubes: generated.tubes,
+        revealed,
+        parMoves: generated.parMoves,
+        numColors: generated.numColors,
+        movesCount: 0,
+        selectedTube: -1,
+        selectAnim: 0,
+        undoStack: [],
+        undosLeft: 5,
+        extraTubeUsed: false,
+        activeAnim: null,
+        shakes: {},
+        bounces: {},
+        flips: {},
+        hint: null,
+        won: false,
+        lost: false,
+        colorBlind: storage.data.settings.colorBlind,
+        // Time Rush
+        maxTime,
+        timeLeft: maxTime,
+        combo: 0,
+        lastCompleteAt: 0,
+      };
+    }
+
+    const gameScreen = $('screen-game');
+    gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
+    $('game-level-title').textContent = `Level ${level}`;
+    $('game-mode-label').textContent = mode.name;
+
+    const timerWrap = $('timer-bar-wrap');
+    if (modeId === 'timerush') {
+      timerWrap.classList.add('visible');
+      this.updateTimerBar();
+    } else {
+      timerWrap.classList.remove('visible');
+    }
+
+    const candyHud = $('candy-hud');
+    if (
+      modeId === 'candy' ||
+      modeId === 'blocks' ||
+      modeId === 'flow' ||
+      modeId === 'ludo' ||
+      modeId === 'cube2048' ||
+      modeId === 'statewar' ||
+      modeId === 'agario'
+    ) {
+      candyHud.classList.add('visible');
+      candyHud.innerHTML = '';
+      this.updateArcadeHud();
+    } else {
+      candyHud.classList.remove('visible');
+    }
+
+    $('btn-skip-level').style.display = modeId === 'ludo' ? 'none' : 'inline-flex';
+    $('btn-reveal-all').style.display = modeId === 'mystery' ? 'flex' : 'none';
+    $('btn-undo').style.display =
+      modeId === 'candy' || modeId === 'ludo' || modeId === 'statewar' || modeId === 'agario'
+        ? 'none'
+        : 'flex';
+    $('btn-candy-hammer').style.display =
+      modeId === 'candy' || modeId === 'blocks' || modeId === 'cube2048' ? 'flex' : 'none';
+    $('btn-ludo-setup').style.display = modeId === 'ludo' ? 'flex' : 'none';
+    $('btn-ludo-roll').style.display = modeId === 'ludo' ? 'flex' : 'none';
+    $('btn-agario-split').style.display = modeId === 'agario' ? 'flex' : 'none';
+    $('btn-agario-eject').style.display = modeId === 'agario' ? 'flex' : 'none';
+    $('btn-hint').style.display = modeId === 'ludo' ? 'none' : 'flex';
+    $('btn-extra-tube').style.display = modeId === 'flow' || modeId === 'ludo' ? 'none' : 'flex';
+
+    this.syncCoinsUI();
+    this.updateActionButtons();
+    this.navigateTo('game');
+  }
+
+  startLudoMatch(seatsOverride = null, matchLevel = null) {
+    this.closeModal();
+    this.confetti.stop();
+    adsBridge.resetWinRewardedFlag();
+
+    this.activeModeId = 'ludo';
+    const seats = seatsOverride || storage.data.ludoSeats || ['human', 'bot', 'bot', 'bot'];
+    storage.setLudoSeats(seats);
+    const level = matchLevel || storage.data.currentLevel.ludo || 1;
+    storage.setCurrentLevel('ludo', level);
+
+    const mode = getModeById('ludo');
+    const skinId = storage.data.selectedSkin.ludo || mode.skins[0].id;
+    const skin = getSkinById('ludo', skinId);
+    const players = createLudoPlayers(seats);
+    const firstIdx = Math.max(0, players.findIndex((p) => p.type !== 'off'));
+    const firstPlayer = players[firstIdx];
+
+    this.gameState = {
+      modeId: 'ludo',
+      skinId,
+      level,
+      players,
+      currentPlayerIdx: firstIdx,
+      phase: 'wait_roll', // 'wait_roll' | 'rolling' | 'choose_move' | 'auto_move' | 'moving' | 'no_move_wait' | 'bot_choose' | 'won'
+      diceValue: 6,
+      diceRollAnim: null,
+      moveAnim: null,
+      legalMoves: [],
+      autoMovePending: null,
+      consecutiveSixes: 0,
+      botThinkTimer: firstPlayer.type === 'bot' ? 0.55 : 0,
+      statusText: `${firstPlayer.name}'s Turn — Roll Dice!`,
+      movesCount: 0,
+      undoStack: [],
+      undosLeft: 0,
+      won: false,
+      lost: false,
+      colorBlind: storage.data.settings.colorBlind,
+      revealed: [],
+    };
+
+    const gameScreen = $('screen-game');
+    gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
+    $('game-level-title').textContent = `Match #${level}`;
+    $('game-mode-label').textContent = mode.name;
+    $('timer-bar-wrap').classList.remove('visible');
+    $('candy-hud').classList.add('visible');
+
+    $('btn-skip-level').style.display = 'none';
+    $('btn-reveal-all').style.display = 'none';
+    $('btn-undo').style.display = 'none';
+    $('btn-candy-hammer').style.display = 'none';
+    $('btn-ludo-setup').style.display = 'flex';
+    $('btn-ludo-roll').style.display = 'flex';
+    $('btn-hint').style.display = 'none';
+    $('btn-extra-tube').style.display = 'none';
+
+    this.syncCoinsUI();
+    this.updateArcadeHud();
+    this.updateActionButtons();
+    this.navigateTo('game');
+  }
+
+  updateTimerBar() {
+    if (!this.gameState || this.gameState.modeId !== 'timerush') return;
+    const { timeLeft, maxTime } = this.gameState;
+    const pct = Math.max(0, Math.min(100, (timeLeft / maxTime) * 100));
+    const fill = $('timer-fill');
+    fill.style.width = `${pct}%`;
+    if (pct > 50) fill.style.background = '#2EE59D';
+    else if (pct > 22) fill.style.background = '#FFC83D';
+    else fill.style.background = '#FF3B5C';
+    $('timer-label').textContent = `${Math.ceil(timeLeft)}s`;
+  }
+
+  updateCandyHud() {
+    this.updateArcadeHud();
+  }
+
+  updateArcadeHud() {
+    const st = this.gameState;
+    if (!st) return;
+    const hud = $('candy-hud');
+
+    if (st.modeId === 'blocks') {
+      const pct = Math.max(0, Math.min(100, Math.round((st.score / st.targetScore) * 100)));
+      hud.innerHTML = `
+        <div class="arcade-pill-stat" style="color:#FFC83D;">
+          <span>${st.score}</span>
+          <span style="opacity:0.65;font-size:11px;">/ ${st.targetScore}</span>
+        </div>
+        <div class="arcade-bar-wrap">
+          <div class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#38BDF8,#2EE59D);"></div>
+        </div>
+        <div class="arcade-pill-stat" style="color:${st.streak > 0 ? '#2EE59D' : '#CBD5E1'};">
+          <span>${st.streak > 0 ? `Combo x${st.streak}` : `${pct}%`}</span>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.modeId === 'flow') {
+      const stats = getFlowStats(st.size, st.pairs, st.paths);
+      const linkPct = Math.round((stats.connectedCount / Math.max(1, stats.totalPairs)) * 100);
+      hud.innerHTML = `
+        <div class="arcade-pill-stat" style="color:#00F5D4;">
+          <span>Links ${stats.connectedCount}/${stats.totalPairs}</span>
+        </div>
+        <div class="arcade-bar-wrap">
+          <div class="arcade-bar-fill" style="width:${linkPct}%;background:linear-gradient(90deg,#00F5D4,#00D4FF);"></div>
+        </div>
+        <div class="arcade-pill-stat" style="color:#FFE11D;">
+          <span>${linkPct}%</span>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.modeId === 'cube2048') {
+      const tileSty = get2048Style(st.maxTile || 2);
+      const pct = Math.max(
+        6,
+        Math.min(100, Math.round((Math.log2(Math.max(2, st.maxTile || 2)) / Math.log2(Math.max(4, st.targetTile))) * 100))
+      );
+      hud.innerHTML = `
+        <div class="arcade-pill-stat" style="color:${tileSty.light};border-color:${tileSty.hex};">
+          <span>Max ${st.maxTile} / ${st.targetTile}</span>
+        </div>
+        <div class="arcade-bar-wrap">
+          <div class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#00FFE5,#7D5CFF);"></div>
+        </div>
+        <div class="arcade-pill-stat" style="color:#FFD700;">
+          <span>${st.score}</span>
+        </div>
+      `;
+      return;
+    }
+
+    if (st.modeId === 'statewar') {
+      const stats = getStateWarStats(st.states);
+      const totalSec = Math.floor(st.elapsedSec || 0);
+      const mins = Math.floor(totalSec / 60);
+      const secs = String(totalSec % 60).padStart(2, '0');
+      const timeStr = `${mins}:${secs}`;
+
+      if (!hud.querySelector('[data-sw-hud]')) {
+        hud.innerHTML = `
+          <div data-sw-hud="1" class="arcade-pill-stat" style="color:#00E5FF;border-color:rgba(0,229,255,0.45);">
+            <span id="sw-hud-time">${timeStr}</span>
+          </div>
+          <div class="arcade-bar-wrap" style="min-width:52px;">
+            <div id="sw-hud-bar" class="arcade-bar-fill" style="width:${stats.pct}%;background:linear-gradient(90deg,#2979FF,#00E5FF);"></div>
+          </div>
+          <div class="arcade-pill-stat" style="color:#FFD426;">
+            <span id="sw-hud-cap">${stats.playerCount}/${stats.total}</span>
+          </div>
+          <div class="sw-zoom-group">
+            <button id="btn-sw-speed" type="button" class="sw-zoom-btn" aria-label="Toggle Game Speed">${st.speedMult === 2 ? '2x' : '1x'}</button>
+            <button id="btn-sw-zoom-out" type="button" class="sw-zoom-btn" aria-label="Zoom Out"><span class="icon">${ICONS.zoomOut}</span></button>
+            <button id="btn-sw-zoom-reset" type="button" class="sw-zoom-btn" aria-label="Reset Zoom">${(st.zoom || 1).toFixed(1)}x</button>
+            <button id="btn-sw-zoom-in" type="button" class="sw-zoom-btn" aria-label="Zoom In"><span class="icon">${ICONS.zoomIn}</span></button>
+          </div>
+        `;
+        $('btn-sw-speed').addEventListener('click', () => {
+          audio.playTap();
+          if (this.gameState && this.gameState.modeId === 'statewar') {
+            this.gameState.speedMult = this.gameState.speedMult === 2 ? 1 : 2;
+            this.updateArcadeHud();
+          }
+        });
+        $('btn-sw-zoom-out').addEventListener('click', () => {
+          audio.playTap();
+          this.adjustStateWarZoom(-0.25);
+        });
+        $('btn-sw-zoom-in').addEventListener('click', () => {
+          audio.playTap();
+          this.adjustStateWarZoom(0.25);
+        });
+        $('btn-sw-zoom-reset').addEventListener('click', () => {
+          audio.playTap();
+          if (this.gameState && this.gameState.modeId === 'statewar') {
+            this.gameState.zoom = 1;
+            this.gameState.panX = 0;
+            this.gameState.panY = 0;
+            this.updateArcadeHud();
+          }
+        });
+      } else {
+        const tEl = $('sw-hud-time');
+        const bEl = $('sw-hud-bar');
+        const cEl = $('sw-hud-cap');
+        const zEl = $('btn-sw-zoom-reset');
+        const sEl = $('btn-sw-speed');
+        if (tEl) tEl.textContent = timeStr;
+        if (bEl) bEl.style.width = `${Math.max(4, stats.pct)}%`;
+        if (cEl) cEl.textContent = `${stats.playerCount}/${stats.total}`;
+        if (zEl) zEl.textContent = `${(st.zoom || 1).toFixed(1)}x`;
+        if (sEl) {
+          const is2x = st.speedMult === 2;
+          sEl.textContent = is2x ? '2x' : '1x';
+          sEl.style.borderColor = is2x ? '#00F5D4' : '';
+          sEl.style.color = is2x ? '#00F5D4' : '';
+        }
+      }
+      return;
+    }
+
+    if (st.modeId === 'ludo') {
+      const ap = st.players[st.currentPlayerIdx];
+      hud.innerHTML = `
+        <div class="arcade-pill-stat" style="color:${ap ? ap.light : '#FF2E93'};border-color:${ap ? ap.hex : '#FF2E93'};">
+          <span>${ap ? ap.name : 'Ludo'}</span>
+        </div>
+        <div style="flex:1;text-align:center;font-size:12px;font-weight:800;color:#F8FAFC;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          ${st.statusText || 'Roll the Dice!'}
+        </div>
+        <button id="btn-ludo-speed" type="button" class="ludo-speed-pill${this.ludoFastBots ? ' fast' : ''}" aria-label="Toggle Bot Speed">
+          ${this.ludoFastBots ? '2x Fast' : '1x Speed'}
+        </button>
+      `;
+      const spBtn = $('btn-ludo-speed');
+      if (spBtn) {
+        spBtn.addEventListener('click', () => {
+          audio.playTap();
+          this.ludoFastBots = !this.ludoFastBots;
+          this.updateArcadeHud();
+          this.showToast(this.ludoFastBots ? 'Ludo speed: 2x Fast!' : 'Ludo speed: 1x Normal');
+        });
+      }
+      return;
+    }
+
+    if (st.modeId === 'agario') {
+      const stats = getAgarioStats(st);
+      const pct = Math.max(4, Math.min(100, stats.pct));
+      if (!hud.querySelector('[data-ag-hud]')) {
+        hud.innerHTML = `
+          <div data-ag-hud="1" class="arcade-pill-stat" style="color:#00FF9D;border-color:rgba(0,255,157,0.45);">
+            <span id="ag-hud-rank">Rank #${stats.rank}/${stats.totalCompetitors}</span>
+          </div>
+          <div class="arcade-bar-wrap" style="min-width:64px;">
+            <div id="ag-hud-bar" class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#00FF9D,#00E5FF);"></div>
+          </div>
+          <div class="arcade-pill-stat" style="color:#FFE600;border-color:rgba(255,230,0,0.42);">
+            <span id="ag-hud-mass">${stats.playerMass} / ${stats.targetMass}</span>
+          </div>
+        `;
+      } else {
+        const rEl = $('ag-hud-rank');
+        const bEl = $('ag-hud-bar');
+        const mEl = $('ag-hud-mass');
+        if (rEl) rEl.textContent = `Rank #${stats.rank}/${stats.totalCompetitors}`;
+        if (bEl) bEl.style.width = `${pct}%`;
+        if (mEl) mEl.textContent = `${stats.playerMass} / ${stats.targetMass}`;
+      }
+      return;
+    }
+
+    if (st.modeId !== 'candy') return;
+    const isLow = st.movesLeft <= 5;
+
+    let goalsHtml = '';
+    for (const g of st.collectGoals) {
+      const pal = CANDY_PALETTE[g.color] || CANDY_PALETTE[0];
+      const done = g.current >= g.target;
+      goalsHtml += `
+        <div class="candy-goal-chip${done ? ' done' : ''}">
+          <span class="candy-goal-dot" style="background:${pal.hex};"></span>
+          <span>${Math.min(g.current, g.target)}/${g.target}</span>
+        </div>
+      `;
+    }
+    if (st.totalJelly > 0) {
+      const cleared = st.totalJelly - st.jellyLeft;
+      const jDone = st.jellyLeft === 0;
+      goalsHtml += `
+        <div class="candy-goal-chip${jDone ? ' done' : ''}">
+          <span class="candy-goal-dot" style="background:rgba(56,189,248,0.65);border-radius:4px;"></span>
+          <span>Frost ${Math.max(0, cleared)}/${st.totalJelly}</span>
+        </div>
+      `;
+    }
+
+    hud.innerHTML = `
+      <div class="candy-moves-box${isLow ? ' low' : ''}">
+        <span class="candy-moves-num">${st.movesLeft}</span>
+        <span class="candy-moves-lbl">Moves</span>
+      </div>
+      <div class="candy-goals-row">${goalsHtml}</div>
+      <div class="candy-score-box">
+        <div class="candy-score-val">${st.score}</div>
+        <div class="candy-score-tgt">/ ${st.targetScore}</div>
+      </div>
+    `;
+  }
+
+  updateActionButtons() {
+    if (!this.gameState) return;
+    const st = this.gameState;
+    const adsOn = adsBridge.isAdsEnabled();
+
+    // Skip level pill
+    $('btn-skip-level').innerHTML = adsOn
+      ? `<span class="icon">${ICONS.adTv}</span><span>Skip</span>`
+      : `<span class="icon">${ICONS.skip}</span><span>${COIN_PRICES.skipLevel}</span>`;
+
+    // Undo button
+    const undoBtn = $('btn-undo');
+    undoBtn.disabled = st.undoStack.length === 0 || st.won || st.lost;
+    const undoBadge =
+      st.undosLeft > 0
+        ? `<span class="action-badge">${st.undosLeft}</span>`
+        : adsOn
+        ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span>+5</span>`
+        : `<span class="action-badge">${COIN_PRICES.extraUndoPack}</span>`;
+    undoBtn.innerHTML = `<span class="icon">${ICONS.undo}</span><span class="action-label">Undo</span>${undoBadge}`;
+
+    // Lollipop Hammer (Candy) / 3x3 Bomb (Block Blast) / Smash Cube (Cube 2048)
+    const hammerBtn = $('btn-candy-hammer');
+    const isBlocks = st.modeId === 'blocks';
+    const is2048 = st.modeId === 'cube2048';
+    const armed = isBlocks ? !!st.bombArmed : !!st.hammerArmed;
+    hammerBtn.disabled = st.won || st.lost;
+    hammerBtn.classList.toggle('armed', armed);
+    const hammerBadge = armed
+      ? `<span class="action-badge">TAP</span>`
+      : adsOn
+      ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span></span>`
+      : `<span class="action-badge">${COIN_PRICES.hint}</span>`;
+    hammerBtn.innerHTML = `<span class="icon">${isBlocks ? ICONS.bomb : ICONS.hammer}</span><span class="action-label">${isBlocks ? 'Bomb' : is2048 ? 'Smash' : 'Hammer'}</span>${hammerBadge}`;
+
+    // Ludo Players & Roll buttons
+    const ludoSetupBtn = $('btn-ludo-setup');
+    if (ludoSetupBtn) {
+      ludoSetupBtn.innerHTML = `<span class="icon">${ICONS.users}</span><span class="action-label">Players</span>`;
+    }
+    const ludoRollBtn = $('btn-ludo-roll');
+    if (ludoRollBtn && st.modeId === 'ludo') {
+      const ap = st.players[st.currentPlayerIdx];
+      const canRoll = !st.won && st.phase === 'wait_roll' && ap && ap.type === 'human' && !st.diceRollAnim;
+      ludoRollBtn.disabled = !canRoll;
+      ludoRollBtn.innerHTML = `<span class="icon">${ICONS.dice}</span><span class="action-label">${canRoll ? 'ROLL DICE' : ap?.type === 'bot' ? 'BOT TURN' : 'MOVE PAWN'}</span>`;
+    }
+
+    // Agar.io Split & Eject buttons
+    const agSplitBtn = $('btn-agario-split');
+    const agEjectBtn = $('btn-agario-eject');
+    if (agSplitBtn && agEjectBtn && st.modeId === 'agario') {
+      const pCells = st.cells.filter((c) => c.isPlayer);
+      const canSplit = !st.won && !st.lost && pCells.length > 0 && pCells.length < 8 && pCells.some((c) => c.mass >= 36);
+      const canEject = !st.won && !st.lost && pCells.some((c) => c.mass >= 28);
+      agSplitBtn.disabled = !canSplit;
+      agEjectBtn.disabled = !canEject;
+      agSplitBtn.innerHTML = `<span class="icon">${ICONS.split}</span><span class="action-label">Split</span>`;
+      agEjectBtn.innerHTML = `<span class="icon">${ICONS.eject}</span><span class="action-label">Eject</span>`;
+    }
+
+    // Restart
+    $('btn-restart').innerHTML = `<span class="icon">${ICONS.restart}</span><span class="action-label">Restart</span>`;
+
+    // Hint
+    const hintBadge = adsOn
+      ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span></span>`
+      : `<span class="action-badge">${COIN_PRICES.hint}</span>`;
+    $('btn-hint').innerHTML = `<span class="icon">${ICONS.bulb}</span><span class="action-label">Hint</span>${hintBadge}`;
+
+    // Reveal All (Mystery mode)
+    const revBtn = $('btn-reveal-all');
+    const allRevealed = st.revealed.every((arr) => arr.every((v) => v));
+    revBtn.disabled = allRevealed || st.won || st.lost;
+    const revBadge = adsOn
+      ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span></span>`
+      : `<span class="action-badge">${COIN_PRICES.revealAll}</span>`;
+    revBtn.innerHTML = `<span class="icon">${ICONS.eye}</span><span class="action-label">Reveal</span>${revBadge}`;
+
+    // Extra Tube / Extra Buffer Hole / +5 Moves / Refresh Tray / Shuffle 2048 / +Troops / +45 Mass
+    const tubeBtn = $('btn-extra-tube');
+    tubeBtn.disabled = st.extraTubeUsed || st.won || st.lost;
+    const tubeBadge = st.extraTubeUsed
+      ? ''
+      : adsOn
+      ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span></span>`
+      : `<span class="action-badge">${COIN_PRICES.extraTube}</span>`;
+    const extraLabel =
+      st.modeId === 'screw'
+        ? '+Hole'
+        : st.modeId === 'candy'
+        ? '+5 Moves'
+        : st.modeId === 'blocks'
+        ? 'Refresh'
+        : st.modeId === 'cube2048'
+        ? 'Shuffle'
+        : st.modeId === 'statewar'
+        ? '+Troops'
+        : st.modeId === 'agario'
+        ? '+45 Mass'
+        : '+Tube';
+    const extraIcon =
+      st.modeId === 'blocks' || st.modeId === 'cube2048'
+        ? ICONS.refresh
+        : st.modeId === 'statewar'
+        ? ICONS.troopPlus
+        : st.modeId === 'agario'
+        ? ICONS.bolt
+        : ICONS.tubePlus;
+    tubeBtn.innerHTML = `<span class="icon">${extraIcon}</span><span class="action-label">${extraLabel}</span>${tubeBadge}`;
+  }
+
+  safeCapturePointer(pointerId) {
+    if (pointerId === undefined || pointerId === null) return;
+    try {
+      this.canvas.setPointerCapture?.(pointerId);
+    } catch (_) {
+      // Synthetic or released pointer events may throw NotFoundError; ignore safely
+    }
+  }
+
+  handleBoardTap(e) {
+    if (this.currentScreen !== 'game' || !this.gameState || this.modalOpen) return;
+    const st = this.gameState;
+    if (st.won || st.lost) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    if (st.modeId === 'screw') {
+      this.handleScrewTap(px, py);
+      return;
+    }
+
+    if (st.modeId === 'candy') {
+      this.safeCapturePointer(e.pointerId);
+      this.handleCandyPointerDown(px, py);
+      return;
+    }
+
+    if (st.modeId === 'blocks') {
+      this.safeCapturePointer(e.pointerId);
+      this.handleBlockPointerDown(px, py);
+      return;
+    }
+
+    if (st.modeId === 'flow') {
+      this.safeCapturePointer(e.pointerId);
+      this.handleFlowPointerDown(px, py);
+      return;
+    }
+
+    if (st.modeId === 'ludo') {
+      this.handleLudoTap(px, py);
+      return;
+    }
+
+    if (st.modeId === 'cube2048') {
+      this.safeCapturePointer(e.pointerId);
+      this.handle2048PointerDown(px, py);
+      return;
+    }
+
+    if (st.modeId === 'statewar') {
+      this.safeCapturePointer(e.pointerId);
+      this.handleStateWarPointerDown(px, py);
+      return;
+    }
+
+    if (st.modeId === 'agario') {
+      this.safeCapturePointer(e.pointerId);
+      this.handleAgarioPointerDown(px, py, e.pointerId);
+      return;
+    }
+
+    if (st.activeAnim) {
+      if (st.activeAnim.type === 'ball' && st.activeAnim.progress >= 0.55) {
+        const finished = st.activeAnim;
+        st.activeAnim = null;
+        this.finishMoveAnimation(finished);
+        if (st.won || st.lost || this.modalOpen) return;
+      } else {
+        return;
+      }
+    }
+
+    const idx = this.renderer.getTubeAtPoint(px, py);
+    if (idx < 0 || idx >= st.tubes.length) return;
+
+    if (st.selectedTube === -1) {
+      const tube = st.tubes[idx];
+      if (tube.length === 0 || isTubeComplete(tube)) {
+        if (isTubeComplete(tube)) {
+          st.shakes[idx] = 1;
+          audio.playInvalid();
+        }
+        return;
+      }
+      st.selectedTube = idx;
+      st.selectAnim = 0;
+      audio.playPick();
+      return;
+    }
+
+    if (st.selectedTube === idx) {
+      st.selectedTube = -1;
+      audio.playDrop();
+      return;
+    }
+
+    const srcIdx = st.selectedTube;
+    const dstIdx = idx;
+    const srcTube = st.tubes[srcIdx];
+    const dstTube = st.tubes[dstIdx];
+
+    if (!canMove(srcTube, dstTube)) {
+      st.shakes[dstIdx] = 1;
+      st.selectedTube = -1;
+      audio.playInvalid();
+      return;
+    }
+
+    // Valid move!
+    const isWater = st.modeId === 'water';
+    const amount = getMoveCountForMode(srcTube, dstTube, isWater);
+    const colorId = srcTube[srcTube.length - 1];
+
+    st.undoStack.push({
+      tubes: st.tubes.map((t) => t.slice()),
+      revealed: st.revealed.map((r) => r.slice()),
+      movesCount: st.movesCount,
+    });
+
+    st.selectedTube = -1;
+    st.hint = null;
+    st.movesCount += 1;
+
+    if (isWater) {
+      st.activeAnim = {
+        type: 'pour',
+        from: srcIdx,
+        to: dstIdx,
+        colorId,
+        amount,
+        progress: 0,
+        duration: 0.56,
+      };
+      audio.playPour();
+    } else {
+      st.activeAnim = {
+        type: 'ball',
+        from: srcIdx,
+        to: dstIdx,
+        colorId,
+        amount: 1,
+        progress: 0,
+        duration: 0.19,
+      };
+    }
+
+    this.updateActionButtons();
+  }
+
+  finishMoveAnimation(anim) {
+    const st = this.gameState;
+    if (!st) return;
+
+    const srcTube = st.tubes[anim.from];
+    const dstTube = st.tubes[anim.to];
+    const srcRev = st.revealed[anim.from];
+    const dstRev = st.revealed[anim.to];
+
+    for (let i = 0; i < anim.amount; i++) {
+      dstTube.push(srcTube.pop());
+      srcRev.pop();
+      dstRev.push(true);
+    }
+
+    if (anim.type === 'ball') {
+      st.bounces[anim.to] = 1;
+      audio.playDrop();
+    }
+
+    // Mystery reveal newly exposed top item
+    if (st.modeId === 'mystery' && srcTube.length > 0) {
+      const topSlot = srcTube.length - 1;
+      if (!srcRev[topSlot]) {
+        srcRev[topSlot] = true;
+        st.flips[`${anim.from}:${topSlot}`] = 0;
+      }
+    }
+
+    // Check tube completion
+    if (isTubeComplete(dstTube)) {
+      const layout = this.renderer.layouts[anim.to];
+      if (layout) {
+        const col = anim.colorId;
+        this.renderer.spawnSparkles(layout.x + layout.w / 2, layout.y, null, 22);
+        if (st.modeId === 'timerush') {
+          const now = performance.now();
+          st.combo = now - st.lastCompleteAt <= 6500 ? st.combo + 1 : 1;
+          st.lastCompleteAt = now;
+          st.timeLeft = Math.min(st.maxTime, st.timeLeft + 3);
+          this.updateTimerBar();
+          const msg = st.combo > 1 ? `Combo x${st.combo}! +3s` : '+3s';
+          this.renderer.spawnPopup(layout.x + layout.w / 2, layout.y - 14, msg, '#2EE59D');
+        }
+        void col;
+      }
+      audio.playTubeComplete();
+    }
+
+    // Check Win
+    if (isBoardSolved(st.tubes)) {
+      this.handleLevelWin();
+      return;
+    }
+
+    // Check No Moves Left
+    if (!hasAnyValidMove(st.tubes, st.modeId === 'water')) {
+      this.openNoMovesModal();
+    }
+
+    this.updateActionButtons();
+  }
+
+  handleScrewTap(px, py) {
+    const st = this.gameState;
+    if (st.activeScrewAnims.length > 0) {
+      const cur = st.activeScrewAnims[0];
+      if (cur.progress >= 0.65) {
+        st.activeScrewAnims.length = 0;
+        this.finishScrewAnimation(cur);
+        if (st.won || st.lost || this.modalOpen) return;
+      } else {
+        return;
+      }
+    }
+
+    const idx = this.renderer.getScrewAtPoint(px, py, st);
+    if (idx < 0) return;
+
+    const check = canTapScrew(idx, st);
+    if (!check.ok) {
+      if (check.reason === 'blocked') {
+        st.screwShakes[idx] = 1;
+        this.showToast('Clear upper plate first!');
+      } else if (check.reason === 'full') {
+        st.bufferShake = 1;
+        this.showToast('Buffer holes full!');
+      }
+      audio.playInvalid();
+      return;
+    }
+
+    const s = st.screws[idx];
+    const m = this.renderer.computeScrewMetrics(st.bufferMax);
+    const startX = m.board.x + s.x * m.board.w;
+    const startY = m.board.y + s.y * m.board.h;
+
+    let endX = startX;
+    let endY = startY;
+    if (check.targetType === 'box') {
+      const boxRect = m.boxRects[check.targetIdx];
+      const box = st.activeBoxes[check.targetIdx];
+      const slotGap = (boxRect.w - 22) / 3;
+      endX = boxRect.x + 11 + slotGap * (box.filled + 0.5);
+      endY = boxRect.y + boxRect.h * 0.66;
+    } else {
+      const bc = m.bufferCenters[check.targetIdx];
+      endX = bc.cx;
+      endY = bc.cy;
+    }
+
+    st.undoStack.push({
+      screws: st.screws.map((item) => ({ ...item })),
+      activeBoxes: st.activeBoxes.map((b) => (b ? { ...b } : null)),
+      boxQueue: st.boxQueue.slice(),
+      buffer: st.buffer.slice(),
+      movesCount: st.movesCount,
+    });
+
+    st.hintScrewIdx = -1;
+    st.movesCount += 1;
+    audio.playUnscrew();
+
+    st.activeScrewAnims.push({
+      screwId: idx,
+      colorId: s.colorId,
+      targetType: check.targetType,
+      targetIdx: check.targetIdx,
+      startX,
+      startY,
+      endX,
+      endY,
+      progress: 0,
+      duration: 0.24,
+    });
+    this.renderer.spawnUnscrewRipple(startX, startY, ITEM_COLORS[s.colorId]?.light || '#FFC83D');
+
+    this.updateActionButtons();
+  }
+
+  finishScrewAnimation(anim) {
+    const st = this.gameState;
+    if (!st) return;
+
+    const s = st.screws[anim.screwId];
+    s.removed = true;
+
+    const m = this.renderer.computeScrewMetrics(st.bufferMax);
+    const plate = st.plates[s.plateId];
+    if (!isPlateAttached(plate, st.screws)) {
+      st.fallingPlates.push({
+        plate,
+        x: m.board.x + plate.cx * m.board.w,
+        y: m.board.y + plate.cy * m.board.h,
+        w: plate.w * m.board.w,
+        h: plate.h * m.board.h,
+        vy: 60,
+        vx: (Math.random() - 0.5) * 70,
+        vRot: (Math.random() - 0.5) * 3.5,
+        angle: plate.angle,
+      });
+      audio.playPlateDrop();
+    }
+
+    const prevBoxes = st.activeBoxes.map((b) => (b ? { ...b } : null));
+    const prevBuffer = st.buffer.slice();
+
+    if (anim.targetType === 'box') {
+      const box = st.activeBoxes[anim.targetIdx];
+      if (box && box.colorId === s.colorId && box.filled < 3) {
+        box.filled += 1;
+      } else {
+        st.buffer.push(s.colorId);
+      }
+    } else {
+      st.buffer.push(s.colorId);
+    }
+
+    applyBoxDrain(st.activeBoxes, st.boxQueue, st.buffer);
+
+    for (let b = 0; b < st.activeBoxes.length; b++) {
+      const prev = prevBoxes[b];
+      const nowBox = st.activeBoxes[b];
+      const nowCid = nowBox ? nowBox.colorId : -1;
+      if (prev && prev.colorId !== nowCid) {
+        const br = m.boxRects[b];
+        this.renderer.spawnSparkles(br.x + br.w / 2, br.y + br.h / 2, '#FFC83D', 20);
+        this.renderer.spawnShockwave(br.x + br.w / 2, br.y + br.h / 2, '#FFC83D', br.w * 0.65);
+        st.boxSlideAnims[b] = 1;
+        audio.playTubeComplete();
+
+        // Animate buffer screws flying into newly arrived matching box!
+        if (nowBox) {
+          const drainedCount = prevBuffer.filter((cid) => cid === nowBox.colorId).length;
+          const animCount = Math.min(3, drainedCount);
+          for (let d = 0; d < animCount; d++) {
+            const bufIdx = Math.min(m.bufferCenters.length - 1, d);
+            const bc = m.bufferCenters[bufIdx];
+            const slotGap = (br.w - 22) / 3;
+            st.visualScrewAnims.push({
+              colorId: nowBox.colorId,
+              startX: bc.cx,
+              startY: bc.cy,
+              endX: br.x + 11 + slotGap * (d + 0.5),
+              endY: br.y + br.h * 0.66,
+              progress: 0,
+              duration: 0.28 + d * 0.04,
+            });
+          }
+        }
+      }
+    }
+
+    if (isScrewBoardWon(st)) {
+      this.handleLevelWin();
+      return;
+    }
+
+    if (!hasAnyScrewMove(st)) {
+      this.openNoMovesModal();
+    }
+
+    this.updateActionButtons();
+  }
+
+  // -------------------------
+  // CANDY MATCH-3 GAMEPLAY
+  // -------------------------
+  handleCandyPointerDown(px, py) {
+    const st = this.gameState;
+    if (!st || st.swapAnim || st.fallAnim || st.won || st.lost) return;
+
+    const hit = this.renderer.getCandyCellAtPoint(px, py);
+    if (!hit) {
+      st.selectedCell = null;
+      return;
+    }
+
+    if (st.hammerArmed) {
+      this.applyCandyHammer(hit.r, hit.c);
+      return;
+    }
+
+    this.candyDragStart = { r: hit.r, c: hit.c, x: px, y: py };
+
+    if (!st.selectedCell) {
+      st.selectedCell = hit;
+      audio.playPick();
+      return;
+    }
+
+    if (st.selectedCell.r === hit.r && st.selectedCell.c === hit.c) {
+      st.selectedCell = null;
+      audio.playDrop();
+      return;
+    }
+
+    const dr = Math.abs(st.selectedCell.r - hit.r);
+    const dc = Math.abs(st.selectedCell.c - hit.c);
+    if (dr + dc === 1) {
+      const prev = st.selectedCell;
+      this.candyDragStart = null;
+      this.tryCandySwap(prev.r, prev.c, hit.r, hit.c);
+    } else {
+      st.selectedCell = hit;
+      audio.playPick();
+    }
+  }
+
+  handleBoardMove(e) {
+    if (this.currentScreen !== 'game' || !this.gameState || this.modalOpen) return;
+    const st = this.gameState;
+    if (st.won || st.lost) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    if (st.modeId === 'blocks') {
+      this.handleBlockPointerMove(px, py);
+      return;
+    }
+
+    if (st.modeId === 'flow') {
+      this.handleFlowPointerMove(px, py);
+      return;
+    }
+
+    if (st.modeId === 'cube2048') {
+      this.handle2048PointerMove(px, py);
+      return;
+    }
+
+    if (st.modeId === 'statewar') {
+      this.handleStateWarPointerMove(px, py);
+      return;
+    }
+
+    if (st.modeId === 'agario') {
+      this.handleAgarioPointerMove(px, py);
+      return;
+    }
+
+    if (st.modeId !== 'candy' || !this.candyDragStart) return;
+    if (st.swapAnim || st.fallAnim || st.hammerArmed) return;
+
+    const dx = px - this.candyDragStart.x;
+    const dy = py - this.candyDragStart.y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < 18 * 18) return;
+
+    const { r, c } = this.candyDragStart;
+    this.candyDragStart = null;
+    let nr = r;
+    let nc = c;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      nc += dx > 0 ? 1 : -1;
+    } else {
+      nr += dy > 0 ? 1 : -1;
+    }
+    if (nr >= 0 && nr < CANDY_SIZE && nc >= 0 && nc < CANDY_SIZE) {
+      this.tryCandySwap(r, c, nr, nc);
+    }
+  }
+
+  handleBoardPointerUp(e) {
+    this.candyDragStart = null;
+    this.swipe2048Start = null;
+    const st = this.gameState;
+    if (!st || this.currentScreen !== 'game') {
+      this.swPointer = null;
+      return;
+    }
+
+    if (st.modeId === 'blocks') {
+      const rect = this.canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      this.handleBlockPointerUp(px, py);
+    } else if (st.modeId === 'flow') {
+      this.handleFlowPointerUp();
+    } else if (st.modeId === 'statewar') {
+      const rect = this.canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      this.handleStateWarPointerUp(px, py);
+    } else if (st.modeId === 'agario') {
+      this.handleAgarioPointerUp();
+    }
+  }
+
+  tryCandySwap(r1, c1, r2, c2) {
+    const st = this.gameState;
+    if (!st || st.swapAnim || st.fallAnim || st.won || st.lost) return;
+    st.selectedCell = null;
+    st.candyHint = null;
+    st.swapAnim = {
+      r1,
+      c1,
+      r2,
+      c2,
+      progress: 0,
+      duration: 0.16,
+      reverting: false,
+    };
+    audio.playSwap();
+  }
+
+  finishCandySwap(anim) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'candy') return;
+    const { r1, c1, r2, c2 } = anim;
+
+    if (anim.reverting) {
+      return;
+    }
+
+    const tmp = st.board[r1][c1];
+    st.board[r1][c1] = st.board[r2][c2];
+    st.board[r2][c2] = tmp;
+
+    // Preserve static jelly layer at tile positions
+    const j1 = st.board[r1][c1]?.jelly || 0;
+    const j2 = st.board[r2][c2]?.jelly || 0;
+    if (st.board[r1][c1]) st.board[r1][c1].jelly = j2;
+    if (st.board[r2][c2]) st.board[r2][c2].jelly = j1;
+
+    let step = resolveSpecialComboSwap(st.board, r1, c1, r2, c2);
+    if (!step) {
+      step = resolveCandyStep(st.board, [
+        [r2, c2],
+        [r1, c1],
+      ]);
+    }
+
+    if (!step) {
+      // Invalid swap -> swap back & animate bounce revert
+      const back = st.board[r1][c1];
+      st.board[r1][c1] = st.board[r2][c2];
+      st.board[r2][c2] = back;
+      const bj1 = st.board[r1][c1]?.jelly || 0;
+      const bj2 = st.board[r2][c2]?.jelly || 0;
+      if (st.board[r1][c1]) st.board[r1][c1].jelly = bj2;
+      if (st.board[r2][c2]) st.board[r2][c2].jelly = bj1;
+
+      audio.playInvalid();
+      st.swapAnim = {
+        r1,
+        c1,
+        r2,
+        c2,
+        progress: 0,
+        duration: 0.16,
+        reverting: true,
+      };
+      return;
+    }
+
+    st.movesLeft = Math.max(0, st.movesLeft - 1);
+    st.movesCount += 1;
+    st.cascadeCombo = 0;
+    this.executeCandyClearStep(step);
+  }
+
+  executeCandyClearStep(step) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'candy') return;
+
+    st.cascadeCombo += 1;
+    const m = this.renderer.computeCandyMetrics();
+
+    if (step.beams && step.beams.length > 0) {
+      audio.playColorBomb();
+      for (const bm of step.beams) {
+        const pal = CANDY_PALETTE[bm.color] || CANDY_PALETTE[0];
+        this.renderer.spawnBeam(
+          m.x + (bm.fromC + 0.5) * m.cellSize,
+          m.y + (bm.fromR + 0.5) * m.cellSize,
+          m.x + (bm.toC + 0.5) * m.cellSize,
+          m.y + (bm.toR + 0.5) * m.cellSize,
+          pal.light
+        );
+      }
+    }
+
+    if (step.specialTriggers && step.specialTriggers.length > 0) {
+      audio.playBomb();
+      for (const tr of step.specialTriggers) {
+        const pal = CANDY_PALETTE[tr.color] || { light: '#FFC83D' };
+        this.renderer.spawnShockwave(
+          m.x + (tr.c + 0.5) * m.cellSize,
+          m.y + (tr.r + 0.5) * m.cellSize,
+          pal.light,
+          m.cellSize * (tr.special === 'color_bomb' ? 3.5 : 2.1)
+        );
+      }
+    }
+
+    const res = applyCandyClearAndGravity(st.board, step, st.numColors, st.collectGoals);
+    for (const pv of res.poppedVisuals) {
+      const pal = CANDY_PALETTE[pv.color] || { light: '#FFC83D' };
+      const px = m.x + pv.c * m.cellSize;
+      const py = m.y + pv.r * m.cellSize;
+      this.renderer.spawnCellFlash(px + 2, py + 2, m.cellSize - 4, pal.light);
+      this.renderer.spawnSparkles(
+        px + m.cellSize * 0.5,
+        py + m.cellSize * 0.5,
+        pal.light,
+        4
+      );
+    }
+
+    st.score += res.clearedCount * 40 * st.cascadeCombo + res.jellyCleared * 75;
+    st.jellyLeft = countRemainingJelly(st.board);
+    audio.playMatch(st.cascadeCombo);
+
+    if (st.cascadeCombo >= 2 || res.clearedCount >= 6) {
+      const idx = Math.min(CANDY_CALLOUTS.length - 1, st.cascadeCombo - 1);
+      this.renderer.spawnPopup(
+        m.x + m.side / 2,
+        m.y + m.side * 0.42,
+        CANDY_CALLOUTS[idx],
+        '#FFC83D'
+      );
+    }
+
+    this.updateCandyHud();
+    this.updateActionButtons();
+    st.fallAnim = { progress: 0, duration: 0.22 };
+  }
+
+  finishCandyFall() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'candy') return;
+
+    for (let r = 0; r < CANDY_SIZE; r++) {
+      for (let c = 0; c < CANDY_SIZE; c++) {
+        if (st.board[r][c]) st.board[r][c].fallFromRow = null;
+      }
+    }
+
+    const nextStep = resolveCandyStep(st.board);
+    if (nextStep) {
+      this.executeCandyClearStep(nextStep);
+      return;
+    }
+
+    const goalsDone = st.collectGoals.every((g) => g.current >= g.target);
+    const won = goalsDone && st.jellyLeft === 0 && st.score >= st.targetScore;
+    if (won) {
+      if (st.movesLeft > 0) {
+        const bonus = st.movesLeft * 150;
+        st.score += bonus;
+        this.updateCandyHud();
+        const m = this.renderer.computeCandyMetrics();
+        this.renderer.spawnPopup(m.x + m.side / 2, m.y + m.side * 0.45, `Sugar Crush! +${bonus}`, '#2EE59D');
+        audio.playTubeComplete();
+      }
+      this.handleLevelWin();
+      return;
+    }
+
+    if (st.movesLeft <= 0) {
+      this.openCandyOutOfMovesModal();
+      return;
+    }
+
+    if (!findCandyHint(st.board)) {
+      shuffleCandyBoard(st.board, st.numColors);
+      this.showToast('No moves — Shuffling candies!');
+    }
+  }
+
+  applyCandyHammer(r, c) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'candy') return;
+    st.hammerArmed = false;
+    st.selectedCell = null;
+
+    const m = this.renderer.computeCandyMetrics();
+    this.renderer.spawnShockwave(
+      m.x + (c + 0.5) * m.cellSize,
+      m.y + (r + 0.5) * m.cellSize,
+      '#FFC83D',
+      m.cellSize * 1.8
+    );
+    audio.playBomb();
+
+    const target = st.board[r][c];
+    const toClear = new Map([[`${r},${c}`, [r, c]]]);
+    const beams = [];
+
+    if (target && target.special === 'striped_h') {
+      for (let cc = 0; cc < CANDY_SIZE; cc++) toClear.set(`${r},${cc}`, [r, cc]);
+    } else if (target && target.special === 'striped_v') {
+      for (let rr = 0; rr < CANDY_SIZE; rr++) toClear.set(`${rr},${c}`, [rr, c]);
+    } else if (target && target.special === 'wrapped') {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < CANDY_SIZE && nc >= 0 && nc < CANDY_SIZE) {
+            toClear.set(`${nr},${nc}`, [nr, nc]);
+          }
+        }
+      }
+    } else if (target && target.special === 'color_bomb') {
+      const targetColor = Math.floor(Math.random() * st.numColors);
+      for (let rr = 0; rr < CANDY_SIZE; rr++) {
+        for (let cc = 0; cc < CANDY_SIZE; cc++) {
+          if (st.board[rr][cc] && st.board[rr][cc].color === targetColor) {
+            toClear.set(`${rr},${cc}`, [rr, cc]);
+            beams.push({ fromR: r, fromC: c, toR: rr, toC: cc, color: targetColor });
+          }
+        }
+      }
+    }
+
+    const step = {
+      clearedCells: Array.from(toClear.values()),
+      spawns: [],
+      specialTriggers: [{ r, c, special: target?.special || 'wrapped', color: target?.color ?? 0 }],
+      beams,
+    };
+    st.cascadeCombo = 0;
+    this.executeCandyClearStep(step);
+  }
+
+  // -------------------------
+  // BLOCK BLAST GAMEPLAY
+  // -------------------------
+  handleBlockPointerDown(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'blocks' || st.won || st.lost) return;
+
+    const hit = this.renderer.getBlockHitTarget(px, py);
+    if (!hit) {
+      st.selectedPieceIdx = -1;
+      st.hoverAnchor = null;
+      return;
+    }
+
+    if (st.bombArmed && hit.area === 'board') {
+      this.applyBlockBomb(hit.r, hit.c);
+      return;
+    }
+
+    if (hit.area === 'tray') {
+      const piece = st.tray[hit.idx];
+      if (!piece || piece.used) return;
+      const anchor = this.renderer.screenPointToBlockAnchor(px, py, piece, true);
+      st.dragState = {
+        pieceIdx: hit.idx,
+        startX: px,
+        startY: py,
+        moved: false,
+        drawX: anchor.drawX,
+        drawY: anchor.drawY,
+        anchorR: anchor.r0,
+        anchorC: anchor.c0,
+      };
+      audio.playPick();
+      return;
+    }
+
+    if (hit.area === 'board' && st.selectedPieceIdx >= 0) {
+      const piece = st.tray[st.selectedPieceIdx];
+      if (piece && !piece.used) {
+        const anchor = this.renderer.screenPointToBlockAnchor(px, py, piece, false);
+        if (canPlacePiece(st.board, piece, anchor.r0, anchor.c0)) {
+          this.executeBlockPlacement(st.selectedPieceIdx, anchor.r0, anchor.c0);
+        } else {
+          audio.playInvalid();
+          this.showToast('Does not fit there!');
+        }
+      }
+    }
+  }
+
+  handleBlockPointerMove(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'blocks') return;
+
+    if (st.dragState) {
+      const piece = st.tray[st.dragState.pieceIdx];
+      if (!piece) return;
+      const dx = px - st.dragState.startX;
+      const dy = py - st.dragState.startY;
+      if (dx * dx + dy * dy > 10 * 10) {
+        st.dragState.moved = true;
+      }
+      const anchor = this.renderer.screenPointToBlockAnchor(px, py, piece, true);
+      st.dragState.drawX = anchor.drawX;
+      st.dragState.drawY = anchor.drawY;
+      st.dragState.anchorR = anchor.r0;
+      st.dragState.anchorC = anchor.c0;
+    } else if (st.selectedPieceIdx >= 0) {
+      const piece = st.tray[st.selectedPieceIdx];
+      const hit = this.renderer.getBlockHitTarget(px, py);
+      if (piece && hit && hit.area === 'board') {
+        const anchor = this.renderer.screenPointToBlockAnchor(px, py, piece, false);
+        st.hoverAnchor = { r0: anchor.r0, c0: anchor.c0 };
+      } else {
+        st.hoverAnchor = null;
+      }
+    }
+  }
+
+  handleBlockPointerUp(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'blocks' || !st.dragState) return;
+    const drag = st.dragState;
+    st.dragState = null;
+
+    const piece = st.tray[drag.pieceIdx];
+    if (!piece || piece.used) return;
+
+    if (!drag.moved) {
+      st.selectedPieceIdx = st.selectedPieceIdx === drag.pieceIdx ? -1 : drag.pieceIdx;
+      st.hoverAnchor = null;
+      return;
+    }
+
+    const anchor = this.renderer.screenPointToBlockAnchor(px, py, piece, true);
+    if (canPlacePiece(st.board, piece, anchor.r0, anchor.c0)) {
+      this.executeBlockPlacement(drag.pieceIdx, anchor.r0, anchor.c0);
+    } else {
+      audio.playInvalid();
+    }
+  }
+
+  executeBlockPlacement(pieceIdx, r0, c0) {
+    const st = this.gameState;
+    const piece = st.tray[pieceIdx];
+    if (!piece || piece.used) return;
+
+    st.undoStack.push({
+      board: st.board.map((row) => row.map((cell) => (cell ? { ...cell } : null))),
+      tray: st.tray.map((p) => ({ ...p, cells: p.cells.map((c) => c.slice()) })),
+      score: st.score,
+      streak: st.streak,
+      movesCount: st.movesCount,
+    });
+
+    const res = placePieceAndClear(st.board, piece, r0, c0, st.streak);
+    st.score += res.points;
+    st.streak = res.nextStreak;
+    st.movesCount += 1;
+    st.selectedPieceIdx = -1;
+    st.hoverAnchor = null;
+    st.blockHint = null;
+
+    const m = this.renderer.computeBlockMetrics();
+    if (res.linesCleared > 0) {
+      audio.playLineClear(res.linesCleared);
+      for (const cc of res.clearedCells) {
+        const col = getBlockColorObj(cc.color);
+        const bx = m.x + cc.c * m.cellSize;
+        const by = m.y + cc.r * m.cellSize;
+        this.renderer.spawnCellFlash(bx + 2, by + 2, m.cellSize - 4, col.light);
+        this.renderer.spawnSparkles(bx + m.cellSize / 2, by + m.cellSize / 2, col.light, 3);
+      }
+      const cIdx = Math.min(BLOCK_CALLOUTS.length - 1, Math.max(0, res.linesCleared + (st.streak > 1 ? 1 : 0) - 1));
+      this.renderer.spawnPopup(
+        m.x + m.side / 2,
+        m.y + m.side * 0.45,
+        `${BLOCK_CALLOUTS[cIdx]} +${res.points}`,
+        '#FFC83D'
+      );
+    } else {
+      audio.playBlockPlace();
+    }
+
+    this.updateArcadeHud();
+    this.updateActionButtons();
+
+    if (st.score >= st.targetScore) {
+      this.handleLevelWin();
+      return;
+    }
+
+    if (st.tray.every((p) => p.used)) {
+      st.tray = dealBlockTray(st.board, st.rng, st.level);
+    }
+
+    if (!hasAnyPiecePlacement(st.board, st.tray)) {
+      this.openBlockOutOfSpaceModal();
+    }
+  }
+
+  applyBlockBomb(centerR, centerC) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'blocks') return;
+    st.bombArmed = false;
+    const m = this.renderer.computeBlockMetrics();
+    const cx = m.x + (centerC + 0.5) * m.cellSize;
+    const cy = m.y + (centerR + 0.5) * m.cellSize;
+
+    const cleared = blastBlockArea(st.board, centerR, centerC);
+    this.renderer.spawnShockwave(cx, cy, '#FFC83D', m.cellSize * 2.2);
+    for (const cc of cleared) {
+      const col = getBlockColorObj(cc.color);
+      this.renderer.spawnCellFlash(
+        m.x + cc.c * m.cellSize + 2,
+        m.y + cc.r * m.cellSize + 2,
+        m.cellSize - 4,
+        col.light
+      );
+      this.renderer.spawnSparkles(
+        m.x + (cc.c + 0.5) * m.cellSize,
+        m.y + (cc.r + 0.5) * m.cellSize,
+        col.light,
+        5
+      );
+    }
+    st.score += cleared.length * 25;
+    audio.playBomb();
+    this.updateArcadeHud();
+    this.updateActionButtons();
+
+    if (st.score >= st.targetScore) {
+      this.handleLevelWin();
+    }
+  }
+
+  // -------------------------
+  // COLOR LINK (FLOW PIPES) GAMEPLAY
+  // -------------------------
+  findFlowEndpointAtCell(st, r, c) {
+    for (const pair of st.pairs) {
+      if (pair.start[0] === r && pair.start[1] === c) return pair;
+      if (pair.end[0] === r && pair.end[1] === c) return pair;
+    }
+    return null;
+  }
+
+  handleFlowPointerDown(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'flow' || st.won || st.lost) return;
+    const cell = this.renderer.getFlowCellAtPoint(px, py, st.size);
+    if (!cell) return;
+
+    const endPair = this.findFlowEndpointAtCell(st, cell.r, cell.c);
+    if (endPair) {
+      const hadExistingPath = (st.paths[endPair.colorId] || []).length > 1;
+      st.undoStack.push({
+        paths: Object.fromEntries(
+          Object.entries(st.paths).map(([k, v]) => [k, v.map((pt) => pt.slice())])
+        ),
+        movesCount: st.movesCount,
+      });
+      st.flowTouchHadPath = hadExistingPath;
+      st.activeFlowColor = endPair.colorId;
+      st.paths[endPair.colorId] = [[cell.r, cell.c]];
+      st.flowHint = null;
+      audio.playFlowSnap();
+      this.updateArcadeHud();
+      return;
+    }
+
+    for (const pair of st.pairs) {
+      const path = st.paths[pair.colorId] || [];
+      const hitIdx = path.findIndex((pt) => pt[0] === cell.r && pt[1] === cell.c);
+      if (hitIdx >= 0) {
+        st.undoStack.push({
+          paths: Object.fromEntries(
+            Object.entries(st.paths).map(([k, v]) => [k, v.map((pt) => pt.slice())])
+          ),
+          movesCount: st.movesCount,
+        });
+        st.flowTouchHadPath = true;
+        st.activeFlowColor = pair.colorId;
+        st.paths[pair.colorId] = path.slice(0, hitIdx + 1);
+        st.flowHint = null;
+        audio.playFlowSnap();
+        this.updateArcadeHud();
+        return;
+      }
+    }
+  }
+
+  handleFlowPointerMove(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'flow' || st.activeFlowColor === null) return;
+    const cell = this.renderer.getFlowCellAtPoint(px, py, st.size);
+    if (!cell) return;
+
+    const cid = st.activeFlowColor;
+    const activePair = st.pairs.find((p) => p.colorId === cid);
+    if (!activePair) return;
+
+    let path = st.paths[cid];
+    if (!path || path.length === 0) return;
+
+    const tryStep = (nr, nc) => {
+      if (nr < 0 || nr >= st.size || nc < 0 || nc >= st.size) return 'blocked';
+
+      // Backtrack 1 cell
+      if (path.length >= 2) {
+        const prev = path[path.length - 2];
+        if (prev[0] === nr && prev[1] === nc) {
+          path.pop();
+          audio.playFlowSnap();
+          return 'moved';
+        }
+      }
+
+      // Stop if already connected at both endpoints
+      if (isFlowPairConnected(activePair, path)) return 'done';
+
+      // Cannot step onto another color's endpoint node
+      const hitEndpoint = this.findFlowEndpointAtCell(st, nr, nc);
+      if (hitEndpoint && hitEndpoint.colorId !== cid) return 'blocked';
+
+      // Check loop onto own existing path -> truncate cleanly
+      const selfIdx = path.findIndex((pt) => pt[0] === nr && pt[1] === nc);
+      if (selfIdx >= 0) {
+        path = path.slice(0, selfIdx + 1);
+        st.paths[cid] = path;
+        audio.playFlowSnap();
+        return 'moved';
+      }
+
+      // Cut across any other color's pipe cleanly
+      for (const other of st.pairs) {
+        if (other.colorId === cid) continue;
+        const op = st.paths[other.colorId];
+        if (!op || op.length === 0) continue;
+        const cutIdx = op.findIndex((pt) => pt[0] === nr && pt[1] === nc);
+        if (cutIdx >= 0) {
+          st.paths[other.colorId] = cutIdx <= 1 ? [] : op.slice(0, cutIdx);
+        }
+      }
+
+      path.push([nr, nc]);
+      if (isFlowPairConnected(activePair, path)) {
+        audio.playFlowConnect();
+        const m = this.renderer.computeFlowMetrics(st.size);
+        const col = ITEM_COLORS[cid] || ITEM_COLORS[0];
+        this.renderer.spawnSparkles(
+          m.x + (nc + 0.5) * m.cellSize,
+          m.y + (nr + 0.5) * m.cellSize,
+          col.light,
+          14
+        );
+        return 'done';
+      }
+      audio.playFlowSnap();
+      return 'moved';
+    };
+
+    let guard = 0;
+    let justConnected = false;
+    while (guard < 12) {
+      guard++;
+      const head = path[path.length - 1];
+      if (head[0] === cell.r && head[1] === cell.c) break;
+
+      const dr = cell.r - head[0];
+      const dc = cell.c - head[1];
+      const candidates = [];
+      if (Math.abs(dr) >= Math.abs(dc)) {
+        if (dr !== 0) candidates.push([head[0] + (dr > 0 ? 1 : -1), head[1]]);
+        if (dc !== 0) candidates.push([head[0], head[1] + (dc > 0 ? 1 : -1)]);
+      } else {
+        if (dc !== 0) candidates.push([head[0], head[1] + (dc > 0 ? 1 : -1)]);
+        if (dr !== 0) candidates.push([head[0] + (dr > 0 ? 1 : -1), head[1]]);
+      }
+
+      let outcome = 'blocked';
+      for (const [nr, nc] of candidates) {
+        outcome = tryStep(nr, nc);
+        if (outcome === 'moved' || outcome === 'done') break;
+      }
+      if (outcome === 'done') {
+        justConnected = true;
+        break;
+      }
+      if (outcome !== 'moved') break;
+    }
+
+    if (justConnected) {
+      const stats = getFlowStats(st.size, st.pairs, st.paths);
+      if (stats.won && !st.won && !st.winPending) {
+        st.winPending = true;
+        st.activeFlowColor = null;
+        st.movesCount += 1;
+        st.flowTouchHadPath = false;
+        this.updateArcadeHud();
+        this.updateActionButtons();
+        window.setTimeout(() => {
+          if (this.gameState === st && !st.won) {
+            this.handleLevelWin();
+          }
+        }, 220);
+        return;
+      }
+    }
+
+    this.updateArcadeHud();
+  }
+
+  handleFlowPointerUp() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'flow' || st.activeFlowColor === null) return;
+    const cid = st.activeFlowColor;
+    st.activeFlowColor = null;
+
+    const path = st.paths[cid] || [];
+    if (path.length <= 1) {
+      st.paths[cid] = [];
+      // Pop unused undo snapshot if player just tapped an empty endpoint without drawing
+      if (!st.flowTouchHadPath && st.undoStack.length > 0) {
+        st.undoStack.pop();
+      }
+    } else {
+      st.movesCount += 1;
+    }
+    st.flowTouchHadPath = false;
+
+    this.updateArcadeHud();
+    this.updateActionButtons();
+
+    const stats = getFlowStats(st.size, st.pairs, st.paths);
+    if (stats.won && !st.won && !st.winPending) {
+      st.winPending = true;
+      window.setTimeout(() => {
+        if (this.gameState === st && !st.won) {
+          this.handleLevelWin();
+        }
+      }, 140);
+    }
+  }
+
+  // -------------------------
+  // LUDO MASTER GAMEPLAY
+  // -------------------------
+  handleLudoTap(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'ludo' || st.won) return;
+    const ap = st.players[st.currentPlayerIdx];
+    if (!ap || ap.type !== 'human') return;
+
+    const hit = this.renderer.getLudoHitTarget(px, py, st);
+    if (!hit) return;
+
+    if (hit.type === 'dice' && st.phase === 'wait_roll') {
+      this.rollLudoDice(true);
+      return;
+    }
+
+    if (hit.type === 'token' && st.phase === 'choose_move') {
+      const mv = st.legalMoves.find((m) => m.tokenIdx === hit.tokenIdx);
+      if (mv) {
+        this.startLudoTokenMove(mv);
+      }
+    }
+  }
+
+  rollLudoDice(fromHuman = false) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'ludo' || st.won || st.phase !== 'wait_roll' || st.diceRollAnim) return;
+    const ap = st.players[st.currentPlayerIdx];
+    if (!ap) return;
+    if (fromHuman && ap.type !== 'human') return;
+
+    const targetVal = 1 + Math.floor(Math.random() * 6);
+    st.phase = 'rolling';
+    st.legalMoves = [];
+    st.diceRollAnim = {
+      progress: 0,
+      duration: 0.42,
+      targetVal,
+      displayVal: 1 + Math.floor(Math.random() * 6),
+      tickAccum: 0,
+    };
+    st.statusText = `${ap.name} rolling dice...`;
+    audio.playDiceRoll();
+    this.updateArcadeHud();
+    this.updateActionButtons();
+  }
+
+  finishLudoDiceRoll(targetVal) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'ludo' || st.won) return;
+    const ap = st.players[st.currentPlayerIdx];
+    if (!ap) return;
+
+    st.diceValue = targetVal;
+    if (targetVal === 6) {
+      st.consecutiveSixes += 1;
+      if (st.consecutiveSixes >= 3) {
+        st.consecutiveSixes = 0;
+        st.statusText = `${ap.name} rolled Triple 6! Turn passed.`;
+        st.phase = 'no_move_wait';
+        st.botThinkTimer = 0.72;
+        audio.playInvalid();
+        this.updateArcadeHud();
+        this.updateActionButtons();
+        return;
+      }
+    } else {
+      st.consecutiveSixes = 0;
+    }
+
+    const legal = getLegalTokenMoves(ap, targetVal);
+    if (legal.length === 0) {
+      st.statusText = `${ap.name} rolled ${targetVal} — No valid move`;
+      st.phase = 'no_move_wait';
+      st.botThinkTimer = 0.56;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      return;
+    }
+
+    st.legalMoves = legal;
+
+    if (ap.type === 'bot') {
+      st.statusText = `${ap.name} rolled ${targetVal}!`;
+      st.phase = 'bot_choose';
+      st.botThinkTimer = 0.34;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      return;
+    }
+
+    // Auto-move when only 1 legal move OR all movable pawns are waiting in yard on a 6
+    const allInYard = legal.every((m) => m.from === -1);
+    if (legal.length === 1 || allInYard) {
+      st.statusText = `${ap.name} rolled ${targetVal}! Moving pawn...`;
+      st.phase = 'auto_move';
+      st.autoMovePending = legal[0];
+      st.botThinkTimer = 0.24;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      return;
+    }
+
+    st.statusText = `Rolled ${targetVal}! Tap a glowing pawn`;
+    st.phase = 'choose_move';
+    this.updateArcadeHud();
+    this.updateActionButtons();
+  }
+
+  startLudoTokenMove(move) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'ludo' || st.won) return;
+    const ap = st.players[st.currentPlayerIdx];
+    if (!ap) return;
+
+    const steps = getMoveHopSteps(move.from, move.to);
+    const stepCount = Math.max(1, steps.length - 1);
+    st.phase = 'moving';
+    st.legalMoves = [];
+    st.autoMovePending = null;
+    st.movesCount += 1;
+    st.moveAnim = {
+      playerId: ap.id,
+      tokenIdx: move.tokenIdx,
+      steps,
+      progress: 0,
+      duration: move.from === -1 ? 0.24 : Math.max(0.22, stepCount * 0.105),
+      lastHopStep: -1,
+      targetTo: move.to,
+    };
+    audio.playLudoHop(0);
+    this.updateActionButtons();
+  }
+
+  finishLudoTokenMove(anim) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'ludo') return;
+    const player = st.players[anim.playerId];
+    if (!player) return;
+
+    player.tokens[anim.tokenIdx] = anim.targetTo;
+    const m = this.renderer.computeLudoMetrics();
+    const coord = getTokenBoardGridCoord(player.id, anim.tokenIdx, anim.targetTo);
+    const fx = m.x + (coord.c + 0.5) * m.cellSize;
+    const fy = m.y + (coord.r + 0.5) * m.cellSize;
+
+    let reachedHome = false;
+    if (anim.targetTo === 56) {
+      reachedHome = true;
+      audio.playLudoHome();
+      this.renderer.spawnSparkles(fx, fy, '#FFD426', 24);
+      this.renderer.spawnPopup(fx, fy - 12, 'HOME!', '#FFD426');
+    }
+
+    let captures = [];
+    if (anim.targetTo >= 0 && anim.targetTo <= 50) {
+      const gIdx = getGlobalTrackIndex(player.id, anim.targetTo);
+      captures = findOpponentsAtGlobalIndex(st.players, player.id, gIdx);
+      for (const cap of captures) {
+        st.players[cap.playerId].tokens[cap.tokenIdx] = -1;
+      }
+      if (captures.length > 0) {
+        audio.playLudoCapture();
+        this.renderer.spawnShockwave(fx, fy, player.hex, m.cellSize * 2.2);
+        this.renderer.spawnSparkles(fx, fy, '#FFFFFF', 20);
+        this.renderer.spawnPopup(fx, fy - 14, 'CUT! +1 ROLL', '#FF2E93');
+      }
+    }
+
+    if (hasPlayerWon(player)) {
+      st.won = true;
+      st.phase = 'won';
+      st.statusText = `${player.name} (${player.colorName}) Wins!`;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      this.openLudoWinModal(player);
+      return;
+    }
+
+    // Bonus roll on rolling 6, capturing opponent, or reaching Home
+    if (st.diceValue === 6 || captures.length > 0 || reachedHome) {
+      const reason = captures.length > 0 ? 'Capture Bonus' : reachedHome ? 'Home Bonus' : 'Rolled 6';
+      st.phase = 'wait_roll';
+      st.statusText = `${reason}! ${player.name} rolls again!`;
+      st.botThinkTimer = player.type === 'bot' ? 0.48 : 0;
+    } else {
+      this.advanceLudoTurn();
+    }
+
+    this.updateArcadeHud();
+    this.updateActionButtons();
+  }
+
+  advanceLudoTurn() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'ludo' || st.won) return;
+    st.consecutiveSixes = 0;
+    st.currentPlayerIdx = getNextActivePlayerIndex(st.players, st.currentPlayerIdx);
+    const nextPlayer = st.players[st.currentPlayerIdx];
+    st.phase = 'wait_roll';
+    st.statusText = `${nextPlayer.name}'s Turn — ${nextPlayer.type === 'bot' ? 'Bot thinking...' : 'Roll Dice!'}`;
+    st.botThinkTimer = nextPlayer.type === 'bot' ? 0.46 : 0;
+    this.updateArcadeHud();
+    this.updateActionButtons();
+  }
+
+  openLudoWinModal(winner) {
+    const isHumanWinner = winner.type === 'human';
+    let coinsEarned = 0;
+    if (isHumanWinner) {
+      coinsEarned = COIN_PRICES.winBase + 3 * COIN_PRICES.winPerStar;
+      storage.recordWin('ludo', this.gameState.level, 3, coinsEarned);
+      this.syncCoinsUI();
+      audio.playLevelWin();
+      this.confetti.start();
+    } else {
+      audio.playInvalid();
+    }
+
+    const doneSummary = this.gameState.players
+      .filter((p) => p.type !== 'off')
+      .map(
+        (p) =>
+          `<span style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid ${p.hex};font-size:11px;font-weight:800;">
+            <span style="width:8px;height:8px;border-radius:50%;background:${p.hex};"></span>
+            ${p.name}: ${countFinishedTokens(p)}/4
+          </span>`
+      )
+      .join('');
+
+    this.openModal(
+      'ludo-win',
+      `
+      <h2 class="modal-title">${isHumanWinner ? 'YOU ARE COMPLETED!' : `${winner.name} WINS!`}</h2>
+      <p class="modal-sub">${winner.colorName} (${winner.name}) reached Home with all 4 pawns!</p>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:14px;">
+        ${doneSummary}
+      </div>
+      ${
+        isHumanWinner
+          ? `<div class="win-coins-box"><span class="icon">${ICONS.coin}</span><span>+${coinsEarned}</span></div>`
+          : ''
+      }
+      <div class="modal-stack">
+        <button id="btn-ludo-rematch" type="button" class="btn-primary">PLAY AGAIN</button>
+        <button id="btn-ludo-change" type="button" class="btn-secondary">Change Players / Bots</button>
+        <button id="btn-ludo-home" type="button" class="btn-secondary">Home</button>
+      </div>
+      `
+    );
+
+    $('btn-ludo-rematch').addEventListener('click', () => {
+      audio.playTap();
+      this.startLudoMatch(storage.data.ludoSeats, (this.gameState?.level || 1) + (isHumanWinner ? 1 : 0));
+    });
+    $('btn-ludo-change').addEventListener('click', () => {
+      audio.playTap();
+      this.openLudoSetupModal();
+    });
+    $('btn-ludo-home').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.renderHome();
+      this.navigateTo('home');
+    });
+  }
+
+  openLudoSetupModal() {
+    let draftSeats = (storage.data.ludoSeats || ['human', 'bot', 'bot', 'bot']).slice();
+
+    const matchesPreset = (preset) =>
+      preset.seats.every((s, idx) => draftSeats[idx] === s);
+
+    const roleLabel = (role) =>
+      role === 'human'
+        ? `<span class="icon">${ICONS.users}</span><span>PLAYER</span>`
+        : role === 'bot'
+        ? `<span class="icon">${ICONS.bot}</span><span>COMPUTER</span>`
+        : `<span>OFF</span>`;
+
+    const renderBody = () => {
+      const presetsHtml = LUDO_PRESETS.map(
+        (pr) => `
+          <button type="button" class="ludo-preset-chip${matchesPreset(pr) ? ' active' : ''}" data-preset="${pr.id}">
+            ${pr.label}
+          </button>
+        `
+      ).join('');
+
+      const seatsHtml = LUDO_COLORS.map((col, idx) => {
+        const role = draftSeats[idx];
+        return `
+          <button type="button" class="ludo-seat-card${role === 'off' ? ' off' : ''}" data-seat="${idx}" style="border-color:${role === 'off' ? 'rgba(255,255,255,0.12)' : col.hex};">
+            <div class="ludo-seat-head">
+              <span class="ludo-seat-dot" style="background:${col.hex};"></span>
+              <span>${col.name}</span>
+            </div>
+            <div class="ludo-seat-role" style="color:${role === 'human' ? '#00F5D4' : role === 'bot' ? '#FFD426' : '#94A3B8'};">
+              ${roleLabel(role)}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      this.openModal(
+        'ludo-setup',
+        `
+        <button id="btn-ludo-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+        <h2 class="modal-title">Ludo Master Setup</h2>
+        <p class="modal-sub">Pick quick mode or tap any color corner to toggle Player, Computer, or Off.</p>
+        <div class="ludo-preset-grid">${presetsHtml}</div>
+        <div class="ludo-seats-grid">${seatsHtml}</div>
+        <div class="modal-stack">
+          <button id="btn-ludo-start" type="button" class="btn-primary">START LUDO MATCH</button>
+          <button id="btn-ludo-skins" type="button" class="btn-secondary"><span class="icon">${ICONS.palette}</span><span>Board &amp; Pawn Skins</span></button>
+        </div>
+        `
+      );
+
+      $('btn-ludo-close').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+      });
+
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          const pid = btn.getAttribute('data-preset');
+          const found = LUDO_PRESETS.find((p) => p.id === pid);
+          if (found) {
+            draftSeats = found.seats.slice();
+            renderBody();
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-seat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          const idx = Number(btn.getAttribute('data-seat'));
+          const order = ['human', 'bot', 'off'];
+          const next = order[(order.indexOf(draftSeats[idx]) + 1) % order.length];
+          const candidate = draftSeats.slice();
+          candidate[idx] = next;
+
+          const activeCount = candidate.filter((s) => s !== 'off').length;
+          const humanCount = candidate.filter((s) => s === 'human').length;
+          if (activeCount < 2) {
+            this.showToast('At least 2 players/computers needed!');
+            return;
+          }
+          if (humanCount < 1) {
+            this.showToast('Keep at least 1 Human player!');
+            return;
+          }
+          draftSeats = candidate;
+          renderBody();
+        });
+      });
+
+      $('btn-ludo-start').addEventListener('click', () => {
+        audio.playTap();
+        this.startLudoMatch(draftSeats);
+      });
+
+      $('btn-ludo-skins').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+        this.activeModeId = 'ludo';
+        this.renderSkinPicker('ludo');
+        this.navigateTo('skins');
+      });
+    };
+
+    renderBody();
+  }
+
+  // -------------------------
+  // CUBE 2048 GAMEPLAY
+  // -------------------------
+  handle2048PointerDown(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'cube2048' || st.won || st.lost || st.slideAnim) return;
+
+    if (st.hammerArmed) {
+      const cell = this.renderer.get2048CellAtPoint(px, py);
+      if (cell && st.board[cell.r][cell.c]) {
+        this.apply2048Hammer(cell.r, cell.c);
+      } else {
+        this.showToast('Tap any cube to smash it!');
+      }
+      return;
+    }
+
+    this.swipe2048Start = { x: px, y: py };
+  }
+
+  handle2048PointerMove(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'cube2048' || !this.swipe2048Start) return;
+    if (st.slideAnim || st.hammerArmed || st.won || st.lost) return;
+
+    const dx = px - this.swipe2048Start.x;
+    const dy = py - this.swipe2048Start.y;
+    if (dx * dx + dy * dy < 22 * 22) return;
+
+    this.swipe2048Start = null;
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    this.execute2048Move(dir);
+  }
+
+  execute2048Move(dir) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'cube2048' || st.won || st.lost || st.slideAnim) return;
+
+    const res = slideBoard2048(st.board, dir);
+    if (!res.moved) {
+      audio.playInvalid();
+      return;
+    }
+
+    st.undoStack.push({
+      board: st.board.map((row) => row.map((cell) => (cell ? { ...cell } : null))),
+      score: st.score,
+      maxTile: st.maxTile,
+      movesCount: st.movesCount,
+    });
+    st.hint2048 = null;
+    st.slideAnim = {
+      progress: 0,
+      duration: 0.11,
+      items: res.animations,
+      result: res,
+    };
+    audio.playSlide2048();
+  }
+
+  finish2048SlideAnim(anim) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'cube2048') return;
+    const res = anim.result;
+
+    st.board = res.newBoard;
+    st.score += res.scoreGained;
+    st.movesCount += 1;
+    spawn2048Tile(st.board, st.level <= 2 && st.movesCount < 4);
+    st.maxTile = getMaxTile2048(st.board);
+
+    if (res.maxMergedVal > 0) {
+      audio.playMerge2048(res.maxMergedVal);
+      const m = this.renderer.compute2048Metrics();
+      for (const mc of res.mergedCells) {
+        const sty = get2048Style(mc.val);
+        const fx = m.x + m.innerPad + mc.c * (m.cellSize + m.gap) + m.cellSize / 2;
+        const fy = m.y + m.innerPad + mc.r * (m.cellSize + m.gap) + m.cellSize / 2;
+        this.renderer.spawnSparkles(fx, fy, sty.light, mc.val >= 64 ? 14 : 7);
+        if (mc.val >= 16) {
+          this.renderer.spawnPopup(fx, fy - 8, `${mc.val}!`, sty.light);
+        }
+      }
+    }
+
+    this.updateArcadeHud();
+    this.updateActionButtons();
+
+    if (st.maxTile >= st.targetTile) {
+      this.handleLevelWin();
+      return;
+    }
+
+    if (!has2048Moves(st.board)) {
+      this.open2048NoMovesModal();
+    }
+  }
+
+  apply2048Hammer(r, c) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'cube2048' || !st.board[r][c]) return;
+
+    st.undoStack.push({
+      board: st.board.map((row) => row.map((cell) => (cell ? { ...cell } : null))),
+      score: st.score,
+      maxTile: st.maxTile,
+      movesCount: st.movesCount,
+    });
+    st.hammerArmed = false;
+
+    const m = this.renderer.compute2048Metrics();
+    const fx = m.x + m.innerPad + c * (m.cellSize + m.gap) + m.cellSize / 2;
+    const fy = m.y + m.innerPad + r * (m.cellSize + m.gap) + m.cellSize / 2;
+    const sty = get2048Style(st.board[r][c].val);
+    st.board[r][c] = null;
+    st.maxTile = getMaxTile2048(st.board);
+
+    this.renderer.spawnShockwave(fx, fy, sty.light, m.cellSize * 1.6);
+    this.renderer.spawnSparkles(fx, fy, sty.light, 14);
+    audio.playBomb();
+    this.updateArcadeHud();
+    this.updateActionButtons();
+  }
+
+  open2048NoMovesModal() {
+    const st = this.gameState;
+    st.lost = true;
+    const adsOn = adsBridge.isAdsEnabled();
+    this.openModal(
+      'c2048-out',
+      `
+      <h2 class="modal-title">Grid Locked!</h2>
+      <p class="modal-sub">Shuffle the board or undo your last move to keep merging.</p>
+      <div class="modal-stack">
+        <button id="btn-2048-shuffle" type="button" class="btn-primary">
+          ${
+            adsOn
+              ? `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: Shuffle Grid</span>`
+              : `<span class="icon">${ICONS.coin}</span><span>Shuffle Grid (${COIN_PRICES.extraTube} Coins)</span>`
+          }
+        </button>
+        <button id="btn-2048-retry" type="button" class="btn-secondary">Restart Level</button>
+      </div>
+      `
+    );
+
+    $('btn-2048-shuffle').addEventListener('click', () => this.handleExtraTube());
+    $('btn-2048-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(st.modeId, st.level);
+    });
+  }
+
+  // -------------------------
+  // STATE WAR (STATE.IO) GAMEPLAY
+  // -------------------------
+  adjustStateWarZoom(delta) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'statewar') return;
+    const nextZoom = Math.max(1.0, Math.min(2.2, Math.round((st.zoom + delta) * 100) / 100));
+    st.zoom = nextZoom;
+    if (nextZoom <= 1.01) {
+      st.zoom = 1;
+      st.panX = 0;
+      st.panY = 0;
+    } else {
+      const maxPan = Math.max(0, (st.zoom - 1) / (2 * st.zoom)) + 0.06;
+      st.panX = Math.max(-maxPan, Math.min(maxPan, st.panX));
+      st.panY = Math.max(-maxPan, Math.min(maxPan, st.panY));
+    }
+    this.updateArcadeHud();
+  }
+
+  handleStateWarPointerDown(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'statewar' || st.won || st.lost) return;
+
+    const hitId = this.renderer.hitTestStateWar(px, py, st);
+    if (hitId >= 0 && st.states[hitId]?.owner === 1) {
+      this.swPointer = {
+        mode: 'state',
+        fromId: hitId,
+        startX: px,
+        startY: py,
+        moved: false,
+      };
+      st.dragFromId = hitId;
+      st.dragHoverId = hitId;
+      st.dragPos = { x: px, y: py };
+      return;
+    }
+
+    if (
+      hitId >= 0 &&
+      st.selectedStateId !== null &&
+      st.states[st.selectedStateId]?.owner === 1 &&
+      st.states[st.selectedStateId].neighbors.includes(hitId)
+    ) {
+      this.dispatchStateWarAttack(st.selectedStateId, hitId, 1);
+      st.selectedStateId = null;
+      this.swPointer = null;
+      return;
+    }
+
+    this.swPointer = {
+      mode: 'pan',
+      startX: px,
+      startY: py,
+      origPanX: st.panX,
+      origPanY: st.panY,
+      moved: false,
+    };
+  }
+
+  handleStateWarPointerMove(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'statewar' || !this.swPointer) return;
+    const dx = px - this.swPointer.startX;
+    const dy = py - this.swPointer.startY;
+    if (dx * dx + dy * dy > 12 * 12) {
+      this.swPointer.moved = true;
+    }
+
+    if (this.swPointer.mode === 'state') {
+      st.dragPos = { x: px, y: py };
+      const hoverId = this.renderer.hitTestStateWar(px, py, st);
+      st.dragHoverId = hoverId >= 0 ? hoverId : null;
+      return;
+    }
+
+    if (this.swPointer.mode === 'pan' && st.zoom > 1.02) {
+      const m = this.renderer.computeStateWarMetrics();
+      const maxPan = Math.max(0, (st.zoom - 1) / (2 * st.zoom)) + 0.06;
+      const nx = this.swPointer.origPanX - dx / (m.w * st.zoom);
+      const ny = this.swPointer.origPanY - dy / (m.h * st.zoom);
+      st.panX = Math.max(-maxPan, Math.min(maxPan, nx));
+      st.panY = Math.max(-maxPan, Math.min(maxPan, ny));
+    }
+  }
+
+  handleStateWarPointerUp(px, py) {
+    const st = this.gameState;
+    const ptr = this.swPointer;
+    this.swPointer = null;
+    if (!st || st.modeId !== 'statewar') return;
+
+    const dragFrom = st.dragFromId;
+    st.dragFromId = null;
+    st.dragHoverId = null;
+    st.dragPos = null;
+    if (!ptr || st.won || st.lost) return;
+
+    const targetId = this.renderer.hitTestStateWar(px, py, st);
+    if (ptr.mode === 'state') {
+      if (ptr.moved && targetId >= 0 && targetId !== dragFrom) {
+        this.dispatchStateWarAttack(dragFrom, targetId, 1);
+        st.selectedStateId = null;
+      } else if (!ptr.moved) {
+        if (st.selectedStateId === dragFrom) {
+          st.selectedStateId = null;
+          audio.playDrop();
+        } else {
+          st.selectedStateId = dragFrom;
+          audio.playPick();
+        }
+      }
+      return;
+    }
+
+    if (ptr.mode === 'pan' && !ptr.moved) {
+      if (targetId < 0) {
+        st.selectedStateId = null;
+      } else if (
+        st.selectedStateId !== null &&
+        st.states[st.selectedStateId]?.owner === 1 &&
+        !st.states[st.selectedStateId].neighbors.includes(targetId)
+      ) {
+        audio.playInvalid();
+        this.showToast('Tap a glowing neighboring state!');
+      }
+    }
+  }
+
+  dispatchStateWarAttack(fromId, toId, expectedOwner = 1) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'statewar' || st.won || st.lost) return false;
+    const fromS = st.states[fromId];
+    const toS = st.states[toId];
+    if (!fromS || !toS || fromS.owner !== expectedOwner) return false;
+
+    if (!fromS.neighbors.includes(toId)) {
+      if (expectedOwner === 1) {
+        audio.playInvalid();
+        this.showToast('Only neighboring states can be attacked!');
+      }
+      return false;
+    }
+
+    const available = Math.floor(fromS.troops);
+    if (available < 2) {
+      if (expectedOwner === 1) {
+        audio.playInvalid();
+        this.showToast('Need at least 2 troops to attack!');
+      }
+      return false;
+    }
+
+    const sendAmt = Math.max(1, Math.floor(available * 0.5));
+    fromS.troops = Math.max(1, fromS.troops - sendAmt);
+    fromS.pulseAnim = 0.65;
+
+    const dist = Math.hypot(toS.cx - fromS.cx, toS.cy - fromS.cy);
+    const speed = expectedOwner === 1 ? 0.34 : 0.28;
+    const duration = Math.max(0.45, dist / speed);
+
+    st.marches.push({
+      owner: expectedOwner,
+      fromId,
+      toId,
+      amount: sendAmt,
+      progress: 0,
+      duration,
+    });
+
+    if (expectedOwner === 1) {
+      st.movesCount += 1;
+      st.stateWarHint = null;
+      audio.playStateSend();
+    }
+    return true;
+  }
+
+  updateStateWarSimulation(dt) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'statewar' || st.won || st.lost || this.modalOpen) return;
+
+    const simDt = dt * (st.speedMult || 1);
+    st.elapsedSec += dt;
+    if (st.captureStreakTimer > 0) {
+      st.captureStreakTimer = Math.max(0, st.captureStreakTimer - simDt);
+      if (st.captureStreakTimer === 0) st.captureStreak = 0;
+    }
+
+    // 1. Troop Growth & Visual Flash Decay
+    for (const s of st.states) {
+      if (s.captureFlash > 0) s.captureFlash = Math.max(0, s.captureFlash - simDt * 2.6);
+      if (s.pulseAnim > 0) s.pulseAnim = Math.max(0, s.pulseAnim - simDt * 3.2);
+      if (s.owner > 0) {
+        const mult = s.owner === 1 ? st.config.playerRegenMult : st.config.enemyRegenMult;
+        if (s.troops < s.maxTroops) {
+          s.troops = Math.min(s.maxTroops, s.troops + s.regenBase * mult * simDt);
+        }
+      }
+    }
+
+    // 2. Advance Marching Troops & Resolve Combat
+    for (let i = st.marches.length - 1; i >= 0; i--) {
+      const m = st.marches[i];
+      m.progress += simDt / m.duration;
+      if (m.progress >= 1) {
+        st.marches.splice(i, 1);
+        const dst = st.states[m.toId];
+        if (!dst) continue;
+        const scr = this.renderer.worldToScreenStateWar(dst.cx, dst.cy, st);
+        const atkFac = STATE_FACTIONS[m.owner] || STATE_FACTIONS[1];
+
+        if (dst.owner === m.owner) {
+          dst.troops = Math.min(dst.maxTroops + 45, dst.troops + m.amount);
+          dst.pulseAnim = 0.7;
+          if (m.owner === 1) {
+            this.renderer.spawnSparkles(scr.x, scr.y, atkFac.light, 6);
+          }
+        } else {
+          dst.troops -= m.amount;
+          dst.pulseAnim = 0.85;
+          if (dst.troops < 0) {
+            dst.owner = m.owner;
+            dst.troops = Math.max(1, Math.abs(dst.troops));
+            dst.captureFlash = 1.0;
+            this.renderer.spawnShockwave(scr.x, scr.y, atkFac.light, 44);
+            this.renderer.spawnSparkles(scr.x, scr.y, atkFac.light, m.owner === 1 ? 14 : 8);
+            if (m.owner === 1) {
+              st.captureStreak = (st.captureStreakTimer > 0 ? st.captureStreak : 0) + 1;
+              st.captureStreakTimer = 4.2;
+              if (st.captureStreak >= 2) {
+                this.renderer.spawnPopup(scr.x, scr.y - 20, `STREAK x${st.captureStreak}!`, '#FFD426');
+              } else {
+                this.renderer.spawnPopup(scr.x, scr.y - 18, 'CAPTURED!', '#00E5FF');
+              }
+            }
+            if (st.selectedStateId === dst.id && m.owner !== 1) {
+              st.selectedStateId = null;
+            }
+            audio.playStateCapture(m.owner === 1);
+          } else {
+            this.renderer.spawnSparkles(scr.x, scr.y, '#FFFFFF', 5);
+          }
+        }
+      }
+    }
+
+    // 3. Enemy AI Strategic Attacks
+    st.aiTimer -= simDt;
+    if (st.aiTimer <= 0) {
+      st.aiTimer = st.config.aiInterval * (0.85 + Math.random() * 0.3);
+      const statsNow = getStateWarStats(st.states);
+      const enemies = statsNow.activeEnemies;
+      if (enemies.length > 0) {
+        const picked = enemies[st.aiTurnCursor % enemies.length];
+        st.aiTurnCursor += 1;
+        const aiMove = computeEnemyAiMove(st.states, st.marches, picked, st.level);
+        if (aiMove) {
+          this.dispatchStateWarAttack(aiMove.fromId, aiMove.toId, picked);
+        }
+      }
+    }
+
+    // 4. Sync HUD Timer & Capture Bar + Check Win/Defeat
+    st.hudSyncAccum += dt;
+    if (st.hudSyncAccum >= 0.2) {
+      st.hudSyncAccum = 0;
+      this.updateArcadeHud();
+    }
+
+    const stats = getStateWarStats(st.states);
+    if (stats.won && !st.won) {
+      st.marches = [];
+      this.updateArcadeHud();
+      this.handleLevelWin();
+      return;
+    }
+
+    const playerFlying = st.marches.some((m) => m.owner === 1);
+    if (stats.playerCount === 0 && !playerFlying && !st.lost && !st.won) {
+      this.updateArcadeHud();
+      this.openStateWarLoseModal();
+    }
+  }
+
+  openStateWarLoseModal() {
+    const st = this.gameState;
+    if (!st || st.lost) return;
+    st.lost = true;
+    audio.playLose();
+    this.openModal(
+      'statewar-lose',
+      `
+      <h2 class="modal-title">Territory Lost!</h2>
+      <p class="modal-sub">Enemy forces captured all your states. Regroup and counter-attack!</p>
+      <div class="modal-stack">
+        <button id="btn-sw-retry" type="button" class="btn-primary">RETRY BATTLE</button>
+        <button id="btn-sw-levels" type="button" class="btn-secondary">Level Map</button>
+      </div>
+      `
+    );
+    $('btn-sw-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel('statewar', st.level);
+    });
+    $('btn-sw-levels').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.renderLevelMap('statewar');
+      this.navigateTo('levels');
+    });
+  }
+
+  // -------------------------
+  // AGAR.IO BIO-CELL ARENA GAMEPLAY
+  // -------------------------
+  handleAgarioPointerDown(px, py, pointerId) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario' || st.won || st.lost) return;
+
+    const now = performance.now();
+    if (
+      now - (st.lastTapAt || 0) < 260 &&
+      Math.hypot(px - (st.lastTapX || 0), py - (st.lastTapY || 0)) < 26
+    ) {
+      st.lastTapAt = 0;
+      this.handleAgarioSplit();
+    } else {
+      st.lastTapAt = now;
+      st.lastTapX = px;
+      st.lastTapY = py;
+    }
+
+    st.agarioDrag = {
+      active: true,
+      startX: px,
+      startY: py,
+      curX: px,
+      curY: py,
+      pointerId,
+    };
+  }
+
+  handleAgarioPointerMove(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario' || !st.agarioDrag?.active) return;
+
+    const dg = st.agarioDrag;
+    const dx = px - dg.startX;
+    const dy = py - dg.startY;
+    const dist = Math.hypot(dx, dy);
+    const maxJoystick = 52;
+
+    if (dist > maxJoystick) {
+      dg.curX = dg.startX + (dx / dist) * maxJoystick;
+      dg.curY = dg.startY + (dy / dist) * maxJoystick;
+    } else {
+      dg.curX = px;
+      dg.curY = py;
+    }
+
+    if (dist > 6) {
+      st.aimDirX = dx / dist;
+      st.aimDirY = dy / dist;
+      st.aimPower = Math.min(1, dist / 38);
+      st.agarioHintTarget = null;
+    } else {
+      st.aimPower = 0;
+    }
+  }
+
+  handleAgarioPointerUp() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario') return;
+    if (st.agarioDrag) {
+      st.agarioDrag.active = false;
+    }
+    st.aimPower = 0;
+  }
+
+  handleAgarioSplit() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario' || st.won || st.lost || this.modalOpen) return;
+    const res = splitAgarioPlayer(st, st.aimDirX, st.aimDirY);
+    if (res.splitCount > 0) {
+      audio.playAgarioSplit();
+      const firstCell = st.cells.find((c) => c.isPlayer);
+      if (firstCell) {
+        const sx = (firstCell.x - st.camX) * st.camZoom + this.renderer.width * 0.5;
+        const sy = (firstCell.y - st.camY) * st.camZoom + this.renderer.height * 0.5;
+        this.renderer.spawnShockwave(sx, sy, '#00FF9D', 44);
+      }
+      this.updateActionButtons();
+    } else {
+      audio.playInvalid();
+      this.showToast('Reach 36 mass per cell to Split!');
+    }
+  }
+
+  handleAgarioEject() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario' || st.won || st.lost || this.modalOpen) return;
+    const res = ejectAgarioMass(st, st.aimDirX, st.aimDirY);
+    if (res.ejectCount > 0) {
+      audio.playAgarioEject();
+      this.updateArcadeHud();
+      this.updateActionButtons();
+    } else {
+      audio.playInvalid();
+      this.showToast('Reach 28 mass to Eject!');
+    }
+  }
+
+  updateAgarioSimulation(dt) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario' || st.won || st.lost || this.modalOpen) return;
+
+    st.elapsedSec += dt;
+    if (st.agarioEatAudioCooldown > 0) {
+      st.agarioEatAudioCooldown = Math.max(0, st.agarioEatAudioCooldown - dt);
+    }
+
+    const events = stepAgarioSimulation(st, dt, {
+      dirX: st.aimDirX,
+      dirY: st.aimDirY,
+      power: st.aimPower,
+    });
+
+    const stats = getAgarioStats(st);
+    st.agarioLeaderboard = stats.leaderboard;
+
+    if (events.ateFood > 0 && st.agarioEatAudioCooldown <= 0) {
+      st.agarioEatAudioCooldown = 0.11;
+      audio.playAgarioEat();
+    }
+    if (events.playerKill > 0) {
+      audio.playAgarioAbsorb();
+      const pCell = st.cells.find((c) => c.isPlayer);
+      const sx = pCell
+        ? (pCell.x - st.camX) * st.camZoom + this.renderer.width * 0.5
+        : this.renderer.width * 0.5;
+      const sy = pCell
+        ? (pCell.y - st.camY) * st.camZoom + this.renderer.height * 0.5
+        : this.renderer.height * 0.5;
+      this.renderer.spawnShockwave(sx, sy, '#FFE600', 54);
+      this.renderer.spawnSparkles(sx, sy, '#00FF9D', 16);
+      this.renderer.spawnPopup(sx, sy - 24, 'ABSORBED!', '#FFE600');
+    }
+    if (events.virusPop > 0) {
+      audio.playAgarioVirus();
+      this.renderer.spawnPopup(
+        this.renderer.width * 0.5,
+        this.renderer.height * 0.42,
+        'VIRUS POP!',
+        '#84FF00'
+      );
+    }
+
+    st.hudSyncAccum += dt;
+    if (st.hudSyncAccum >= 0.14) {
+      st.hudSyncAccum = 0;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+    }
+
+    if (events.wonNow && !st.won) {
+      this.updateArcadeHud();
+      this.handleLevelWin();
+      return;
+    }
+
+    if (events.lostNow && !st.lost && !st.won) {
+      this.updateArcadeHud();
+      this.openAgarioLoseModal();
+    }
+  }
+
+  openAgarioLoseModal() {
+    const st = this.gameState;
+    if (!st || st.lost) return;
+    st.lost = true;
+    if (st.agarioDrag) st.agarioDrag.active = false;
+    st.aimPower = 0;
+    audio.playLose();
+
+    const adsOn = adsBridge.isAdsEnabled();
+    this.openModal(
+      'agario-lose',
+      `
+      <h2 class="modal-title">Cell Absorbed!</h2>
+      <p class="modal-sub">A rival bio-cell consumed you at peak mass ${Math.round(st.maxMassReached || 36)}. Revive with +48 mass or retry!</p>
+      <div class="modal-stack">
+        <button id="btn-ag-revive" type="button" class="btn-primary">
+          <span class="icon">${adsOn ? ICONS.adTv : ICONS.bolt}</span>
+          <span>${adsOn ? 'WATCH AD TO REVIVE (+48)' : 'REVIVE +48 MASS (100)'}</span>
+        </button>
+        <button id="btn-ag-retry" type="button" class="btn-secondary">Retry Level</button>
+        <button id="btn-ag-levels" type="button" class="btn-secondary">Level Map</button>
+      </div>
+      `
+    );
+
+    $('btn-ag-revive').addEventListener('click', async () => {
+      audio.playTap();
+      if (adsOn) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(100)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      reviveAgarioPlayer(st, 48);
+      this.closeModal();
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      audio.playCoin();
+      this.showToast('Revived with +48 Bio-Mass!');
+    });
+
+    $('btn-ag-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel('agario', st.level);
+    });
+    $('btn-ag-levels').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.renderLevelMap('agario');
+      this.navigateTo('levels');
+    });
+  }
+
+  handleLevelWin() {
+    const st = this.gameState;
+    st.won = true;
+
+    let stars = 1;
+    if (st.modeId === 'timerush') {
+      const ratio = st.timeLeft / Math.max(1, st.maxTime);
+      if (ratio >= 0.45) stars = 3;
+      else if (ratio >= 0.2) stars = 2;
+    } else if (st.modeId === 'candy') {
+      if (st.score >= st.targetScore * 1.45 || st.movesLeft >= 4) stars = 3;
+      else if (st.score >= st.targetScore * 1.15 || st.movesLeft >= 1) stars = 2;
+    } else if (st.modeId === 'blocks') {
+      if (st.score >= st.targetScore * 1.25 || st.streak >= 2) stars = 3;
+      else stars = 2;
+    } else if (st.modeId === 'cube2048') {
+      stars = st.score >= st.targetScore ? 3 : 2;
+    } else if (st.modeId === 'statewar') {
+      if (st.elapsedSec <= 65) stars = 3;
+      else if (st.elapsedSec <= 115) stars = 2;
+    } else if (st.modeId === 'agario') {
+      if (st.elapsedSec <= 55) stars = 3;
+      else if (st.elapsedSec <= 105) stars = 2;
+    } else {
+      if (st.movesCount <= Math.ceil(st.parMoves * 1.3)) stars = 3;
+      else if (st.movesCount <= Math.ceil(st.parMoves * 1.8)) stars = 2;
+    }
+
+    const baseCoins = COIN_PRICES.winBase + stars * COIN_PRICES.winPerStar;
+    storage.recordWin(st.modeId, st.level, stars, baseCoins);
+    this.syncCoinsUI();
+    audio.playLevelWin();
+    this.confetti.start();
+    this.openWinModal(stars, baseCoins, st.level);
+  }
+
+  // -------------------------
+  // ACTIONS & REWARDED FEATURES
+  // -------------------------
+  async handleUndo() {
+    const st = this.gameState;
+    const busy = st?.modeId === 'screw' ? st.activeScrewAnims.length > 0 : st?.activeAnim;
+    if (!st || busy || st.won || st.lost || st.undoStack.length === 0) return;
+
+    if (st.undosLeft <= 0) {
+      audio.playTap();
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (earned) {
+          st.undosLeft += 5;
+          this.showToast('+5 Undos added!');
+          this.updateActionButtons();
+        } else {
+          this.showToast('Ad not ready, try again');
+        }
+      } else {
+        if (storage.spendCoins(COIN_PRICES.extraUndoPack)) {
+          st.undosLeft += 5;
+          this.syncCoinsUI();
+          this.showToast('+5 Undos added!');
+          this.updateActionButtons();
+        } else {
+          this.showToast('Not enough coins');
+        }
+      }
+      return;
+    }
+
+    const snap = st.undoStack.pop();
+    if (st.modeId === 'screw') {
+      st.screws = snap.screws;
+      st.activeBoxes = snap.activeBoxes;
+      st.boxQueue = snap.boxQueue;
+      st.buffer = snap.buffer;
+      st.movesCount = snap.movesCount;
+      st.fallingPlates = [];
+      st.hintScrewIdx = -1;
+    } else if (st.modeId === 'blocks') {
+      st.board = snap.board;
+      st.tray = snap.tray;
+      st.score = snap.score;
+      st.streak = snap.streak;
+      st.movesCount = snap.movesCount;
+      st.selectedPieceIdx = -1;
+      st.blockHint = null;
+      this.updateArcadeHud();
+    } else if (st.modeId === 'flow') {
+      st.paths = snap.paths;
+      st.movesCount = snap.movesCount;
+      st.activeFlowColor = null;
+      st.flowHint = null;
+      this.updateArcadeHud();
+    } else if (st.modeId === 'cube2048') {
+      st.board = snap.board;
+      st.score = snap.score;
+      st.maxTile = snap.maxTile;
+      st.movesCount = snap.movesCount;
+      st.hint2048 = null;
+      st.lost = false;
+      this.updateArcadeHud();
+    } else {
+      st.tubes = snap.tubes;
+      st.revealed = snap.revealed;
+      st.movesCount = snap.movesCount;
+      st.selectedTube = -1;
+      st.hint = null;
+    }
+    st.undosLeft -= 1;
+    audio.playTap();
+    this.updateActionButtons();
+  }
+
+  async handleCandyHammer() {
+    const st = this.gameState;
+    if (!st || (st.modeId !== 'candy' && st.modeId !== 'blocks' && st.modeId !== 'cube2048') || st.won || st.lost) return;
+    if (st.modeId === 'candy' && (st.swapAnim || st.fallAnim)) return;
+    if (st.modeId === 'cube2048' && st.slideAnim) return;
+
+    if (st.modeId === 'blocks') {
+      if (st.bombArmed) {
+        st.bombArmed = false;
+        this.updateActionButtons();
+        return;
+      }
+      audio.playTap();
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.bombArmed = true;
+      audio.playCoin();
+      this.updateActionButtons();
+      this.showToast('Tap board to blast 3x3 area!');
+      return;
+    }
+
+    if (st.hammerArmed) {
+      st.hammerArmed = false;
+      this.updateActionButtons();
+      return;
+    }
+    audio.playTap();
+    if (adsBridge.isAdsEnabled()) {
+      const earned = await adsBridge.showRewarded();
+      if (!earned) {
+        this.showToast('Ad not ready, try again');
+        return;
+      }
+    } else {
+      if (!storage.spendCoins(COIN_PRICES.hint)) {
+        this.showToast('Not enough coins');
+        return;
+      }
+      this.syncCoinsUI();
+    }
+    st.hammerArmed = true;
+    audio.playCoin();
+    this.updateActionButtons();
+    this.showToast(st.modeId === 'cube2048' ? 'Tap any cube to smash!' : 'Tap any candy to smash!');
+  }
+
+  async handleHint() {
+    const st = this.gameState;
+    const busy =
+      st?.modeId === 'screw'
+        ? st.activeScrewAnims.length > 0
+        : st?.modeId === 'candy'
+        ? st.swapAnim || st.fallAnim
+        : st?.modeId === 'cube2048'
+        ? !!st.slideAnim
+        : st?.activeAnim;
+    if (!st || busy || st.won || st.lost) return;
+    audio.playTap();
+
+    if (st.modeId === 'agario') {
+      const pCell = st.cells.find((c) => c.isPlayer);
+      if (!pCell) return;
+      let bestTarget = null;
+      let bestScore = -Infinity;
+      for (const other of st.cells) {
+        if (other.isPlayer || pCell.mass <= other.mass * 1.22) continue;
+        const dist = Math.hypot(other.x - pCell.x, other.y - pCell.y);
+        const sc = (other.mass * 6) / (dist + 60);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestTarget = { x: other.x, y: other.y, label: `Hunt ${other.name}!` };
+        }
+      }
+      if (!bestTarget) {
+        for (const f of st.foods) {
+          const dist = Math.hypot(f.x - pCell.x, f.y - pCell.y);
+          const sc = (f.mass * 4) / (dist + 25);
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestTarget = { x: f.x, y: f.y, label: 'Follow yellow arrow to feast!' };
+          }
+        }
+      }
+      if (!bestTarget) {
+        this.showToast('Keep moving around the arena!');
+        return;
+      }
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.agarioHintTarget = { x: bestTarget.x, y: bestTarget.y };
+      audio.playCoin();
+      this.showToast(bestTarget.label);
+      return;
+    }
+
+    if (st.modeId === 'statewar') {
+      const best = findBestPlayerAttackHint(st.states);
+      if (!best) {
+        this.showToast('Build up at least 2 troops in a state!');
+        return;
+      }
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.stateWarHint = best;
+      st.selectedStateId = best.fromId;
+      audio.playCoin();
+      this.showToast('Attack along the glowing arrow!');
+      return;
+    }
+
+    if (st.modeId === 'cube2048') {
+      const bestDir = findBest2048Hint(st.board);
+      if (!bestDir) {
+        this.showToast('No moves left — try Shuffle or Smash!');
+        return;
+      }
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.hint2048 = bestDir;
+      audio.playCoin();
+      this.showToast(`Swipe ${bestDir.toUpperCase()}!`);
+      return;
+    }
+
+    if (st.modeId === 'blocks') {
+      const best = findBestBlockHint(st.board, st.tray);
+      if (!best) {
+        this.showToast('No space left — use Refresh or Bomb!');
+        return;
+      }
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.blockHint = best;
+      audio.playCoin();
+      this.showToast('Place the glowing block!');
+      return;
+    }
+
+    if (st.modeId === 'flow') {
+      const unsolved = st.pairs.find((p) => !isFlowPairConnected(p, st.paths[p.colorId]));
+      if (!unsolved) return;
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      // Cleanly clear overlapping cells and connect this pair along its guaranteed solution
+      st.undoStack.push({
+        paths: Object.fromEntries(
+          Object.entries(st.paths).map(([k, v]) => [k, v.map((pt) => pt.slice())])
+        ),
+        movesCount: st.movesCount,
+      });
+      for (const [sr, sc] of unsolved.solutionPath) {
+        for (const other of st.pairs) {
+          if (other.colorId === unsolved.colorId) continue;
+          const op = st.paths[other.colorId];
+          if (!op) continue;
+          const idx = op.findIndex((pt) => pt[0] === sr && pt[1] === sc);
+          if (idx >= 0) st.paths[other.colorId] = idx <= 1 ? [] : op.slice(0, idx);
+        }
+      }
+      st.paths[unsolved.colorId] = unsolved.solutionPath.map((pt) => pt.slice());
+      st.flowHint = unsolved;
+      audio.playFlowConnect();
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      const stats = getFlowStats(st.size, st.pairs, st.paths);
+      if (stats.won && !st.won && !st.winPending) {
+        st.winPending = true;
+        window.setTimeout(() => {
+          if (this.gameState === st && !st.won) {
+            this.handleLevelWin();
+          }
+        }, 260);
+      } else {
+        this.showToast('Pipe connected!');
+      }
+      return;
+    }
+
+    if (st.modeId === 'candy') {
+      const hint = findCandyHint(st.board);
+      if (!hint) {
+        shuffleCandyBoard(st.board, st.numColors);
+        this.showToast('Shuffled candies!');
+        return;
+      }
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.candyHint = hint;
+      audio.playCoin();
+      this.showToast('Swap the glowing candies!');
+      return;
+    }
+
+    if (st.modeId === 'screw') {
+      const sol = solveScrewPuzzle(st, st.bufferMax, 60000);
+      if (!sol.solvable || sol.moves.length === 0) {
+        this.showToast('No hint available — try Undo or +Hole');
+        return;
+      }
+      if (adsBridge.isAdsEnabled()) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.hint)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.hintScrewIdx = sol.moves[0];
+      audio.playCoin();
+      this.showToast('Tap the glowing screw!');
+      return;
+    }
+
+    const sol = solvePuzzle(st.tubes, st.modeId, 150000);
+    if (!sol.solvable || sol.moves.length === 0) {
+      this.showToast('No hint available — try Undo or +Tube');
+      return;
+    }
+
+    if (adsBridge.isAdsEnabled()) {
+      const earned = await adsBridge.showRewarded();
+      if (!earned) {
+        this.showToast('Ad not ready, try again');
+        return;
+      }
+    } else {
+      if (!storage.spendCoins(COIN_PRICES.hint)) {
+        this.showToast('Not enough coins');
+        return;
+      }
+      this.syncCoinsUI();
+    }
+
+    st.hint = sol.moves[0];
+    st.selectedTube = -1;
+    audio.playCoin();
+    this.showToast('Follow the glowing arrow!');
+  }
+
+  async handleRevealAll() {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'mystery' || st.activeAnim || st.won || st.lost) return;
+    audio.playTap();
+
+    if (adsBridge.isAdsEnabled()) {
+      const earned = await adsBridge.showRewarded();
+      if (!earned) {
+        this.showToast('Ad not ready, try again');
+        return;
+      }
+    } else {
+      if (!storage.spendCoins(COIN_PRICES.revealAll)) {
+        this.showToast('Not enough coins');
+        return;
+      }
+      this.syncCoinsUI();
+    }
+
+    for (let i = 0; i < st.tubes.length; i++) {
+      for (let s = 0; s < st.tubes[i].length; s++) {
+        if (!st.revealed[i][s]) {
+          st.revealed[i][s] = true;
+          st.flips[`${i}:${s}`] = 0;
+        }
+      }
+    }
+    audio.playCoin();
+    this.updateActionButtons();
+    this.showToast('All mystery items revealed!');
+  }
+
+  async handleExtraTube() {
+    const st = this.gameState;
+    const busy =
+      st?.modeId === 'screw'
+        ? st.activeScrewAnims.length > 0
+        : st?.modeId === 'candy'
+        ? st.swapAnim || st.fallAnim
+        : st?.activeAnim;
+    if (!st || st.extraTubeUsed || busy || st.won || st.lost) return;
+    audio.playTap();
+
+    if (adsBridge.isAdsEnabled()) {
+      const earned = await adsBridge.showRewarded();
+      if (!earned) {
+        this.showToast('Ad not ready, try again');
+        return;
+      }
+    } else {
+      if (!storage.spendCoins(COIN_PRICES.extraTube)) {
+        this.showToast('Not enough coins');
+        return;
+      }
+      this.syncCoinsUI();
+    }
+
+    st.extraTubeUsed = true;
+    if (st.modeId === 'screw') {
+      st.bufferMax += 1;
+      this.showToast('Extra hole added!');
+    } else if (st.modeId === 'candy') {
+      st.movesLeft += 5;
+      st.lost = false;
+      this.updateCandyHud();
+      this.showToast('+5 Moves added!');
+    } else if (st.modeId === 'blocks') {
+      st.tray = dealBlockTray(st.board, st.rng, 1);
+      st.lost = false;
+      st.selectedPieceIdx = -1;
+      st.blockHint = null;
+      this.showToast('Fresh blocks dealt!');
+    } else if (st.modeId === 'cube2048') {
+      st.board = shuffle2048Board(st.board);
+      st.lost = false;
+      st.hint2048 = null;
+      st.maxTile = getMaxTile2048(st.board);
+      this.updateArcadeHud();
+      this.showToast('Board shuffled!');
+    } else if (st.modeId === 'statewar') {
+      for (const s of st.states) {
+        if (s.owner === 1) {
+          s.troops += 15;
+          s.pulseAnim = 1;
+          const scr = this.renderer.worldToScreenStateWar(s.cx, s.cy, st);
+          this.renderer.spawnShockwave(scr.x, scr.y, '#00E5FF', 42);
+          this.renderer.spawnPopup(scr.x, scr.y - 16, '+15', '#00E5FF');
+        }
+      }
+      this.showToast('+15 Reinforcements deployed!');
+    } else if (st.modeId === 'agario') {
+      const pCells = st.cells.filter((c) => c.isPlayer);
+      if (pCells.length > 0) {
+        const perCell = Math.max(8, Math.round(45 / pCells.length));
+        for (const pc of pCells) {
+          pc.mass += perCell;
+          pc.r = massToRadius(pc.mass);
+          pc.eatFlash = 1.0;
+        }
+        const firstCell = pCells[0];
+        const sx = (firstCell.x - st.camX) * st.camZoom + this.renderer.width * 0.5;
+        const sy = (firstCell.y - st.camY) * st.camZoom + this.renderer.height * 0.5;
+        this.renderer.spawnShockwave(sx, sy, '#00FF9D', 58);
+        this.renderer.spawnSparkles(sx, sy, '#FFE600', 18);
+        this.renderer.spawnPopup(sx, sy - 24, '+45 MASS!', '#00FF9D');
+      }
+      const agStats = getAgarioStats(st);
+      st.agarioLeaderboard = agStats.leaderboard;
+      st.playerTotalMass = agStats.playerMass;
+      this.updateArcadeHud();
+      this.showToast('+45 Bio-Mass injected!');
+      if (agStats.playerMass >= st.targetMass && !st.won) {
+        this.updateActionButtons();
+        this.handleLevelWin();
+        return;
+      }
+    } else {
+      st.tubes.push([]);
+      st.revealed.push([]);
+      this.showToast('Extra tube added!');
+    }
+    audio.playCoin();
+    this.updateActionButtons();
+    if (
+      this.modalOpen === 'nomoves' ||
+      this.modalOpen === 'candy-out' ||
+      this.modalOpen === 'block-out' ||
+      this.modalOpen === 'c2048-out' ||
+      this.modalOpen === 'agario-lose'
+    ) {
+      this.closeModal();
+    }
+  }
+
+  async handleSkipLevel() {
+    const st = this.gameState;
+    if (!st || st.won) return;
+
+    if (adsBridge.isAdsEnabled()) {
+      const earned = await adsBridge.showRewarded();
+      if (!earned) {
+        this.showToast('Ad not ready, try again');
+        return;
+      }
+    } else {
+      if (!storage.spendCoins(COIN_PRICES.skipLevel)) {
+        this.showToast('Not enough coins');
+        return;
+      }
+      this.syncCoinsUI();
+    }
+
+    const nextLvl = storage.skipLevel(st.modeId, st.level);
+    this.showToast(`Skipped to Level ${nextLvl}`);
+    this.startLevel(st.modeId, nextLvl);
+  }
+
+  // -------------------------
+  // MODALS
+  // -------------------------
+  openModal(type, html) {
+    this.modalOpen = type;
+    const root = $('modal-root');
+    root.innerHTML = `<div class="modal-card">${html}</div>`;
+    root.classList.add('open');
+  }
+
+  closeModal() {
+    if (this.spinRafId) {
+      window.cancelAnimationFrame(this.spinRafId);
+      this.spinRafId = 0;
+    }
+    this.spinAnimating = false;
+    this.modalOpen = null;
+    const root = $('modal-root');
+    root.classList.remove('open');
+  }
+
+  openWinModal(stars, coinsEarned, completedLevel) {
+    const adsOn = adsBridge.isAdsEnabled();
+    this.openModal(
+      'win',
+      `
+      <h2 class="modal-title">YOU ARE COMPLETED!</h2>
+      <p class="modal-sub">${getModeById(this.activeModeId).name} &bull; Level ${completedLevel}</p>
+      <div class="win-stars">
+        <div class="win-star" id="wstar-1">${ICONS.star}</div>
+        <div class="win-star" id="wstar-2">${ICONS.star}</div>
+        <div class="win-star" id="wstar-3">${ICONS.star}</div>
+      </div>
+      <div class="win-coins-box">
+        <span class="icon">${ICONS.coin}</span>
+        <span>+<span id="win-coin-counter">0</span></span>
+      </div>
+      <div class="modal-stack">
+        <button id="btn-win-next" type="button" class="btn-primary">NEXT LEVEL</button>
+        ${
+          adsOn
+            ? `<button id="btn-win-x2" type="button" class="btn-accent"><span class="icon">${ICONS.adTv}</span><span>Watch Ad: x2 Coins</span></button>`
+            : ''
+        }
+        <button id="btn-win-replay" type="button" class="btn-secondary">Replay</button>
+      </div>
+      `
+    );
+
+    // Animate stars one by one
+    for (let s = 1; s <= stars; s++) {
+      window.setTimeout(() => {
+        const el = $(`wstar-${s}`);
+        if (el) el.classList.add('earned');
+      }, s * 220);
+    }
+
+    // Count up coins
+    let cur = 0;
+    let target = coinsEarned;
+    const counterEl = $('win-coin-counter');
+    const stepTimer = window.setInterval(() => {
+      if (!counterEl || this.modalOpen !== 'win') {
+        window.clearInterval(stepTimer);
+        return;
+      }
+      cur = Math.min(target, cur + Math.max(1, Math.ceil((target - cur) / 5)));
+      counterEl.textContent = String(cur);
+      if (cur >= target) window.clearInterval(stepTimer);
+    }, 35);
+
+    if (adsOn) {
+      const x2Btn = $('btn-win-x2');
+      x2Btn.addEventListener('click', async () => {
+        audio.playTap();
+        x2Btn.disabled = true;
+        const earned = await adsBridge.showRewarded();
+        if (earned) {
+          storage.addCoins(coinsEarned);
+          this.syncCoinsUI();
+          target = coinsEarned * 2;
+          counterEl.textContent = String(target);
+          audio.playCoin();
+          x2Btn.style.display = 'none';
+          this.showToast(`+${coinsEarned} bonus coins!`);
+        } else {
+          x2Btn.disabled = false;
+          this.showToast('Ad not ready, try again');
+        }
+      });
+    }
+
+    $('btn-win-replay').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(this.activeModeId, completedLevel);
+    });
+
+    $('btn-win-next').addEventListener('click', async () => {
+      audio.playTap();
+      const nextBtn = $('btn-win-next');
+      nextBtn.disabled = true;
+      await adsBridge.maybeShowInterstitialOnNext(completedLevel);
+      const modeMax = getMaxLevelForMode(this.activeModeId);
+      const nextLevel = Math.min(modeMax, completedLevel + 1);
+      this.startLevel(this.activeModeId, nextLevel);
+    });
+  }
+
+  openCandyOutOfMovesModal() {
+    const st = this.gameState;
+    st.lost = true;
+    const adsOn = adsBridge.isAdsEnabled();
+    this.openModal(
+      'candy-out',
+      `
+      <h2 class="modal-title">Out of Moves!</h2>
+      <p class="modal-sub">Add +5 Extra Moves to crush the remaining goals or retry.</p>
+      <div class="modal-stack">
+        <button id="btn-cm-add" type="button" class="btn-primary">
+          ${
+            adsOn
+              ? `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: +5 Moves</span>`
+              : `<span class="icon">${ICONS.coin}</span><span>+5 Moves (${COIN_PRICES.extraTube} Coins)</span>`
+          }
+        </button>
+        <button id="btn-cm-retry" type="button" class="btn-secondary">Retry Level</button>
+      </div>
+      `
+    );
+
+    $('btn-cm-add').addEventListener('click', async () => {
+      audio.playTap();
+      if (adsOn) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.extraTube)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.lost = false;
+      st.movesLeft += 5;
+      this.updateCandyHud();
+      this.updateActionButtons();
+      this.closeModal();
+      this.showToast('+5 Moves added!');
+    });
+
+    $('btn-cm-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(st.modeId, st.level);
+    });
+  }
+
+  openBlockOutOfSpaceModal() {
+    const st = this.gameState;
+    st.lost = true;
+    const adsOn = adsBridge.isAdsEnabled();
+    this.openModal(
+      'block-out',
+      `
+      <h2 class="modal-title">No Space Left!</h2>
+      <p class="modal-sub">Deal 3 fresh fitting blocks or retry the puzzle.</p>
+      <div class="modal-stack">
+        <button id="btn-blk-refresh" type="button" class="btn-primary">
+          ${
+            adsOn
+              ? `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: Refresh Blocks</span>`
+              : `<span class="icon">${ICONS.coin}</span><span>Refresh Blocks (${COIN_PRICES.extraTube} Coins)</span>`
+          }
+        </button>
+        <button id="btn-blk-retry" type="button" class="btn-secondary">Retry Level</button>
+      </div>
+      `
+    );
+
+    $('btn-blk-refresh').addEventListener('click', async () => {
+      audio.playTap();
+      if (adsOn) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.extraTube)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.lost = false;
+      st.tray = dealBlockTray(st.board, st.rng, 1);
+      st.selectedPieceIdx = -1;
+      this.updateActionButtons();
+      this.closeModal();
+      this.showToast('Fresh blocks dealt!');
+    });
+
+    $('btn-blk-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(st.modeId, st.level);
+    });
+  }
+
+  openNoMovesModal() {
+    const st = this.gameState;
+    const adsOn = adsBridge.isAdsEnabled();
+    const extraNoun = st.modeId === 'screw' ? 'Extra Hole' : 'Extra Tube';
+    this.openModal(
+      'nomoves',
+      `
+      <button id="btn-nm-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">No Moves Left!</h2>
+      <p class="modal-sub">Undo your last step, add an ${extraNoun.toLowerCase()}, or restart the puzzle.</p>
+      <div class="modal-stack">
+        <button id="btn-nm-undo" type="button" class="btn-primary">Undo Move</button>
+        ${
+          !st.extraTubeUsed
+            ? `<button id="btn-nm-tube" type="button" class="btn-accent">${
+                adsOn
+                  ? `<span class="icon">${ICONS.adTv}</span><span>+1 ${extraNoun}</span>`
+                  : `<span class="icon">${ICONS.coin}</span><span>+1 ${extraNoun} (${COIN_PRICES.extraTube})</span>`
+              }</button>`
+            : ''
+        }
+        <button id="btn-nm-restart" type="button" class="btn-secondary">Restart Level</button>
+      </div>
+      `
+    );
+
+    $('btn-nm-close').addEventListener('click', () => this.closeModal());
+    $('btn-nm-undo').addEventListener('click', async () => {
+      this.closeModal();
+      await this.handleUndo();
+    });
+    const tubeBtn = $('btn-nm-tube');
+    if (tubeBtn) {
+      tubeBtn.addEventListener('click', () => this.handleExtraTube());
+    }
+    $('btn-nm-restart').addEventListener('click', () => {
+      this.startLevel(st.modeId, st.level);
+    });
+  }
+
+  openTimesUpModal() {
+    const st = this.gameState;
+    st.lost = true;
+    const adsOn = adsBridge.isAdsEnabled();
+    this.openModal(
+      'timesup',
+      `
+      <h2 class="modal-title">Time's Up!</h2>
+      <p class="modal-sub">Add 15 extra seconds to keep sorting or retry from the start.</p>
+      <div class="modal-stack">
+        <button id="btn-tu-add" type="button" class="btn-primary">
+          ${
+            adsOn
+              ? `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: +15s</span>`
+              : `<span class="icon">${ICONS.coin}</span><span>+15s (${COIN_PRICES.timeRushBonus} Coins)</span>`
+          }
+        </button>
+        <button id="btn-tu-retry" type="button" class="btn-secondary">Retry</button>
+      </div>
+      `
+    );
+
+    $('btn-tu-add').addEventListener('click', async () => {
+      audio.playTap();
+      if (adsOn) {
+        const earned = await adsBridge.showRewarded();
+        if (!earned) {
+          this.showToast('Ad not ready, try again');
+          return;
+        }
+      } else {
+        if (!storage.spendCoins(COIN_PRICES.timeRushBonus)) {
+          this.showToast('Not enough coins');
+          return;
+        }
+        this.syncCoinsUI();
+      }
+      st.lost = false;
+      st.timeLeft = 15;
+      this.updateTimerBar();
+      this.closeModal();
+      this.showToast('+15 seconds added!');
+    });
+
+    $('btn-tu-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(st.modeId, st.level);
+    });
+  }
+
+  openDailyModal() {
+    const info = storage.getDailyStreakInfo();
+    const canClaim = !info.claimedToday;
+    const adsOn = adsBridge.isAdsEnabled();
+    const daysHtml = DAILY_STREAK_REWARDS.map((amt, idx) => {
+      const isClaimed = idx < info.dayIndex || (info.claimedToday && idx === info.dayIndex);
+      const isToday = !info.claimedToday && idx === info.dayIndex;
+      const cls = `streak-day-card${idx === 6 ? ' big-day' : ''}${isClaimed ? ' claimed' : ''}${isToday ? ' today' : ''}`;
+      return `
+        <div class="${cls}">
+          <div class="streak-day-lbl">${idx === 6 ? 'Day 7 Bonus' : `Day ${idx + 1}`}</div>
+          <div class="streak-day-amt"><span class="icon">${ICONS.coin}</span><span>+${amt}</span></div>
+        </div>
+      `;
+    }).join('');
+
+    this.openModal(
+      'daily',
+      `
+      <button id="btn-daily-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">7-Day Streak</h2>
+      <p class="modal-sub">${
+        canClaim
+          ? `Day ${info.dayNumber} ready! Claim +${info.baseReward} coins now.`
+          : `Day ${info.dayNumber} claimed! Come back tomorrow for bigger rewards.`
+      }</p>
+      <div class="streak-grid">${daysHtml}</div>
+      <div class="modal-stack">
+        ${
+          canClaim
+            ? `<button id="btn-daily-claim" type="button" class="btn-primary">Claim +${info.baseReward}</button>`
+            : `<button id="btn-daily-ok" type="button" class="btn-secondary">OK</button>`
+        }
+        ${
+          canClaim && adsOn
+            ? `<button id="btn-daily-x3" type="button" class="btn-accent"><span class="icon">${ICONS.adTv}</span><span>Watch Ad: x3 (+${info.baseReward * 3})</span></button>`
+            : ''
+        }
+      </div>
+      `
+    );
+
+    $('btn-daily-close').addEventListener('click', () => this.closeModal());
+    const okBtn = $('btn-daily-ok');
+    if (okBtn) okBtn.addEventListener('click', () => this.closeModal());
+
+    const claimBtn = $('btn-daily-claim');
+    if (claimBtn) {
+      claimBtn.addEventListener('click', () => {
+        const gained = storage.claimDaily(1);
+        audio.playCoin();
+        this.syncCoinsUI();
+        this.closeModal();
+        this.showToast(`+${gained} Coins claimed!`);
+      });
+    }
+
+    const x3Btn = $('btn-daily-x3');
+    if (x3Btn) {
+      x3Btn.addEventListener('click', async () => {
+        audio.playTap();
+        const earned = await adsBridge.showRewarded();
+        if (earned) {
+          const gained = storage.claimDaily(3);
+          audio.playJackpot();
+          this.confetti.start();
+          this.syncCoinsUI();
+          this.closeModal();
+          this.showToast(`+${gained} Streak Coins claimed!`);
+        } else {
+          this.showToast('Ad not ready, try again');
+        }
+      });
+    }
+  }
+
+  openSpinModal() {
+    const canFree = storage.canFreeSpin();
+    const adsOn = adsBridge.isAdsEnabled();
+    const sliceCount = SPIN_WHEEL_SLICES.length;
+    const sliceAngle = (Math.PI * 2) / sliceCount;
+
+    this.openModal(
+      'spin',
+      `
+      <button id="btn-spin-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Lucky Spin Wheel</h2>
+      <p class="modal-sub" id="spin-sub-text">${
+        canFree
+          ? 'Your Daily Free Spin is ready!'
+          : adsOn
+          ? 'Free spin used today. Watch an ad or spend coins to spin again!'
+          : `Extra spins cost ${COIN_PRICES.spinCost} coins.`
+      }</p>
+      <div class="spin-wheel-wrap">
+        <div class="spin-pointer"></div>
+        <canvas id="spin-wheel-canvas" class="spin-wheel-canvas" width="488" height="488"></canvas>
+      </div>
+      <div class="modal-stack">
+        ${
+          canFree
+            ? `<button id="btn-spin-free" type="button" class="btn-primary">FREE SPIN</button>`
+            : ''
+        }
+        ${
+          adsOn
+            ? `<button id="btn-spin-ad" type="button" class="btn-accent"><span class="icon">${ICONS.adTv}</span><span>Watch Ad: Spin</span></button>`
+            : ''
+        }
+        <button id="btn-spin-coin" type="button" class="btn-secondary"><span class="icon">${ICONS.coin}</span><span>Spin (${COIN_PRICES.spinCost} Coins)</span></button>
+      </div>
+      `
+    );
+
+    const wheelCanvas = $('spin-wheel-canvas');
+    const drawWheel = (rotRad) => {
+      if (!wheelCanvas) return;
+      const ctx = wheelCanvas.getContext('2d');
+      const w = wheelCanvas.width;
+      const h = wheelCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = w * 0.44;
+      ctx.clearRect(0, 0, w, h);
+
+      // Outer Cobalt Rim
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 14, 0, Math.PI * 2);
+      const rimGrad = ctx.createLinearGradient(0, 0, w, h);
+      rimGrad.addColorStop(0, '#00E5FF');
+      rimGrad.addColorStop(0.5, '#2979FF');
+      rimGrad.addColorStop(1, '#FFD426');
+      ctx.fillStyle = rimGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#07143A';
+      ctx.fill();
+
+      for (let i = 0; i < sliceCount; i++) {
+        const s = SPIN_WHEEL_SLICES[i];
+        const a0 = rotRad + i * sliceAngle - Math.PI / 2 - sliceAngle / 2;
+        const a1 = a0 + sliceAngle;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, a0, a1);
+        ctx.closePath();
+        const sg = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
+        sg.addColorStop(0, s.light);
+        sg.addColorStop(1, s.hex);
+        ctx.fillStyle = sg;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.stroke();
+
+        // Slice Label
+        const mid = (a0 + a1) * 0.5;
+        ctx.save();
+        ctx.translate(cx + Math.cos(mid) * r * 0.64, cy + Math.sin(mid) * r * 0.64);
+        ctx.rotate(mid + Math.PI / 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 26px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 6;
+        ctx.fillText(s.label, 0, 0);
+        ctx.restore();
+      }
+
+      // Rim LEDs
+      for (let i = 0; i < sliceCount * 2; i++) {
+        const la = rotRad * 0.5 + (i * Math.PI) / sliceCount;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(la) * (r + 9), cy + Math.sin(la) * (r + 9), 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#FFD426';
+        ctx.fill();
+      }
+
+      // Center Hub
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      const hubGrad = ctx.createLinearGradient(cx - 28, cy - 28, cx + 28, cy + 28);
+      hubGrad.addColorStop(0, '#FFF5B2');
+      hubGrad.addColorStop(1, '#FF7B1C');
+      ctx.fillStyle = hubGrad;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    let currentRot = 0;
+    drawWheel(currentRot);
+
+    const setBtnsDisabled = (dis) => {
+      const ids = ['btn-spin-free', 'btn-spin-ad', 'btn-spin-coin'];
+      for (const id of ids) {
+        const b = $(id);
+        if (b) b.disabled = dis;
+      }
+    };
+
+    const runSpin = (usedFree) => {
+      if (this.spinAnimating) return;
+      this.spinAnimating = true;
+      setBtnsDisabled(true);
+
+      const targetIdx = Math.floor(Math.random() * sliceCount);
+      const extraTurns = (5 + Math.floor(Math.random() * 2)) * Math.PI * 2;
+      const jitter = (Math.random() - 0.5) * sliceAngle * 0.52;
+      const startRot = currentRot % (Math.PI * 2);
+      // Pointer is at -PI/2, slice i center is at rot + i*sliceAngle - PI/2
+      const desiredMod = ((-targetIdx * sliceAngle + jitter) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const curMod = ((startRot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      let deltaMod = desiredMod - curMod;
+      if (deltaMod < 0) deltaMod += Math.PI * 2;
+      const targetRot = startRot + extraTurns + deltaMod;
+
+      const durationMs = 3900;
+      const t0 = performance.now();
+      let lastSector = Math.floor((startRot + sliceAngle * 0.5) / sliceAngle);
+
+      const step = (now) => {
+        if (this.modalOpen !== 'spin') {
+          this.spinAnimating = false;
+          this.spinRafId = 0;
+          return;
+        }
+        const p = Math.min(1, (now - t0) / durationMs);
+        const ease = 1 - Math.pow(1 - p, 3.2);
+        currentRot = startRot + (targetRot - startRot) * ease;
+        drawWheel(currentRot);
+
+        const curSector = Math.floor((currentRot + sliceAngle * 0.5) / sliceAngle);
+        if (curSector !== lastSector) {
+          lastSector = curSector;
+          audio.playWheelTick(p * 0.4);
+        }
+
+        if (p < 1) {
+          this.spinRafId = window.requestAnimationFrame(step);
+        } else {
+          this.spinRafId = 0;
+          this.spinAnimating = false;
+          const won = SPIN_WHEEL_SLICES[targetIdx];
+          storage.recordSpin(won.coins, usedFree);
+          this.syncCoinsUI();
+          audio.playJackpot();
+          this.confetti.start();
+          this.showToast(`Won +${won.coins} Coins!`);
+          const sub = $('spin-sub-text');
+          if (sub) sub.textContent = `Jackpot! You won +${won.coins} coins!`;
+          const freeBtn = $('btn-spin-free');
+          if (freeBtn && !storage.canFreeSpin()) freeBtn.style.display = 'none';
+          setBtnsDisabled(false);
+        }
+      };
+      this.spinRafId = window.requestAnimationFrame(step);
+    };
+
+    $('btn-spin-close').addEventListener('click', () => this.closeModal());
+
+    const freeBtn = $('btn-spin-free');
+    if (freeBtn) {
+      freeBtn.addEventListener('click', () => {
+        audio.playTap();
+        runSpin(true);
+      });
+    }
+
+    const adBtn = $('btn-spin-ad');
+    if (adBtn) {
+      adBtn.addEventListener('click', async () => {
+        if (this.spinAnimating) return;
+        audio.playTap();
+        setBtnsDisabled(true);
+        const earned = await adsBridge.showRewarded();
+        if (earned) {
+          runSpin(false);
+        } else {
+          setBtnsDisabled(false);
+          this.showToast('Ad not ready, try again');
+        }
+      });
+    }
+
+    $('btn-spin-coin').addEventListener('click', () => {
+      if (this.spinAnimating) return;
+      audio.playTap();
+      if (!storage.spendCoins(COIN_PRICES.spinCost)) {
+        this.showToast('Not enough coins');
+        return;
+      }
+      this.syncCoinsUI();
+      runSpin(false);
+    });
+  }
+
+  openQuestsModal() {
+    const renderQuests = () => {
+      const listHtml = MILESTONE_QUESTS.map((q) => {
+        const prog = Math.min(q.target, storage.getQuestProgress(q));
+        const claimed = !!storage.data.claimedQuests[q.id];
+        const ready = !claimed && prog >= q.target;
+        const pct = Math.max(4, Math.min(100, Math.round((prog / Math.max(1, q.target)) * 100)));
+        const cls = `quest-card${ready ? ' ready' : ''}${claimed ? ' done' : ''}`;
+        return `
+          <div class="${cls}">
+            <div class="quest-top">
+              <div>
+                <div class="quest-title">${q.title}</div>
+                <div class="quest-desc">${q.desc}</div>
+              </div>
+              <button
+                type="button"
+                class="quest-claim-btn"
+                data-quest-claim="${q.id}"
+                ${ready ? '' : 'disabled'}
+              >
+                <span class="icon">${ICONS.coin}</span>
+                <span>${claimed ? 'Claimed' : ready ? `Claim +${q.reward}` : `+${q.reward}`}</span>
+              </button>
+            </div>
+            <div class="quest-bottom">
+              <div class="quest-progress-track">
+                <div class="quest-progress-fill" style="width:${pct}%;"></div>
+              </div>
+              <div class="quest-progress-lbl">${prog}/${q.target}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      this.openModal(
+        'quests',
+        `
+        <button id="btn-quests-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+        <h2 class="modal-title">Milestone Quests</h2>
+        <p class="modal-sub">Complete challenges across all 11 worlds to earn bonus coins.</p>
+        <div class="quest-list">${listHtml}</div>
+        <button id="btn-quests-done" type="button" class="btn-secondary">Close</button>
+        `
+      );
+
+      $('btn-quests-close').addEventListener('click', () => this.closeModal());
+      $('btn-quests-done').addEventListener('click', () => this.closeModal());
+      document.querySelectorAll('[data-quest-claim]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const qId = btn.getAttribute('data-quest-claim');
+          const reward = storage.claimQuest(qId);
+          if (reward > 0) {
+            audio.playJackpot();
+            this.syncCoinsUI();
+            this.showToast(`Quest Complete: +${reward} Coins!`);
+            renderQuests();
+          }
+        });
+      });
+    };
+
+    renderQuests();
+  }
+
+  openSettingsModal() {
+    const s = storage.data.settings;
+    const renderToggle = (key, label, value) => `
+      <button type="button" class="setting-row" data-setting="${key}">
+        <span class="setting-label">${label}</span>
+        <span class="toggle-switch ${value ? 'on' : ''}"></span>
+      </button>
+    `;
+
+    this.openModal(
+      'settings',
+      `
+      <button id="btn-set-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Settings</h2>
+      <p class="modal-sub">Customize audio, haptics, performance, and accessibility.</p>
+      ${renderToggle('sound', 'Sound Effects', s.sound)}
+      ${renderToggle('music', 'Ambient Music', s.music)}
+      ${renderToggle('vibration', 'Vibration Haptics', s.vibration)}
+      ${renderToggle('colorBlind', 'Color-Blind Symbols', s.colorBlind)}
+      ${renderToggle('showFps', 'Show 60 FPS Meter', s.showFps !== false)}
+      <div class="modal-stack" style="margin-top:12px;">
+        <button id="btn-privacy" type="button" class="btn-secondary">Privacy Policy</button>
+        <button id="btn-reset-ask" type="button" class="danger-btn">Reset Progress</button>
+      </div>
+      <div class="version-text">${GAME_NAME} v${APP_VERSION}</div>
+      `
+    );
+
+    $('btn-set-close').addEventListener('click', () => this.closeModal());
+
+    document.querySelectorAll('[data-setting]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-setting');
+        const nextVal = !storage.data.settings[key];
+        storage.updateSetting(key, nextVal);
+        btn.querySelector('.toggle-switch').classList.toggle('on', nextVal);
+        audio.playTap();
+        if (key === 'music') audio.syncMusic();
+        if (key === 'colorBlind' && this.gameState) {
+          this.gameState.colorBlind = nextVal;
+        }
+        if (key === 'showFps') {
+          const fpsBadge = $('fps-badge');
+          if (fpsBadge) {
+            fpsBadge.style.display = this.currentScreen === 'game' && nextVal ? 'block' : 'none';
+          }
+        }
+      });
+    });
+
+    $('btn-privacy').addEventListener('click', () => {
+      audio.playTap();
+      window.open(PRIVACY_URL, '_blank', 'noopener,noreferrer');
+    });
+
+    $('btn-reset-ask').addEventListener('click', () => {
+      audio.playTap();
+      this.openResetConfirmModal();
+    });
+  }
+
+  openResetConfirmModal() {
+    this.openModal(
+      'reset-confirm',
+      `
+      <h2 class="modal-title">Reset Progress?</h2>
+      <p class="modal-sub">All unlocked levels, stars, coins, and skins will be cleared.</p>
+      <div class="modal-row">
+        <button id="btn-reset-cancel" type="button" class="btn-secondary">Cancel</button>
+        <button id="btn-reset-yes" type="button" class="danger-btn" style="flex:1;">Reset All</button>
+      </div>
+      `
+    );
+    $('btn-reset-cancel').addEventListener('click', () => this.openSettingsModal());
+    $('btn-reset-yes').addEventListener('click', () => {
+      storage.resetAll();
+      audio.syncMusic();
+      this.closeModal();
+      this.renderHome();
+      this.navigateTo('home');
+      this.showToast('Progress reset');
+    });
+  }
+
+  openExitModal() {
+    this.openModal(
+      'exit',
+      `
+      <h2 class="modal-title">Exit Game?</h2>
+      <p class="modal-sub">Your progress is saved automatically.</p>
+      <div class="modal-row">
+        <button id="btn-exit-no" type="button" class="btn-secondary">Stay</button>
+        <button id="btn-exit-yes" type="button" class="btn-primary">Exit</button>
+      </div>
+      `
+    );
+    $('btn-exit-no').addEventListener('click', () => this.closeModal());
+    $('btn-exit-yes').addEventListener('click', () => {
+      this.closeModal();
+      adsBridge.exitApp();
+    });
+  }
+
+  // -------------------------
+  // 60FPS ANIMATION LOOP
+  // -------------------------
+  loop(nowMs) {
+    const rawDt = (nowMs - this.lastTimeMs) / 1000;
+    this.lastTimeMs = nowMs;
+    const dt = this.paused ? 0 : Math.min(0.05, Math.max(0, rawDt));
+    this.totalTimeSec += dt;
+
+    // Animate visible mini previews on Home / Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
+    if (
+      (this.currentScreen === 'home' || this.currentScreen === 'skins') &&
+      this.previewCanvases.length > 0
+    ) {
+      this.previewAccum += dt > 0 ? dt : 0.016;
+      if (this.previewAccum >= 0.05) {
+        this.previewAccum = 0;
+        for (const item of this.previewCanvases) {
+          renderMiniPreview(item.canvas, item.modeId, item.skinId, this.totalTimeSec);
+        }
+      }
+    }
+
+    // Update & render active game board
+    if (this.currentScreen === 'game' && this.gameState) {
+      const st = this.gameState;
+
+      if (st.modeId === 'screw') {
+        for (const k of Object.keys(st.screwShakes)) {
+          st.screwShakes[k] = Math.max(0, st.screwShakes[k] - dt * 3.8);
+          if (st.screwShakes[k] === 0) delete st.screwShakes[k];
+        }
+        if (st.bufferShake > 0) {
+          st.bufferShake = Math.max(0, st.bufferShake - dt * 3.5);
+        }
+        if (st.boxSlideAnims) {
+          for (let b = 0; b < st.boxSlideAnims.length; b++) {
+            if (st.boxSlideAnims[b] > 0) {
+              st.boxSlideAnims[b] = Math.max(0, st.boxSlideAnims[b] - dt * 4.2);
+            }
+          }
+        }
+        for (let i = st.fallingPlates.length - 1; i >= 0; i--) {
+          const fp = st.fallingPlates[i];
+          fp.vy += 960 * dt;
+          fp.x += fp.vx * dt;
+          fp.y += fp.vy * dt;
+          fp.angle += fp.vRot * dt;
+          if (fp.y > this.renderer.height + 120) {
+            st.fallingPlates.splice(i, 1);
+          }
+        }
+        for (let i = st.activeScrewAnims.length - 1; i >= 0; i--) {
+          const a = st.activeScrewAnims[i];
+          a.progress += dt / a.duration;
+          if (a.progress >= 1) {
+            st.activeScrewAnims.splice(i, 1);
+            this.finishScrewAnimation(a);
+          }
+        }
+        if (st.visualScrewAnims) {
+          for (let i = st.visualScrewAnims.length - 1; i >= 0; i--) {
+            const va = st.visualScrewAnims[i];
+            va.progress += dt / va.duration;
+            if (va.progress >= 1) {
+              st.visualScrewAnims.splice(i, 1);
+            }
+          }
+        }
+      } else if (st.modeId === 'candy') {
+        if (st.swapAnim) {
+          st.swapAnim.progress += dt / st.swapAnim.duration;
+          if (st.swapAnim.progress >= 1) {
+            const doneSwap = st.swapAnim;
+            st.swapAnim = null;
+            this.finishCandySwap(doneSwap);
+          }
+        } else if (st.fallAnim) {
+          st.fallAnim.progress += dt / st.fallAnim.duration;
+          if (st.fallAnim.progress >= 1) {
+            st.fallAnim = null;
+            this.finishCandyFall();
+          }
+        }
+      } else if (st.modeId === 'blocks') {
+        for (let r = 0; r < BLOCK_GRID; r++) {
+          for (let c = 0; c < BLOCK_GRID; c++) {
+            const cell = st.board[r][c];
+            if (cell && cell.popScale && cell.popScale > 1) {
+              cell.popScale = Math.max(1, cell.popScale - dt * 2.8);
+            }
+          }
+        }
+      } else if (st.modeId === 'flow') {
+        // Flow animations are driven by timeSec inside renderFlowMode
+      } else if (st.modeId === 'cube2048') {
+        if (st.slideAnim) {
+          st.slideAnim.progress += dt / st.slideAnim.duration;
+          if (st.slideAnim.progress >= 1) {
+            const done = st.slideAnim;
+            st.slideAnim = null;
+            this.finish2048SlideAnim(done);
+          }
+        } else {
+          for (let r = 0; r < GRID_2048; r++) {
+            for (let c = 0; c < GRID_2048; c++) {
+              const cell = st.board[r][c];
+              if (!cell) continue;
+              if (cell.spawnScale < 1) {
+                cell.spawnScale = Math.min(1, cell.spawnScale + dt * 6.5);
+              }
+              if (cell.popScale > 1) {
+                cell.popScale = Math.max(1, cell.popScale - dt * 2.8);
+              }
+            }
+          }
+        }
+      } else if (st.modeId === 'statewar') {
+        this.updateStateWarSimulation(dt);
+      } else if (st.modeId === 'agario') {
+        this.updateAgarioSimulation(dt);
+      } else if (st.modeId === 'ludo') {
+        if (!st.won && !this.modalOpen && !this.paused) {
+          const ldt = this.ludoFastBots ? dt * 2 : dt;
+          if (st.diceRollAnim) {
+            st.diceRollAnim.progress += ldt / st.diceRollAnim.duration;
+            st.diceRollAnim.tickAccum += ldt;
+            if (st.diceRollAnim.tickAccum >= 0.065) {
+              st.diceRollAnim.tickAccum = 0;
+              st.diceRollAnim.displayVal = 1 + Math.floor(Math.random() * 6);
+            }
+            if (st.diceRollAnim.progress >= 1) {
+              const tv = st.diceRollAnim.targetVal;
+              st.diceRollAnim = null;
+              this.finishLudoDiceRoll(tv);
+            }
+          } else if (st.moveAnim) {
+            st.moveAnim.progress += ldt / st.moveAnim.duration;
+            const totalSegs = Math.max(1, st.moveAnim.steps.length - 1);
+            const curHop = Math.min(totalSegs - 1, Math.floor(st.moveAnim.progress * totalSegs));
+            if (curHop > st.moveAnim.lastHopStep && st.moveAnim.progress < 1) {
+              st.moveAnim.lastHopStep = curHop;
+              audio.playLudoHop(curHop);
+            }
+            if (st.moveAnim.progress >= 1) {
+              const finishedMove = st.moveAnim;
+              st.moveAnim = null;
+              this.finishLudoTokenMove(finishedMove);
+            }
+          } else if (st.phase === 'no_move_wait') {
+            st.botThinkTimer -= ldt;
+            if (st.botThinkTimer <= 0) {
+              this.advanceLudoTurn();
+            }
+          } else if (st.phase === 'auto_move' && st.autoMovePending) {
+            st.botThinkTimer -= ldt;
+            if (st.botThinkTimer <= 0) {
+              const mv = st.autoMovePending;
+              st.autoMovePending = null;
+              this.startLudoTokenMove(mv);
+            }
+          } else if (st.phase === 'bot_choose') {
+            st.botThinkTimer -= ldt;
+            if (st.botThinkTimer <= 0) {
+              const ap = st.players[st.currentPlayerIdx];
+              const best = chooseBestBotMove(st.players, ap, st.diceValue);
+              if (best) {
+                this.startLudoTokenMove(best);
+              } else {
+                this.advanceLudoTurn();
+              }
+            }
+          } else if (st.phase === 'wait_roll') {
+            const ap = st.players[st.currentPlayerIdx];
+            if (ap && ap.type === 'bot') {
+              st.botThinkTimer -= ldt;
+              if (st.botThinkTimer <= 0) {
+                this.rollLudoDice(false);
+              }
+            }
+          }
+        }
+      } else {
+        if (st.selectedTube !== -1 && st.selectAnim < 1) {
+          st.selectAnim = Math.min(1, st.selectAnim + dt * 9.5);
+        }
+
+        // Update tube shakes & ball landing bounces
+        for (const k of Object.keys(st.shakes)) {
+          st.shakes[k] = Math.max(0, st.shakes[k] - dt * 3.5);
+          if (st.shakes[k] === 0) delete st.shakes[k];
+        }
+        for (const k of Object.keys(st.bounces)) {
+          st.bounces[k] = Math.max(0, st.bounces[k] - dt * 5.5);
+          if (st.bounces[k] === 0) delete st.bounces[k];
+        }
+
+        // Update mystery reveal flips
+        for (const k of Object.keys(st.flips)) {
+          st.flips[k] = Math.min(1, st.flips[k] + dt * 3.8);
+          if (st.flips[k] >= 1) delete st.flips[k];
+        }
+
+        // Update Time Rush timer
+        if (st.modeId === 'timerush' && !st.won && !st.lost && !this.modalOpen && !this.paused) {
+          st.timeLeft = Math.max(0, st.timeLeft - dt);
+          this.updateTimerBar();
+          if (st.timeLeft <= 0) {
+            this.openTimesUpModal();
+          }
+        }
+
+        // Advance active move animation
+        if (st.activeAnim) {
+          st.activeAnim.progress += dt / st.activeAnim.duration;
+          if (st.activeAnim.progress >= 1) {
+            const finished = st.activeAnim;
+            st.activeAnim = null;
+            this.finishMoveAnimation(finished);
+          }
+        }
+      }
+
+      this.renderer.render(st, dt, this.totalTimeSec);
+
+      if (!this.paused && storage.data.settings.showFps !== false) {
+        this.fpsFrames += 1;
+        this.fpsAccum += Math.max(0, rawDt);
+        if (this.fpsAccum >= 0.45) {
+          const fps = Math.min(60, Math.max(1, Math.round(this.fpsFrames / this.fpsAccum)));
+          const fpsBadge = $('fps-badge');
+          if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
+          this.fpsFrames = 0;
+          this.fpsAccum = 0;
+        }
+      }
+    }
+
+    // Update confetti
+    this.confetti.updateAndDraw(dt);
+
+    requestAnimationFrame((ts) => this.loop(ts));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new ColorSortManiaApp();
+});
