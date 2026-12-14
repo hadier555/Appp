@@ -7,6 +7,8 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -159,16 +161,50 @@ private fun bridgeInjectionScript(): String {
         hideBanner: function() { window._AndroidBridge && window._AndroidBridge.hideBanner(); },
         showInterstitial: function() {
           return new Promise(function(resolve) {
-            window._gbResolveInterstitial = resolve;
-            if (window._AndroidBridge) window._AndroidBridge.showInterstitial();
-            else resolve();
+            if (window._gbResolveInterstitial) {
+              try { window._gbResolveInterstitial(); } catch (e) {}
+            }
+            var settled = false;
+            var finish = function() {
+              if (settled) return;
+              settled = true;
+              window._gbResolveInterstitial = null;
+              resolve();
+            };
+            window._gbResolveInterstitial = finish;
+            if (window._AndroidBridge) {
+              try {
+                window._AndroidBridge.showInterstitial();
+              } catch (e) {
+                finish();
+              }
+            } else {
+              finish();
+            }
           });
         },
         showRewarded: function() {
           return new Promise(function(resolve) {
-            window._gbResolveRewarded = resolve;
-            if (window._AndroidBridge) window._AndroidBridge.showRewarded();
-            else resolve(false);
+            if (window._gbResolveRewarded) {
+              try { window._gbResolveRewarded(false); } catch (e) {}
+            }
+            var settled = false;
+            var finish = function(earned) {
+              if (settled) return;
+              settled = true;
+              window._gbResolveRewarded = null;
+              resolve(Boolean(earned));
+            };
+            window._gbResolveRewarded = finish;
+            if (window._AndroidBridge) {
+              try {
+                window._AndroidBridge.showRewarded();
+              } catch (e) {
+                finish(false);
+              }
+            } else {
+              finish(false);
+            }
           });
         },
         exitApp: function() { window._AndroidBridge && window._AndroidBridge.exitApp(); }
@@ -190,8 +226,10 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
   var bannerVisible by remember { mutableStateOf(false) }
   var activeAd by remember { mutableStateOf(ActiveNativeAd.NONE) }
 
+  val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
   fun dispatchBannerHeight(heightDp: Int) {
-    webViewRef?.post {
+    mainHandler.post {
       webViewRef?.evaluateJavascript(
         "window.dispatchEvent(new CustomEvent('gamebridge:banner', { detail: { height: $heightDp } }));",
         null,
@@ -203,17 +241,25 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
     NativeJsBridge(
       context = context,
       onShowBanner = {
-        bannerVisible = false
-        dispatchBannerHeight(0)
+        mainHandler.post {
+          bannerVisible = false
+          dispatchBannerHeight(0)
+        }
       },
       onHideBanner = {
-        bannerVisible = false
-        dispatchBannerHeight(0)
+        mainHandler.post {
+          bannerVisible = false
+          dispatchBannerHeight(0)
+        }
       },
-      onShowInterstitial = { activeAd = ActiveNativeAd.INTERSTITIAL },
-      onShowRewarded = { activeAd = ActiveNativeAd.REWARDED },
+      onShowInterstitial = {
+        mainHandler.post { activeAd = ActiveNativeAd.INTERSTITIAL }
+      },
+      onShowRewarded = {
+        mainHandler.post { activeAd = ActiveNativeAd.REWARDED }
+      },
       onExitApp = {
-        webViewRef?.post { onExitApp() }
+        mainHandler.post { onExitApp() }
       },
     )
   }
@@ -376,20 +422,24 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
       NativeInterstitialOverlay(
         onClose = {
           activeAd = ActiveNativeAd.NONE
-          webViewRef?.evaluateJavascript(
-            "window._gbResolveInterstitial && window._gbResolveInterstitial(); window._gbResolveInterstitial = null;",
-            null,
-          )
+          mainHandler.post {
+            webViewRef?.evaluateJavascript(
+              "if (window._gbResolveInterstitial) { var fn = window._gbResolveInterstitial; window._gbResolveInterstitial = null; fn(); }",
+              null,
+            )
+          }
         }
       )
     } else if (activeAd == ActiveNativeAd.REWARDED) {
       NativeRewardedOverlay(
         onFinish = { earned ->
           activeAd = ActiveNativeAd.NONE
-          webViewRef?.evaluateJavascript(
-            "window._gbResolveRewarded && window._gbResolveRewarded($earned); window._gbResolveRewarded = null;",
-            null,
-          )
+          mainHandler.post {
+            webViewRef?.evaluateJavascript(
+              "if (window._gbResolveRewarded) { var fn = window._gbResolveRewarded; window._gbResolveRewarded = null; fn($earned); }",
+              null,
+            )
+          }
         }
       )
     }

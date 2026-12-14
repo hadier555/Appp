@@ -7,6 +7,7 @@ import {
   getMaxLevelForMode,
   getModeById,
   getSkinById,
+  getSkinPrice,
   getTimeRushDuration,
   ITEM_COLORS,
   MILESTONE_QUESTS,
@@ -93,12 +94,11 @@ import {
 } from './solver.js';
 import { storage } from './storage.js';
 import {
-  ejectAgarioMass,
   generateAgarioLevel,
   getAgarioStats,
   massToRadius,
   reviveAgarioPlayer,
-  splitAgarioPlayer,
+  setAgarioBoost,
   stepAgarioSimulation,
 } from './agarioEngine.js';
 import {
@@ -109,6 +109,7 @@ import {
   STATE_FACTIONS,
 } from './stateWarEngine.js';
 import {
+  applyGunWeaponProfile,
   generateGunLevel,
   reviveGunPlayer,
   stepGunSimulation,
@@ -193,6 +194,8 @@ class ColorSortManiaApp {
     this.currentScreen = 'splash';
     this.activeModeId = storage.data.lastMode || GAME_MODES[0].id;
     this.activeChapterStart = 1;
+    this.skinsReturnTo = 'levels';
+    this.snakeDashTimer = 0;
     this.modalOpen = null;
     this.paused = false;
     this.ludoFastBots = false;
@@ -262,6 +265,10 @@ class ColorSortManiaApp {
     $('btn-skins-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
     $('btn-game-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
     $('btn-open-skins').innerHTML = `<span class="icon">${ICONS.palette}</span><span>Skins</span>`;
+    const gameShopBtn = $('btn-game-shop');
+    if (gameShopBtn) {
+      gameShopBtn.innerHTML = `<span class="icon">${ICONS.shop}</span><span>Shop</span>`;
+    }
   }
 
   bindEvents() {
@@ -332,12 +339,28 @@ class ColorSortManiaApp {
 
     $('btn-open-skins').addEventListener('click', () => {
       audio.playTap();
+      this.skinsReturnTo = 'levels';
       this.renderSkinPicker(this.activeModeId);
       this.navigateTo('skins');
     });
 
+    const gameShopBtn = $('btn-game-shop');
+    if (gameShopBtn) {
+      gameShopBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.skinsReturnTo = 'game';
+        this.renderSkinPicker(this.activeModeId);
+        this.navigateTo('skins');
+      });
+    }
+
     $('btn-skins-back').addEventListener('click', () => {
       audio.playTap();
+      if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === this.activeModeId) {
+        this.applySkinToActiveGame();
+        this.navigateTo('game');
+        return;
+      }
       if (this.activeModeId === 'ludo') {
         this.renderHome();
         this.navigateTo('home');
@@ -371,8 +394,19 @@ class ColorSortManiaApp {
       this.openLudoSetupModal();
     });
     $('btn-ludo-roll').addEventListener('click', () => this.rollLudoDice(true));
-    $('btn-agario-split').addEventListener('click', () => this.handleAgarioSplit());
-    $('btn-agario-eject').addEventListener('click', () => this.handleAgarioEject());
+
+    const boostBtn = $('btn-agario-split');
+    if (boostBtn) {
+      boostBtn.classList.add('agario-boost-btn');
+      boostBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.setSnakeBoost(true);
+      });
+      const releaseBoost = () => this.setSnakeBoost(false);
+      boostBtn.addEventListener('pointerup', releaseBoost);
+      boostBtn.addEventListener('pointercancel', releaseBoost);
+      boostBtn.addEventListener('pointerleave', releaseBoost);
+    }
     $('btn-restart').addEventListener('click', () => {
       audio.playTap();
       this.startLevel(this.activeModeId, this.gameState.level);
@@ -402,12 +436,9 @@ class ColorSortManiaApp {
     window.addEventListener('keydown', (e) => {
       if (this.currentScreen !== 'game' || this.modalOpen || !this.gameState) return;
       if (this.gameState.modeId === 'agario') {
-        if (e.code === 'Space') {
+        if (e.code === 'Space' || e.key === 'Shift') {
           e.preventDefault();
-          this.handleAgarioSplit();
-        } else if (e.key === 'w' || e.key === 'W' || e.key === 'e' || e.key === 'E') {
-          e.preventDefault();
-          this.handleAgarioEject();
+          if (!e.repeat) this.setSnakeBoost(true);
         }
         return;
       }
@@ -430,6 +461,14 @@ class ColorSortManiaApp {
       if (dir) {
         e.preventDefault();
         this.execute2048Move(dir);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (this.gameState && this.gameState.modeId === 'agario') {
+        if (e.code === 'Space' || e.key === 'Shift') {
+          this.setSnakeBoost(false);
+        }
       }
     });
 
@@ -474,6 +513,11 @@ class ColorSortManiaApp {
       return;
     }
     if (this.currentScreen === 'skins') {
+      if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === this.activeModeId) {
+        this.applySkinToActiveGame();
+        this.navigateTo('game');
+        return;
+      }
       if (this.activeModeId === 'ludo') {
         this.renderHome();
         this.navigateTo('home');
@@ -797,7 +841,8 @@ class ColorSortManiaApp {
     this.activeModeId = modeId;
     this.syncCoinsUI();
     const mode = getModeById(modeId);
-    $('skins-title').textContent = `${mode.shortName} Skins`;
+    const isGunMode = modeId === 'gunblaster';
+    $('skins-title').textContent = isGunMode ? 'Weapon Armory' : `${mode.shortName} Shop`;
 
     const list = $('skins-list');
     list.innerHTML = '';
@@ -809,6 +854,38 @@ class ColorSortManiaApp {
     for (const skin of mode.skins) {
       const unlocked = storage.isSkinUnlocked(skin.id);
       const isSelected = selectedSkinId === skin.id;
+      const price = getSkinPrice(skin);
+      const tierRaw = String(skin.tier || (skin.free ? 'STARTER' : 'PRO')).toUpperCase();
+      const tierCls =
+        tierRaw === 'PRO'
+          ? 'tier-pro'
+          : tierRaw === 'ELITE'
+          ? 'tier-elite'
+          : tierRaw === 'MYTHIC'
+          ? 'tier-mythic'
+          : tierRaw === 'MYTHIC+' || tierRaw === 'LEGEND'
+          ? 'tier-legend'
+          : '';
+
+      const gunStatsHtml =
+        isGunMode && skin.damageMult
+          ? `
+        <div class="gun-stats-grid">
+          <div class="gun-stat-item">
+            <div class="gun-stat-label"><span>DMG</span><span>${skin.damageMult.toFixed(1)}x</span></div>
+            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round((skin.damageMult / 3.2) * 100))}%;"></div></div>
+          </div>
+          <div class="gun-stat-item">
+            <div class="gun-stat-label"><span>RATE</span><span>${(skin.fireRateMult || 1).toFixed(1)}x</span></div>
+            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round(((skin.fireRateMult || 1) / 2.2) * 100))}%;"></div></div>
+          </div>
+          <div class="gun-stat-item">
+            <div class="gun-stat-label"><span>MAG</span><span>${skin.magSize || 12} rd</span></div>
+            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round(((skin.magSize || 12) / 60) * 100))}%;"></div></div>
+          </div>
+        </div>
+      `
+          : '';
 
       const card = document.createElement('div');
       card.className = `skin-card${isSelected ? ' selected' : ''}`;
@@ -821,8 +898,12 @@ class ColorSortManiaApp {
             <div class="skin-name">${skin.name}</div>
             <div class="skin-desc">${skin.desc}</div>
           </div>
-          ${isSelected ? '<span class="skin-equipped-pill">EQUIPPED</span>' : ''}
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+            <span class="skin-tier-pill ${tierCls}">${tierRaw}</span>
+            ${isSelected ? '<span class="skin-equipped-pill">EQUIPPED</span>' : ''}
+          </div>
         </div>
+        ${gunStatsHtml}
         <div class="skin-actions"></div>
       `;
 
@@ -833,11 +914,14 @@ class ColorSortManiaApp {
         btn.className = isSelected ? 'btn-secondary' : 'btn-primary';
         btn.disabled = isSelected;
         btn.innerHTML = isSelected
-          ? `<span class="icon">${ICONS.check}</span><span>Selected</span>`
-          : `<span>Select</span>`;
+          ? `<span class="icon">${ICONS.check}</span><span>Equipped</span>`
+          : `<span>Equip ${isGunMode ? 'Gun' : 'Skin'}</span>`;
         btn.addEventListener('click', () => {
           audio.playTap();
           storage.selectSkin(modeId, skin.id);
+          if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
+            this.applySkinToActiveGame();
+          }
           this.renderSkinPicker(modeId);
           this.showToast(`${skin.name} equipped!`);
         });
@@ -846,22 +930,25 @@ class ColorSortManiaApp {
         const coinBtn = document.createElement('button');
         coinBtn.type = 'button';
         coinBtn.className = 'btn-primary';
-        coinBtn.innerHTML = `<span class="icon">${ICONS.coin}</span><span>Unlock ${COIN_PRICES.skinUnlock}</span>`;
+        coinBtn.innerHTML = `<span class="icon">${ICONS.coin}</span><span>Unlock ${price}</span>`;
         coinBtn.addEventListener('click', () => {
           audio.playTap();
-          if (storage.spendCoins(COIN_PRICES.skinUnlock)) {
+          if (storage.spendCoins(price)) {
             storage.unlockSkin(skin.id);
             storage.selectSkin(modeId, skin.id);
+            if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
+              this.applySkinToActiveGame();
+            }
             audio.playCoin();
             this.renderSkinPicker(modeId);
             this.showToast(`${skin.name} unlocked!`);
           } else {
-            this.showToast('Not enough coins');
+            this.showToast(`Need ${price} coins!`);
           }
         });
         actionsEl.appendChild(coinBtn);
 
-        if (adsOn) {
+        if (adsOn && price <= 500) {
           const adBtn = document.createElement('button');
           adBtn.type = 'button';
           adBtn.className = 'btn-accent';
@@ -872,6 +959,9 @@ class ColorSortManiaApp {
             if (earned) {
               storage.unlockSkin(skin.id);
               storage.selectSkin(modeId, skin.id);
+              if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
+                this.applySkinToActiveGame();
+              }
               audio.playCoin();
               this.renderSkinPicker(modeId);
               this.showToast(`${skin.name} unlocked!`);
@@ -888,6 +978,29 @@ class ColorSortManiaApp {
       this.previewCanvases.push({ canvas: cvs, modeId, skinId: skin.id });
     }
     this.previewAccum = 0.05;
+  }
+
+  applySkinToActiveGame() {
+    const st = this.gameState;
+    if (!st) return;
+    const mode = getModeById(st.modeId);
+    const skinId = storage.data.selectedSkin[st.modeId] || mode.skins[0].id;
+    const skin = getSkinById(st.modeId, skinId);
+    st.skinId = skinId;
+    const gameScreen = $('screen-game');
+    if (gameScreen) {
+      gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
+    }
+    if (st.modeId === 'gunblaster') {
+      applyGunWeaponProfile(st, skin);
+      this.updateArcadeHud();
+    }
+    const gameShopBtn = $('btn-game-shop');
+    if (gameShopBtn) {
+      const isGun = st.modeId === 'gunblaster';
+      gameShopBtn.innerHTML = `<span class="icon">${isGun ? ICONS.gun : ICONS.shop}</span><span>${isGun ? 'Guns' : 'Shop'}</span>`;
+    }
+    this.updateActionButtons();
   }
 
   // -------------------------
@@ -1085,13 +1198,12 @@ class ColorSortManiaApp {
       const ag = generateAgarioLevel(level);
       const agBoostLv = storage.getUpgradeLevel('ag_boost');
       if (agBoostLv > 0) {
-        for (const c of ag.cells) {
-          if (c.isPlayer) {
-            c.mass += agBoostLv * 6;
-            c.r = massToRadius(c.mass);
-          }
+        const pSnake = ag.snakes.find((s) => s.isPlayer);
+        if (pSnake) {
+          pSnake.mass += agBoostLv * 8;
+          pSnake.r = massToRadius(pSnake.mass);
         }
-        ag.playerTotalMass = (ag.playerTotalMass || 36) + agBoostLv * 6;
+        ag.playerTotalMass = (ag.playerTotalMass || 36) + agBoostLv * 8;
         ag.maxMassReached = Math.max(ag.maxMassReached || 36, ag.playerTotalMass);
       }
       this.gameState = {
@@ -1101,6 +1213,7 @@ class ColorSortManiaApp {
         elapsedSec: 0,
         hudSyncAccum: 0,
         agarioEatAudioCooldown: 0,
+        snakeDashAudioCooldown: 0,
         agarioDrag: { active: false, startX: 0, startY: 0, curX: 0, curY: 0, pointerId: null },
         agarioLeaderboard: [],
         agarioHintTarget: null,
@@ -1111,13 +1224,15 @@ class ColorSortManiaApp {
         undoStack: [],
         undosLeft: 0,
         extraTubeUsed: false,
+        winModalShown: false,
+        loseModalShown: false,
         colorBlind: storage.data.settings.colorBlind,
         revealed: [],
       };
       this.gameState.agarioLeaderboard = getAgarioStats(this.gameState).leaderboard;
     } else if (modeId === 'gunblaster') {
       const gunPowerLv = storage.getUpgradeLevel('gun_power');
-      const gb = generateGunLevel(level, gunPowerLv);
+      const gb = generateGunLevel(level, gunPowerLv, skin);
       this.gameState = {
         ...gb,
         modeId: 'gunblaster',
@@ -1129,6 +1244,8 @@ class ColorSortManiaApp {
         undoStack: [],
         undosLeft: 0,
         extraTubeUsed: false,
+        winModalShown: false,
+        loseModalShown: false,
         colorBlind: storage.data.settings.colorBlind,
         revealed: [],
       };
@@ -1215,9 +1332,15 @@ class ColorSortManiaApp {
     $('btn-ludo-setup').style.display = modeId === 'ludo' ? 'flex' : 'none';
     $('btn-ludo-roll').style.display = modeId === 'ludo' ? 'flex' : 'none';
     $('btn-agario-split').style.display = modeId === 'agario' ? 'flex' : 'none';
-    $('btn-agario-eject').style.display = modeId === 'agario' ? 'flex' : 'none';
+    $('btn-agario-eject').style.display = 'none';
     $('btn-hint').style.display = modeId === 'ludo' ? 'none' : 'flex';
     $('btn-extra-tube').style.display = modeId === 'flow' || modeId === 'ludo' ? 'none' : 'flex';
+
+    const gameShopBtn = $('btn-game-shop');
+    if (gameShopBtn) {
+      const isGun = modeId === 'gunblaster';
+      gameShopBtn.innerHTML = `<span class="icon">${isGun ? ICONS.gun : ICONS.shop}</span><span>${isGun ? 'Guns' : 'Shop'}</span>`;
+    }
 
     this.syncCoinsUI();
     this.updateActionButtons();
@@ -1465,11 +1588,11 @@ class ColorSortManiaApp {
           <div data-ag-hud="1" class="arcade-pill-stat" style="color:#00FF9D;border-color:rgba(0,255,157,0.45);">
             <span id="ag-hud-rank">Rank #${stats.rank}/${stats.totalCompetitors}</span>
           </div>
-          <div class="arcade-bar-wrap" style="min-width:64px;">
+          <div class="arcade-bar-wrap" style="min-width:60px;">
             <div id="ag-hud-bar" class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#00FF9D,#00E5FF);"></div>
           </div>
           <div class="arcade-pill-stat" style="color:#FFE600;border-color:rgba(255,230,0,0.42);">
-            <span id="ag-hud-mass">${stats.playerMass} / ${stats.targetMass}</span>
+            <span id="ag-hud-mass">Len ${stats.playerMass}/${stats.targetMass}</span>
           </div>
         `;
       } else {
@@ -1478,34 +1601,38 @@ class ColorSortManiaApp {
         const mEl = $('ag-hud-mass');
         if (rEl) rEl.textContent = `Rank #${stats.rank}/${stats.totalCompetitors}`;
         if (bEl) bEl.style.width = `${pct}%`;
-        if (mEl) mEl.textContent = `${stats.playerMass} / ${stats.targetMass}`;
+        if (mEl) mEl.textContent = `Len ${stats.playerMass}/${stats.targetMass}`;
       }
       return;
     }
 
     if (st.modeId === 'gunblaster') {
       const cratesPct = Math.round((st.cratesDestroyed / Math.max(1, st.config.targetCrates)) * 100);
-      const scorePct = Math.round((st.score / Math.max(1, st.config.targetScore)) * 100);
-      const pct = Math.max(4, Math.min(100, Math.round((cratesPct + scorePct) * 0.5)));
+      const pct = Math.max(4, Math.min(100, cratesPct));
+      const reloading = st.reloadTimer > 0;
+      const ammoText = reloading ? 'RELOAD...' : `${st.ammo}/${st.maxAmmo}`;
       if (!hud.querySelector('[data-gun-hud]')) {
         hud.innerHTML = `
           <div data-gun-hud="1" class="arcade-pill-stat" style="color:#FF9500;border-color:rgba(255,149,0,0.5);">
-            <span id="gun-hud-crates">Crates ${st.cratesDestroyed}/${st.config.targetCrates}</span>
+            <span id="gun-hud-crates">Targets ${st.cratesDestroyed}/${st.config.targetCrates}</span>
           </div>
           <div class="arcade-bar-wrap" style="min-width:60px;">
             <div id="gun-hud-bar" class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#FF6B00,#FFE600);"></div>
           </div>
-          <div class="arcade-pill-stat" style="color:#00F5D4;border-color:rgba(0,245,212,0.45);">
-            <span id="gun-hud-score">${st.score}/${st.config.targetScore}</span>
+          <div class="arcade-pill-stat" style="color:${reloading ? '#FFE600' : '#00F5D4'};border-color:rgba(0,245,212,0.45);">
+            <span id="gun-hud-score">${ammoText}</span>
           </div>
         `;
       } else {
         const cEl = $('gun-hud-crates');
         const bEl = $('gun-hud-bar');
         const sEl = $('gun-hud-score');
-        if (cEl) cEl.textContent = `Crates ${st.cratesDestroyed}/${st.config.targetCrates}`;
+        if (cEl) cEl.textContent = `Targets ${st.cratesDestroyed}/${st.config.targetCrates}`;
         if (bEl) bEl.style.width = `${pct}%`;
-        if (sEl) sEl.textContent = `${st.score}/${st.config.targetScore}`;
+        if (sEl) {
+          sEl.textContent = ammoText;
+          sEl.parentElement.style.color = reloading ? '#FFE600' : '#00F5D4';
+        }
       }
       return;
     }
@@ -1596,17 +1723,15 @@ class ColorSortManiaApp {
       ludoRollBtn.innerHTML = `<span class="icon">${ICONS.dice}</span><span class="action-label">${canRoll ? 'ROLL DICE' : ap?.type === 'bot' ? 'BOT TURN' : 'MOVE PAWN'}</span>`;
     }
 
-    // Agar.io Split & Eject buttons
+    // Snake Arena Boost Dash button
     const agSplitBtn = $('btn-agario-split');
-    const agEjectBtn = $('btn-agario-eject');
-    if (agSplitBtn && agEjectBtn && st.modeId === 'agario') {
-      const pCells = st.cells.filter((c) => c.isPlayer);
-      const canSplit = !st.won && !st.lost && pCells.length > 0 && pCells.length < 8 && pCells.some((c) => c.mass >= 36);
-      const canEject = !st.won && !st.lost && pCells.some((c) => c.mass >= 28);
-      agSplitBtn.disabled = !canSplit;
-      agEjectBtn.disabled = !canEject;
-      agSplitBtn.innerHTML = `<span class="icon">${ICONS.split}</span><span class="action-label">Split</span>`;
-      agEjectBtn.innerHTML = `<span class="icon">${ICONS.eject}</span><span class="action-label">Eject</span>`;
+    if (agSplitBtn && st.modeId === 'agario') {
+      const pSnake = st.snakes.find((s) => s.isPlayer);
+      const canBoost = !st.won && !st.lost && pSnake && pSnake.mass >= 24;
+      agSplitBtn.disabled = !canBoost;
+      agSplitBtn.classList.add('agario-boost-btn');
+      agSplitBtn.classList.toggle('boosting', Boolean(st.boostPressed && canBoost));
+      agSplitBtn.innerHTML = `<span class="icon">${ICONS.boost}</span><span class="action-label">${st.boostPressed && canBoost ? 'Dash ON' : 'Boost'}</span>`;
     }
 
     // Restart
@@ -3738,19 +3863,48 @@ class ColorSortManiaApp {
   }
 
   // -------------------------
-  // AGAR.IO BIO-CELL ARENA GAMEPLAY
+  // SNAKE ARENA (SLITHER COMBAT) GAMEPLAY
   // -------------------------
+  setSnakeBoost(active, pulseMs = 0) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'agario' || st.won || st.lost) return;
+    if (this.snakeDashTimer) {
+      window.clearTimeout(this.snakeDashTimer);
+      this.snakeDashTimer = 0;
+    }
+    const ok = setAgarioBoost(st, active);
+    if (active && ok) {
+      if ((st.snakeDashAudioCooldown || 0) <= 0) {
+        st.snakeDashAudioCooldown = 0.28;
+        audio.playSnakeDash();
+      }
+      if (pulseMs > 0) {
+        this.snakeDashTimer = window.setTimeout(() => {
+          this.snakeDashTimer = 0;
+          if (this.gameState && this.gameState.modeId === 'agario') {
+            setAgarioBoost(this.gameState, false);
+            this.updateActionButtons();
+          }
+        }, pulseMs);
+      }
+    } else if (active && !ok) {
+      audio.playInvalid();
+      this.showToast('Reach 24 length to Boost Dash!');
+    }
+    this.updateActionButtons();
+  }
+
   handleAgarioPointerDown(px, py, pointerId) {
     const st = this.gameState;
     if (!st || st.modeId !== 'agario' || st.won || st.lost) return;
 
     const now = performance.now();
     if (
-      now - (st.lastTapAt || 0) < 260 &&
-      Math.hypot(px - (st.lastTapX || 0), py - (st.lastTapY || 0)) < 26
+      now - (st.lastTapAt || 0) < 280 &&
+      Math.hypot(px - (st.lastTapX || 0), py - (st.lastTapY || 0)) < 32
     ) {
       st.lastTapAt = 0;
-      this.handleAgarioSplit();
+      this.setSnakeBoost(true, 1100);
     } else {
       st.lastTapAt = now;
       st.lastTapX = px;
@@ -3788,7 +3942,7 @@ class ColorSortManiaApp {
     if (dist > 6) {
       st.aimDirX = dx / dist;
       st.aimDirY = dy / dist;
-      st.aimPower = Math.min(1, dist / 38);
+      st.aimPower = Math.min(1, dist / 34);
       st.agarioHintTarget = null;
     } else {
       st.aimPower = 0;
@@ -3804,39 +3958,6 @@ class ColorSortManiaApp {
     st.aimPower = 0;
   }
 
-  handleAgarioSplit() {
-    const st = this.gameState;
-    if (!st || st.modeId !== 'agario' || st.won || st.lost || this.modalOpen) return;
-    const res = splitAgarioPlayer(st, st.aimDirX, st.aimDirY);
-    if (res.splitCount > 0) {
-      audio.playAgarioSplit();
-      const firstCell = st.cells.find((c) => c.isPlayer);
-      if (firstCell) {
-        const sx = (firstCell.x - st.camX) * st.camZoom + this.renderer.width * 0.5;
-        const sy = (firstCell.y - st.camY) * st.camZoom + this.renderer.height * 0.5;
-        this.renderer.spawnShockwave(sx, sy, '#00FF9D', 44);
-      }
-      this.updateActionButtons();
-    } else {
-      audio.playInvalid();
-      this.showToast('Reach 36 mass per cell to Split!');
-    }
-  }
-
-  handleAgarioEject() {
-    const st = this.gameState;
-    if (!st || st.modeId !== 'agario' || st.won || st.lost || this.modalOpen) return;
-    const res = ejectAgarioMass(st, st.aimDirX, st.aimDirY);
-    if (res.ejectCount > 0) {
-      audio.playAgarioEject();
-      this.updateArcadeHud();
-      this.updateActionButtons();
-    } else {
-      audio.playInvalid();
-      this.showToast('Reach 28 mass to Eject!');
-    }
-  }
-
   updateAgarioSimulation(dt) {
     const st = this.gameState;
     if (!st || st.modeId !== 'agario' || st.won || st.lost || this.modalOpen) return;
@@ -3845,41 +3966,43 @@ class ColorSortManiaApp {
     if (st.agarioEatAudioCooldown > 0) {
       st.agarioEatAudioCooldown = Math.max(0, st.agarioEatAudioCooldown - dt);
     }
+    if ((st.snakeDashAudioCooldown || 0) > 0) {
+      st.snakeDashAudioCooldown = Math.max(0, st.snakeDashAudioCooldown - dt);
+    }
 
     const events = stepAgarioSimulation(st, dt, {
       dirX: st.aimDirX,
       dirY: st.aimDirY,
       power: st.aimPower,
+      boosting: st.boostPressed,
     });
 
     const stats = getAgarioStats(st);
     st.agarioLeaderboard = stats.leaderboard;
 
-    if (events.ateFood > 0 && st.agarioEatAudioCooldown <= 0) {
+    if (events.boosted && (st.snakeDashAudioCooldown || 0) <= 0) {
+      st.snakeDashAudioCooldown = 0.45;
+      audio.playSnakeDash();
+    }
+    if (events.ateLoot > 0 && st.agarioEatAudioCooldown <= 0) {
+      st.agarioEatAudioCooldown = 0.1;
+      audio.playCoin();
+    } else if (events.ateFood > 0 && st.agarioEatAudioCooldown <= 0) {
       st.agarioEatAudioCooldown = 0.11;
       audio.playAgarioEat();
     }
     if (events.playerKill > 0) {
-      audio.playAgarioAbsorb();
-      const pCell = st.cells.find((c) => c.isPlayer);
-      const sx = pCell
-        ? (pCell.x - st.camX) * st.camZoom + this.renderer.width * 0.5
+      audio.playSnakeDissolve();
+      const pSnake = st.snakes.find((s) => s.isPlayer);
+      const sx = pSnake
+        ? (pSnake.x - st.camX) * st.camZoom + this.renderer.width * 0.5
         : this.renderer.width * 0.5;
-      const sy = pCell
-        ? (pCell.y - st.camY) * st.camZoom + this.renderer.height * 0.5
+      const sy = pSnake
+        ? (pSnake.y - st.camY) * st.camZoom + this.renderer.height * 0.5
         : this.renderer.height * 0.5;
-      this.renderer.spawnShockwave(sx, sy, '#FFE600', 54);
-      this.renderer.spawnSparkles(sx, sy, '#00FF9D', 16);
-      this.renderer.spawnPopup(sx, sy - 24, 'ABSORBED!', '#FFE600');
-    }
-    if (events.virusPop > 0) {
-      audio.playAgarioVirus();
-      this.renderer.spawnPopup(
-        this.renderer.width * 0.5,
-        this.renderer.height * 0.42,
-        'VIRUS POP!',
-        '#84FF00'
-      );
+      this.renderer.spawnShockwave(sx, sy, '#FFE600', 58);
+      this.renderer.spawnSparkles(sx, sy, '#00FF9D', 18);
+      this.renderer.spawnPopup(sx, sy - 26, 'SNAKE CRASHED!', '#FFE600');
     }
 
     st.hudSyncAccum += dt;
@@ -3889,13 +4012,13 @@ class ColorSortManiaApp {
       this.updateActionButtons();
     }
 
-    if (events.wonNow && !st.won) {
+    if (events.wonNow && !st.winModalShown) {
       this.updateArcadeHud();
       this.handleLevelWin();
       return;
     }
 
-    if (events.lostNow && !st.lost && !st.won) {
+    if (events.lostNow && !st.loseModalShown && !st.winModalShown) {
       this.updateArcadeHud();
       this.openAgarioLoseModal();
     }
@@ -3903,23 +4026,26 @@ class ColorSortManiaApp {
 
   openAgarioLoseModal() {
     const st = this.gameState;
-    if (!st || st.lost) return;
+    if (!st || st.loseModalShown) return;
+    st.loseModalShown = true;
     st.lost = true;
     storage.resetWinStreak();
     if (st.agarioDrag) st.agarioDrag.active = false;
     st.aimPower = 0;
+    st.boostPressed = false;
+    audio.playSnakeDissolve();
     audio.playLose();
 
     const adsOn = adsBridge.isAdsEnabled();
     this.openModal(
       'agario-lose',
       `
-      <h2 class="modal-title">Cell Absorbed!</h2>
-      <p class="modal-sub">A rival bio-cell consumed you at peak mass ${Math.round(st.maxMassReached || 36)}. Revive with +48 mass or retry!</p>
+      <h2 class="modal-title">Snake Crashed!</h2>
+      <p class="modal-sub">You crashed into another snake at peak length ${Math.round(st.maxMassReached || 36)}. Revive with +54 mass or retry!</p>
       <div class="modal-stack">
         <button id="btn-ag-revive" type="button" class="btn-primary">
           <span class="icon">${adsOn ? ICONS.adTv : ICONS.bolt}</span>
-          <span>REVIVE +48 MASS (100 Coins${adsOn ? ' or Ad' : ''})</span>
+          <span>REVIVE +54 MASS (100 Coins${adsOn ? ' or Ad' : ''})</span>
         </button>
         <button id="btn-ag-retry" type="button" class="btn-secondary">Retry Level</button>
         <button id="btn-ag-levels" type="button" class="btn-secondary">Level Map</button>
@@ -3931,16 +4057,17 @@ class ColorSortManiaApp {
       audio.playTap();
       const paid = await this.resolveCoinOrAd(
         100,
-        'Revive Bio-Cell?',
-        'Re-enter the arena immediately with +48 Bio-Mass!'
+        'Revive Snake?',
+        'Re-enter the arena immediately with +54 Length & Brief Shield!'
       );
       if (!paid) return;
-      reviveAgarioPlayer(st, 48);
+      reviveAgarioPlayer(st, 54);
+      st.loseModalShown = false;
       this.closeModal();
       this.updateArcadeHud();
       this.updateActionButtons();
       audio.playCoin();
-      this.showToast('Revived with +48 Bio-Mass!');
+      this.showToast('Revived with +54 Length!');
     });
 
     $('btn-ag-retry').addEventListener('click', () => {
@@ -3956,17 +4083,18 @@ class ColorSortManiaApp {
   }
 
   // -------------------------
-  // GUN BLASTER (3D CRATE SHOOTER) GAMEPLAY
+  // SHOOT THE BOX: GUN GAME (SIDE-VIEW) GAMEPLAY
   // -------------------------
   aimGunAt(px, py) {
     const st = this.gameState;
     if (!st || st.modeId !== 'gunblaster') return;
     const m = this.renderer.computeGunMetrics();
-    const nx = Math.max(0.06, Math.min(0.94, (px - m.x) / Math.max(1, m.w)));
-    const ny = Math.max(0.04, Math.min(st.gunY - 0.08, (py - m.y) / Math.max(1, m.h)));
-    st.gunX = Math.max(0.22, Math.min(0.78, st.gunX + (nx - st.gunX) * 0.45));
+    const nx = Math.max(st.gunX + 0.08, Math.min(0.95, (px - m.x) / Math.max(1, m.w)));
+    const ny = Math.max(0.14, Math.min(0.84, (py - m.y) / Math.max(1, m.h)));
+    // Slide gun smoothly along left defense rail + aim rightward at target point
+    st.gunY = Math.max(0.16, Math.min(0.82, st.gunY + (ny - st.gunY) * 0.45));
     const ang = Math.atan2(ny - st.gunY, nx - st.gunX);
-    st.aimAngle = Math.max(-Math.PI + 0.24, Math.min(-0.24, ang));
+    st.aimAngle = Math.max(-0.74, Math.min(0.74, ang));
   }
 
   handleGunPointerDown(px, py) {
@@ -4000,11 +4128,18 @@ class ColorSortManiaApp {
     const events = stepGunSimulation(st, dt);
 
     if (events.shotFired) {
-      audio.playGunShot();
+      audio.playGunShot(st.weapon?.gunModel);
+    }
+    if (events.reloadStarted) {
+      audio.playGunReload();
+      this.updateArcadeHud();
     }
     if (events.hits > 0 && st.gunHitSfxCooldown <= 0) {
       st.gunHitSfxCooldown = 0.06;
       audio.playCrateHit();
+    }
+    if (events.coinBurst > 0) {
+      audio.playChestCoinBurst();
     }
     if (events.destroyed.length > 0) {
       const m = this.renderer.computeGunMetrics();
@@ -4012,11 +4147,17 @@ class ColorSortManiaApp {
         const fx = m.x + d.x * m.w;
         const fy = m.y + d.y * m.h;
         audio.playCrateBreak(d.type === 'tnt' || d.type === 'boss');
-        this.renderer.spawnSparkles(fx, fy, d.type === 'boss' ? '#FFE600' : '#00F5D4', d.type === 'boss' ? 20 : 10);
+        const sparkCol =
+          d.isCoinBurst || d.type === 'chest' || d.type === 'mystery' || d.type === 'boss'
+            ? '#FFE600'
+            : d.type === 'starvault'
+            ? '#38BDF8'
+            : '#00F5D4';
+        this.renderer.spawnSparkles(fx, fy, sparkCol, d.type === 'boss' ? 22 : 12);
         this.renderer.spawnPopup(fx, fy - 12, `+${d.points}`, d.type === 'tnt' ? '#FF4D79' : '#FFE11D');
       }
       if (events.tntBoom > 0) {
-        this.renderer.spawnShockwave(m.x + m.w * 0.5, m.y + m.h * 0.45, '#FF5A1F', 88);
+        this.renderer.spawnShockwave(m.x + m.w * 0.55, m.y + m.h * 0.5, '#FF5A1F', 88);
       }
       this.updateArcadeHud();
     }
@@ -4027,6 +4168,10 @@ class ColorSortManiaApp {
           ? 'TRIPLE SHOT ACTIVE!'
           : events.powerUp === 'rapid'
           ? 'RAPID FIRE ACTIVE!'
+          : events.powerUp === 'shield'
+          ? 'SHIELD WAVE ACTIVE!'
+          : events.powerUp === 'magnet'
+          ? 'HOMING MAGNET ACTIVE!'
           : 'PIERCE LASER ACTIVE!';
       this.showToast(label);
     }
@@ -4038,13 +4183,13 @@ class ColorSortManiaApp {
       this.updateActionButtons();
     }
 
-    if (events.wonNow && !st.won) {
+    if (events.wonNow && !st.winModalShown) {
       this.updateArcadeHud();
       this.handleLevelWin();
       return;
     }
 
-    if (events.lostNow && !st.lost && !st.won) {
+    if (events.lostNow && !st.loseModalShown && !st.winModalShown) {
       st.firing = false;
       this.updateArcadeHud();
       this.openGunLoseModal();
@@ -4053,7 +4198,8 @@ class ColorSortManiaApp {
 
   openGunLoseModal() {
     const st = this.gameState;
-    if (!st || st.lost) return;
+    if (!st || st.loseModalShown) return;
+    st.loseModalShown = true;
     st.lost = true;
     st.firing = false;
     storage.resetWinStreak();
@@ -4064,7 +4210,7 @@ class ColorSortManiaApp {
       'gun-lose',
       `
       <h2 class="modal-title">Defense Breached!</h2>
-      <p class="modal-sub">Crates reached your turret line at ${st.cratesDestroyed}/${st.config.targetCrates} destroyed. Blast wave revive or retry!</p>
+      <p class="modal-sub">Crates reached your defense line at ${st.cratesDestroyed}/${st.config.targetCrates} destroyed. Blast wave revive or retry!</p>
       <div class="modal-stack">
         <button id="btn-gun-revive" type="button" class="btn-primary">
           <span class="icon">${adsOn ? ICONS.adTv : ICONS.bomb}</span>
@@ -4085,6 +4231,7 @@ class ColorSortManiaApp {
       );
       if (!paid) return;
       reviveGunPlayer(st);
+      st.loseModalShown = false;
       this.closeModal();
       this.updateArcadeHud();
       this.updateActionButtons();
@@ -4106,6 +4253,8 @@ class ColorSortManiaApp {
 
   handleLevelWin() {
     const st = this.gameState;
+    if (!st || st.winModalShown) return;
+    st.winModalShown = true;
     st.won = true;
     if (st.modeId === 'gunblaster') st.firing = false;
 
@@ -4363,22 +4512,21 @@ class ColorSortManiaApp {
     }
 
     if (st.modeId === 'agario') {
-      const pCell = st.cells.find((c) => c.isPlayer);
-      if (!pCell) return;
+      const pSnake = st.snakes.find((s) => s.isPlayer);
+      if (!pSnake) return;
       let bestTarget = null;
       let bestScore = -Infinity;
-      for (const other of st.cells) {
-        if (other.isPlayer || pCell.mass <= other.mass * 1.22) continue;
-        const dist = Math.hypot(other.x - pCell.x, other.y - pCell.y);
-        const sc = (other.mass * 6) / (dist + 60);
+      for (const lt of st.loot || []) {
+        const dist = Math.hypot(lt.x - pSnake.x, lt.y - pSnake.y);
+        const sc = (lt.mass * 12) / (dist + 40);
         if (sc > bestScore) {
           bestScore = sc;
-          bestTarget = { x: other.x, y: other.y, label: `Hunt ${other.name}!` };
+          bestTarget = { x: lt.x, y: lt.y, label: 'Follow arrow to fallen snake loot!' };
         }
       }
       if (!bestTarget) {
         for (const f of st.foods) {
-          const dist = Math.hypot(f.x - pCell.x, f.y - pCell.y);
+          const dist = Math.hypot(f.x - pSnake.x, f.y - pSnake.y);
           const sc = (f.mass * 4) / (dist + 25);
           if (sc > bestScore) {
             bestScore = sc;
@@ -4387,13 +4535,13 @@ class ColorSortManiaApp {
         }
       }
       if (!bestTarget) {
-        this.showToast('Keep moving around the arena!');
+        this.showToast('Keep slithering around the arena!');
         return;
       }
       const paid = await this.resolveCoinOrAd(
         COIN_PRICES.hint,
-        'Tactical Hunter Arrow',
-        'Highlight the highest-value target in the arena!'
+        'Tactical Loot Arrow',
+        'Highlight the richest fallen snake loot or food cluster!'
       );
       if (!paid) return;
       st.agarioHintTarget = { x: bestTarget.x, y: bestTarget.y };
@@ -4651,26 +4799,22 @@ class ColorSortManiaApp {
       }
       this.showToast('+15 Reinforcements deployed!');
     } else if (st.modeId === 'agario') {
-      const pCells = st.cells.filter((c) => c.isPlayer);
-      if (pCells.length > 0) {
-        const perCell = Math.max(8, Math.round(45 / pCells.length));
-        for (const pc of pCells) {
-          pc.mass += perCell;
-          pc.r = massToRadius(pc.mass);
-          pc.eatFlash = 1.0;
-        }
-        const firstCell = pCells[0];
-        const sx = (firstCell.x - st.camX) * st.camZoom + this.renderer.width * 0.5;
-        const sy = (firstCell.y - st.camY) * st.camZoom + this.renderer.height * 0.5;
+      const pSnake = st.snakes.find((s) => s.isPlayer);
+      if (pSnake) {
+        pSnake.mass += 45;
+        pSnake.r = massToRadius(pSnake.mass);
+        pSnake.eatFlash = 1.0;
+        const sx = (pSnake.x - st.camX) * st.camZoom + this.renderer.width * 0.5;
+        const sy = (pSnake.y - st.camY) * st.camZoom + this.renderer.height * 0.5;
         this.renderer.spawnShockwave(sx, sy, '#00FF9D', 58);
         this.renderer.spawnSparkles(sx, sy, '#FFE600', 18);
-        this.renderer.spawnPopup(sx, sy - 24, '+45 MASS!', '#00FF9D');
+        this.renderer.spawnPopup(sx, sy - 24, '+45 LENGTH!', '#00FF9D');
       }
       const agStats = getAgarioStats(st);
       st.agarioLeaderboard = agStats.leaderboard;
       st.playerTotalMass = agStats.playerMass;
       this.updateArcadeHud();
-      this.showToast('+45 Bio-Mass injected!');
+      this.showToast('+45 Snake Length injected!');
       if (agStats.playerMass >= st.targetMass && !st.won) {
         this.updateActionButtons();
         this.handleLevelWin();
@@ -4688,8 +4832,8 @@ class ColorSortManiaApp {
       this.renderer.spawnShockwave(m.x + m.w * 0.5, m.y + m.h * 0.45, '#FF5A1F', 110);
       audio.playCrateBreak(true);
       this.updateArcadeHud();
-      this.showToast('Air Strike destroyed lowest crates!');
-      if (ev.wonNow && !st.won) {
+      this.showToast('Air Strike destroyed nearest crates!');
+      if (ev.wonNow && !st.winModalShown) {
         this.updateActionButtons();
         this.handleLevelWin();
         return;
@@ -4840,10 +4984,15 @@ class ColorSortManiaApp {
       audio.playTap();
       const nextBtn = $('btn-win-next');
       nextBtn.disabled = true;
-      await adsBridge.maybeShowInterstitialOnNext(completedLevel);
-      const modeMax = getMaxLevelForMode(this.activeModeId);
-      const nextLevel = Math.min(modeMax, completedLevel + 1);
-      this.startLevel(this.activeModeId, nextLevel);
+      try {
+        await adsBridge.maybeShowInterstitialOnNext(completedLevel);
+      } catch (_err) {
+        // Never allow ad callback failures to block next-level progression
+      } finally {
+        const modeMax = getMaxLevelForMode(this.activeModeId);
+        const nextLevel = Math.min(modeMax, completedLevel + 1);
+        this.startLevel(this.activeModeId, nextLevel);
+      }
     });
   }
 
@@ -5581,6 +5730,7 @@ class ColorSortManiaApp {
 
   openSettingsModal() {
     const s = storage.data.settings;
+    const repoUrl = storage.data.githubRepo || 'https://github.com/hadier555/Appp';
     const renderToggle = (key, label, value) => `
       <button type="button" class="setting-row" data-setting="${key}">
         <span class="setting-label">${label}</span>
@@ -5593,12 +5743,37 @@ class ColorSortManiaApp {
       `
       <button id="btn-set-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
       <h2 class="modal-title">Settings</h2>
-      <p class="modal-sub">Customize audio, haptics, performance, and accessibility.</p>
+      <p class="modal-sub">Customize audio, haptics, GitHub APK builds, and save backup.</p>
       ${renderToggle('sound', 'Sound Effects', s.sound)}
       ${renderToggle('music', 'Ambient Music', s.music)}
       ${renderToggle('vibration', 'Vibration Haptics', s.vibration)}
       ${renderToggle('colorBlind', 'Color-Blind Symbols', s.colorBlind)}
       ${renderToggle('showFps', 'Show 60 FPS Meter', s.showFps !== false)}
+      <div class="github-hub-box">
+        <div class="github-hub-header">
+          <span class="icon">${ICONS.github}</span>
+          <span>GitHub &amp; APK Build Hub</span>
+        </div>
+        <div class="github-hub-hint">Link your repository to open GitHub Actions APK downloads or copy your save data.</div>
+        <div class="github-input-row">
+          <input id="input-github-repo" type="url" class="github-input" value="${repoUrl}" placeholder="https://github.com/user/repo" aria-label="GitHub Repository URL" />
+          <button id="btn-save-github" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>
+        </div>
+        <div class="github-actions-row">
+          <button id="btn-open-actions" type="button" class="github-mini-btn accent">
+            <span class="icon">${ICONS.external}</span>
+            <span>APK Actions</span>
+          </button>
+          <button id="btn-copy-repo" type="button" class="github-mini-btn">
+            <span class="icon">${ICONS.copy}</span>
+            <span>Copy URL</span>
+          </button>
+          <button id="btn-copy-save" type="button" class="github-mini-btn">
+            <span class="icon">${ICONS.copy}</span>
+            <span>Save JSON</span>
+          </button>
+        </div>
+      </div>
       <div class="modal-stack" style="margin-top:12px;">
         <button id="btn-privacy" type="button" class="btn-secondary">Privacy Policy</button>
         <button id="btn-reset-ask" type="button" class="danger-btn">Reset Progress</button>
@@ -5608,6 +5783,61 @@ class ColorSortManiaApp {
     );
 
     $('btn-set-close').addEventListener('click', () => this.closeModal());
+
+    const copyText = async (text, okMsg) => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          this.showToast(okMsg);
+          return;
+        }
+      } catch (_) {
+        // Fallback below
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        this.showToast(okMsg);
+      } catch (_) {
+        this.showToast('Copy not supported on this device');
+      }
+      document.body.removeChild(ta);
+    };
+
+    $('btn-save-github').addEventListener('click', () => {
+      audio.playTap();
+      const val = $('input-github-repo').value;
+      if (storage.setGithubRepo(val)) {
+        $('input-github-repo').value = storage.data.githubRepo;
+        audio.playCoin();
+        this.showToast('GitHub repository saved!');
+      } else {
+        audio.playInvalid();
+        this.showToast('Use valid URL: https://github.com/user/repo');
+      }
+    });
+
+    $('btn-open-actions').addEventListener('click', () => {
+      audio.playTap();
+      const currentUrl = storage.data.githubRepo || 'https://github.com/hadier555/Appp';
+      window.open(`${currentUrl}/actions`, '_blank', 'noopener,noreferrer');
+    });
+
+    $('btn-copy-repo').addEventListener('click', () => {
+      audio.playTap();
+      const currentUrl = storage.data.githubRepo || 'https://github.com/hadier555/Appp';
+      copyText(currentUrl, 'GitHub URL copied!');
+    });
+
+    $('btn-copy-save').addEventListener('click', () => {
+      audio.playTap();
+      copyText(storage.exportSaveJson(), 'Save backup JSON copied!');
+    });
 
     document.querySelectorAll('[data-setting]').forEach((btn) => {
       btn.addEventListener('click', () => {

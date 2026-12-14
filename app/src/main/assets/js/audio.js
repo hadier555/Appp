@@ -107,76 +107,115 @@ class AudioController {
 
   startMusicLoop() {
     if (this.musicTimer || !this.ctx) return;
-    // Dreamy pentatonic chill chord progression: Cmaj9 -> Am9 -> Fmaj9 -> G6
-    const chords = [
-      { bass: 130.81, arp: [261.63, 329.63, 392.0, 493.88, 587.33, 493.88, 392.0, 329.63] },
-      { bass: 110.0, arp: [220.0, 261.63, 329.63, 392.0, 493.88, 392.0, 329.63, 261.63] },
-      { bass: 87.31, arp: [174.61, 220.0, 261.63, 329.63, 392.0, 329.63, 261.63, 220.0] },
-      { bass: 98.0, arp: [196.0, 246.94, 293.66, 329.63, 392.0, 329.63, 293.66, 246.94] },
+    // Energetic 16-step arcade groove: kick + crisp hi-hat/snare + synth bass + uplifting lead
+    const bars = [
+      { bass: [130.81, 130.81, 164.81, 196.0], lead: [523.25, 0, 659.25, 587.33, 523.25, 0, 783.99, 659.25] },
+      { bass: [110.0, 110.0, 130.81, 164.81], lead: [440.0, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25] },
+      { bass: [87.31, 87.31, 110.0, 130.81], lead: [349.23, 0, 440.0, 523.25, 587.33, 0, 523.25, 440.0] },
+      { bass: [98.0, 98.0, 123.47, 146.83], lead: [392.0, 0, 493.88, 587.33, 659.25, 0, 783.99, 587.33] },
     ];
 
     const playStep = () => {
       if (!this.ctx || this.paused || !storage.data.settings.music) return;
       if (this.ctx.state === 'suspended') return;
       const now = this.ctx.currentTime;
-      const bar = Math.floor(this.musicStep / 8) % chords.length;
+      const bar = Math.floor(this.musicStep / 8) % bars.length;
       const beat = this.musicStep % 8;
-      const chord = chords[bar];
-      const note = chord.arp[beat];
+      const section = bars[bar];
       this.musicStep++;
 
-      // Warm bass pad at start of each bar
-      if (beat === 0) {
-        const padOsc = this.ctx.createOscillator();
-        const padFilter = this.ctx.createBiquadFilter();
-        const padGain = this.ctx.createGain();
-        padOsc.type = 'triangle';
-        padOsc.frequency.setValueAtTime(chord.bass, now);
-        padFilter.type = 'lowpass';
-        padFilter.frequency.setValueAtTime(340, now);
-        padGain.gain.setValueAtTime(0.0001, now);
-        padGain.gain.exponentialRampToValueAtTime(0.24, now + 0.35);
-        padGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
-        padOsc.connect(padFilter);
-        padFilter.connect(padGain);
-        padGain.connect(this.musicGain);
-        padOsc.start(now);
-        padOsc.stop(now + 2.9);
+      // 1. Punchy Arcade Kick on beats 0 and 4
+      if (beat === 0 || beat === 4) {
+        const kickOsc = this.ctx.createOscillator();
+        const kickGain = this.ctx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(118, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+        kickGain.gain.setValueAtTime(0.0001, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.32, now + 0.008);
+        kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        kickOsc.connect(kickGain);
+        kickGain.connect(this.musicGain);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.18);
       }
 
-      // Plucked warm kalimba / celesta melody note
-      const osc = this.ctx.createOscillator();
-      const harm = this.ctx.createOscillator();
-      const filter = this.ctx.createBiquadFilter();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(note, now);
-      harm.type = 'triangle';
-      harm.frequency.setValueAtTime(note * 2, now);
-      const harmGain = this.ctx.createGain();
-      harmGain.gain.value = 0.16;
+      // 2. Crisp Hi-hat on off-beats + soft Snare on beat 2 & 6
+      if (this.noiseBuffer) {
+        const isSnare = beat === 2 || beat === 6;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = isSnare ? 'bandpass' : 'highpass';
+        filt.frequency.setValueAtTime(isSnare ? 1900 : 5800, now);
+        const hGain = this.ctx.createGain();
+        hGain.gain.setValueAtTime(0.0001, now);
+        hGain.gain.exponentialRampToValueAtTime(isSnare ? 0.11 : 0.055, now + 0.006);
+        hGain.gain.exponentialRampToValueAtTime(0.0001, now + (isSnare ? 0.09 : 0.04));
+        src.connect(filt);
+        filt.connect(hGain);
+        hGain.connect(this.musicGain);
+        src.start(now);
+        src.stop(now + 0.11);
+      }
 
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(2200, now);
-      filter.frequency.exponentialRampToValueAtTime(650, now + 0.55);
+      // 3. Driving Synth Bass on every even beat
+      if (beat % 2 === 0) {
+        const bFreq = section.bass[Math.floor(beat / 2)];
+        const bOsc = this.ctx.createOscillator();
+        const bFilter = this.ctx.createBiquadFilter();
+        const bGain = this.ctx.createGain();
+        bOsc.type = 'triangle';
+        bOsc.frequency.setValueAtTime(bFreq, now);
+        bFilter.type = 'lowpass';
+        bFilter.frequency.setValueAtTime(480, now);
+        bGain.gain.setValueAtTime(0.0001, now);
+        bGain.gain.exponentialRampToValueAtTime(0.24, now + 0.015);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+        bOsc.connect(bFilter);
+        bFilter.connect(bGain);
+        bGain.connect(this.musicGain);
+        bOsc.start(now);
+        bOsc.stop(now + 0.36);
+      }
 
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.2, now + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+      // 4. Shimmering Arcade Melody Pluck
+      const leadFreq = section.lead[beat];
+      if (leadFreq > 0) {
+        const osc = this.ctx.createOscillator();
+        const harm = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        const harmGain = this.ctx.createGain();
 
-      osc.connect(filter);
-      harm.connect(harmGain);
-      harmGain.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.musicGain);
-      osc.start(now);
-      harm.start(now);
-      osc.stop(now + 0.65);
-      harm.stop(now + 0.65);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(leadFreq, now);
+        harm.type = 'sine';
+        harm.frequency.setValueAtTime(leadFreq * 2, now);
+        harmGain.gain.value = 0.16;
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2800, now);
+        filter.frequency.exponentialRampToValueAtTime(820, now + 0.28);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+
+        osc.connect(filter);
+        harm.connect(harmGain);
+        harmGain.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.musicGain);
+        osc.start(now);
+        harm.start(now);
+        osc.stop(now + 0.34);
+        harm.stop(now + 0.34);
+      }
     };
 
     playStep();
-    this.musicTimer = window.setInterval(playStep, 380);
+    this.musicTimer = window.setInterval(playStep, 220);
   }
 
   stopMusicLoop() {
@@ -538,11 +577,71 @@ class AudioController {
     this.vibrate(26);
   }
 
-  playGunShot(isOvercharged = false) {
-    // Punchy futuristic cannon fire + crisp mechanical bolt snap
-    this.playTone(isOvercharged ? 420 : 320, 68, 0.085, 'sawtooth', isOvercharged ? 0.16 : 0.13, 0, false);
-    this.playNoiseBurst(0.06, isOvercharged ? 2600 : 1950, 1.6, 0.14, 0, 'bandpass');
-    this.playTone(120, 52, 0.07, 'triangle', 0.18, 0, false);
+  playSnakeDash() {
+    this.playNoiseBurst(0.09, 2400, 1.8, 0.09, 0, 'bandpass');
+    this.playTone(300, 740, 0.11, 'triangle', 0.17, 0, true);
+    this.vibrate(14);
+  }
+
+  playSnakeDissolve() {
+    this.playTone(360, 82, 0.22, 'sawtooth', 0.18, 0, true);
+    this.playNoiseBurst(0.18, 1300, 1.3, 0.16, 0, 'bandpass');
+    this.playSynthPluck(880, 0.2, 0.17, 0.03, 5200, true);
+    this.vibrate(24);
+  }
+
+  playGunShot(gunModel = 'pistol') {
+    if (gunModel === 'laser' || gunModel === 'plasma') {
+      this.playTone(720, 160, 0.1, 'sine', 0.17, 0, true);
+      this.playNoiseBurst(0.05, 3400, 2.2, 0.09, 0, 'bandpass');
+    } else if (gunModel === 'sniper') {
+      this.playTone(480, 56, 0.16, 'sawtooth', 0.21, 0, true);
+      this.playNoiseBurst(0.11, 2400, 1.1, 0.2, 0, 'bandpass');
+      this.playTone(150, 42, 0.14, 'triangle', 0.22, 0, false);
+    } else if (gunModel === 'shotgun') {
+      this.playTone(190, 44, 0.15, 'triangle', 0.24, 0, false);
+      this.playNoiseBurst(0.13, 980, 1.0, 0.24, 0, 'lowpass');
+    } else if (gunModel === 'minigun') {
+      this.playTone(390, 88, 0.055, 'sawtooth', 0.13, 0, false);
+      this.playNoiseBurst(0.045, 2500, 1.8, 0.13, 0, 'bandpass');
+    } else if (gunModel === 'ak_dragon' || gunModel === 'inferno') {
+      this.playTone(260, 52, 0.12, 'sawtooth', 0.2, 0, false);
+      this.playNoiseBurst(0.09, 1400, 1.3, 0.18, 0, 'lowpass');
+    } else if (
+      gunModel.startsWith('ak') ||
+      gunModel === 'm4a1' ||
+      gunModel === 'scar' ||
+      gunModel === 'sovereign'
+    ) {
+      this.playTone(340, 62, 0.09, 'sawtooth', 0.16, 0, false);
+      this.playNoiseBurst(0.075, 2100, 1.5, 0.17, 0, 'bandpass');
+      this.playTone(130, 48, 0.08, 'triangle', 0.2, 0, false);
+    } else if (gunModel === 'uzi' || gunModel === 'mp5' || gunModel === 'smg') {
+      this.playTone(430, 95, 0.06, 'sawtooth', 0.13, 0, false);
+      this.playNoiseBurst(0.045, 2800, 1.9, 0.12, 0, 'bandpass');
+    } else if (gunModel === 'deagle') {
+      this.playTone(290, 58, 0.11, 'sawtooth', 0.17, 0, false);
+      this.playNoiseBurst(0.075, 1750, 1.4, 0.17, 0, 'bandpass');
+      this.playTone(135, 50, 0.09, 'triangle', 0.2, 0, false);
+    } else {
+      this.playTone(320, 68, 0.085, 'sawtooth', 0.13, 0, false);
+      this.playNoiseBurst(0.06, 1950, 1.6, 0.14, 0, 'bandpass');
+      this.playTone(120, 52, 0.07, 'triangle', 0.18, 0, false);
+    }
+  }
+
+  playGunReload() {
+    this.playTone(420, 580, 0.06, 'triangle', 0.12, 0, false);
+    this.playNoiseBurst(0.045, 2900, 3.0, 0.08, 0.08, 'bandpass');
+    this.playTone(660, 880, 0.07, 'sine', 0.14, 0.18, true);
+    this.vibrate(12);
+  }
+
+  playChestCoinBurst() {
+    this.playSynthPluck(1046.5, 0.16, 0.18, 0, 5800, true);
+    this.playSynthPluck(1318.51, 0.18, 0.18, 0.04, 6200, true);
+    this.playSynthPluck(1567.98, 0.24, 0.19, 0.08, 6600, true);
+    this.vibrate(20);
   }
 
   playCrateHit() {

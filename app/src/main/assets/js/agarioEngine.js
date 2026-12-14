@@ -1,4 +1,4 @@
-// 60 FPS Agar.io Bio-Cell Arena Simulation Engine (pure JS, zero DOM dependencies)
+// 60 FPS Snake Arena (Slither-style Segmented Serpent Combat) Simulation Engine (pure JS, zero DOM dependencies)
 
 export const AGARIO_CELL_COLORS = [
   { id: 0, name: 'Aurora Cyan', hex: '#00F5E9', light: '#B0FFF9', dark: '#006E6A', core: '#00FF9D', glow: 'rgba(0,245,233,0.62)' },
@@ -12,8 +12,8 @@ export const AGARIO_CELL_COLORS = [
 ];
 
 const BOT_NAMES = [
-  'Nova', 'Vortex', 'Apex', 'Titan', 'Prism', 'Pulse',
-  'Orion', 'Helix', 'Flux', 'Blitz', 'Quasar', 'Zephyr',
+  'Viper', 'Cobra', 'Titan', 'Nova', 'Python', 'Mamba',
+  'Orion', 'Fang', 'Apex', 'Hydra', 'Quasar', 'Zephyr',
   'Drifter', 'Specter',
 ];
 
@@ -29,129 +29,169 @@ function mulberry32(seed) {
 }
 
 export function massToRadius(mass) {
-  return 11.5 + Math.sqrt(Math.max(8, mass)) * 2.48;
+  return 11.5 + Math.min(20, Math.sqrt(Math.max(12, mass)) * 0.96);
+}
+
+function massToSegmentCount(mass) {
+  return Math.max(9, Math.min(115, Math.round(7 + mass * 0.24)));
+}
+
+function normalizeAngle(ang) {
+  let a = ang;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
 }
 
 export function getAgarioConfig(level) {
   const lvl = Math.max(1, Math.floor(level));
   if (lvl === 1) {
     return {
-      arenaSize: 1550,
-      targetMass: 160,
-      botCount: 5,
-      virusCount: 5,
-      foodCount: 120,
-      botMinMass: 20,
-      botMaxMass: 42,
-      botAggression: 0.55,
+      arenaSize: 1650,
+      targetMass: 170,
+      botCount: 6,
+      foodCount: 140,
+      botMinMass: 24,
+      botMaxMass: 52,
+      botAggression: 0.65,
       difficultyLabel: 'Easy',
     };
   }
   if (lvl === 2) {
     return {
-      arenaSize: 1850,
-      targetMass: 250,
-      botCount: 7,
-      virusCount: 8,
-      foodCount: 145,
-      botMinMass: 24,
-      botMaxMass: 64,
-      botAggression: 0.72,
+      arenaSize: 1950,
+      targetMass: 260,
+      botCount: 8,
+      foodCount: 165,
+      botMinMass: 28,
+      botMaxMass: 72,
+      botAggression: 0.82,
       difficultyLabel: 'Medium',
     };
   }
   if (lvl === 3) {
     return {
-      arenaSize: 2150,
+      arenaSize: 2250,
       targetMass: 360,
       botCount: 10,
-      virusCount: 11,
-      foodCount: 170,
-      botMinMass: 28,
-      botMaxMass: 90,
-      botAggression: 0.88,
+      foodCount: 190,
+      botMinMass: 32,
+      botMaxMass: 96,
+      botAggression: 0.96,
       difficultyLabel: 'Hard',
     };
   }
   return {
-    arenaSize: Math.min(2650, 2150 + Math.floor((lvl - 3) * 28)),
-    targetMass: Math.min(1200, 380 + (lvl - 3) * 30),
+    arenaSize: Math.min(2750, 2250 + Math.floor((lvl - 3) * 28)),
+    targetMass: Math.min(1150, 380 + (lvl - 3) * 28),
     botCount: Math.min(14, 10 + Math.floor((lvl - 3) / 3)),
-    virusCount: Math.min(16, 11 + Math.floor((lvl - 3) / 4)),
-    foodCount: Math.min(210, 170 + Math.floor((lvl - 3) * 3)),
-    botMinMass: Math.min(55, 28 + Math.floor((lvl - 3) * 1.5)),
-    botMaxMass: Math.min(170, 90 + Math.floor((lvl - 3) * 5)),
-    botAggression: Math.min(1.18, 0.9 + (lvl - 3) * 0.015),
+    foodCount: Math.min(230, 190 + Math.floor((lvl - 3) * 3)),
+    botMinMass: Math.min(60, 32 + Math.floor((lvl - 3) * 1.4)),
+    botMaxMass: Math.min(170, 96 + Math.floor((lvl - 3) * 5)),
+    botAggression: Math.min(1.22, 0.96 + (lvl - 3) * 0.015),
     difficultyLabel: lvl >= 6 ? 'Extreme' : 'Hard',
   };
 }
 
 function makeFoodPellet(id, arenaSize, randFn) {
-  const pad = 42;
+  const pad = 48;
   const x = pad + randFn() * (arenaSize - pad * 2);
   const y = pad + randFn() * (arenaSize - pad * 2);
-  const big = randFn() < 0.14;
+  const big = randFn() < 0.16;
   return {
     id,
     x,
     y,
-    mass: big ? 4.2 : 2.2,
-    r: big ? 8.2 : 5.4,
+    mass: big ? 4.4 : 2.3,
+    r: big ? 8.6 : 5.6,
     colorIdx: Math.floor(randFn() * AGARIO_CELL_COLORS.length),
     phase: randFn() * Math.PI * 2,
+    isLoot: false,
   };
 }
 
-function makeVirus(id, arenaSize, playerX, playerY, randFn) {
-  let x = arenaSize * 0.5;
-  let y = arenaSize * 0.5;
-  for (let tries = 0; tries < 14; tries++) {
-    x = 120 + randFn() * (arenaSize - 240);
-    y = 120 + randFn() * (arenaSize - 240);
-    if (Math.hypot(x - playerX, y - playerY) > 220) break;
+function createSnake(id, ownerId, isPlayer, name, x, y, angle, mass, colorIdx, phase = 0) {
+  const r = massToRadius(mass);
+  const segCount = massToSegmentCount(mass);
+  const spacing = r * 0.78;
+  const segments = [];
+  for (let i = 0; i < segCount; i++) {
+    segments.push({
+      x: x - Math.cos(angle) * spacing * i,
+      y: y - Math.sin(angle) * spacing * i,
+    });
   }
-  const mass = 62;
   return {
     id,
-    x,
-    y,
-    mass,
-    r: massToRadius(mass),
-    rot: randFn() * Math.PI * 2,
-    pulse: randFn() * Math.PI * 2,
-  };
-}
-
-function makeBotCell(nextId, ownerId, name, arenaSize, mass, colorIdx, playerX, playerY, randFn) {
-  let x = arenaSize * 0.5;
-  let y = arenaSize * 0.5;
-  for (let tries = 0; tries < 16; tries++) {
-    x = 110 + randFn() * (arenaSize - 220);
-    y = 110 + randFn() * (arenaSize - 220);
-    if (Math.hypot(x - playerX, y - playerY) > 260) break;
-  }
-  const ang = randFn() * Math.PI * 2;
-  return {
-    id: nextId,
     ownerId,
-    isPlayer: false,
+    isPlayer,
     name,
     x,
     y,
-    vx: 0,
-    vy: 0,
-    impulseX: 0,
-    impulseY: 0,
-    dirX: Math.cos(ang),
-    dirY: Math.sin(ang),
+    angle,
+    targetAngle: angle,
+    dirX: Math.cos(angle),
+    dirY: Math.sin(angle),
     mass,
-    r: massToRadius(mass),
+    r,
+    segments,
     colorIdx,
-    mergeTimer: 0,
-    aiTimer: randFn() * 0.35,
+    boosting: false,
+    boostDrainAccum: 0,
+    invulnTimer: isPlayer ? 1.5 : 0.8,
     eatFlash: 0,
-    phase: randFn() * Math.PI * 2,
+    aiTimer: 0,
+    phase,
   };
+}
+
+function makeEdgeBotSnake(state, idxSeed = 0) {
+  const pad = 90;
+  const size = state.arenaSize;
+  const edge = Math.floor(fastRand(state) * 4);
+  let x = pad;
+  let y = pad;
+  let angle = 0;
+
+  if (edge === 0) {
+    // Top edge, pointing downward-inward
+    x = pad + fastRand(state) * (size - pad * 2);
+    y = pad;
+    angle = Math.PI * 0.5 + (fastRand(state) - 0.5) * 0.9;
+  } else if (edge === 1) {
+    // Right edge, pointing left-inward
+    x = size - pad;
+    y = pad + fastRand(state) * (size - pad * 2);
+    angle = Math.PI + (fastRand(state) - 0.5) * 0.9;
+  } else if (edge === 2) {
+    // Bottom edge, pointing upward-inward
+    x = pad + fastRand(state) * (size - pad * 2);
+    y = size - pad;
+    angle = -Math.PI * 0.5 + (fastRand(state) - 0.5) * 0.9;
+  } else {
+    // Left edge, pointing right-inward
+    x = pad;
+    y = pad + fastRand(state) * (size - pad * 2);
+    angle = (fastRand(state) - 0.5) * 0.9;
+  }
+
+  const mass =
+    state.config.botMinMass +
+    fastRand(state) * Math.max(8, state.config.botMaxMass - state.config.botMinMass);
+  const colorIdx = 1 + ((idxSeed + state.nextId) % (AGARIO_CELL_COLORS.length - 1));
+  const name = BOT_NAMES[(idxSeed + state.nextId) % BOT_NAMES.length];
+  return createSnake(
+    state.nextId++,
+    `bot_${state.nextId}`,
+    false,
+    name,
+    x,
+    y,
+    angle,
+    mass,
+    colorIdx,
+    fastRand(state) * Math.PI * 2
+  );
 }
 
 export function generateAgarioLevel(level) {
@@ -159,38 +199,35 @@ export function generateAgarioLevel(level) {
   const rng = mulberry32(417293 + level * 6131);
   let nextId = 1;
   const center = cfg.arenaSize * 0.5;
-
   const startMass = 36;
-  const cells = [
-    {
-      id: nextId++,
-      ownerId: 'player',
-      isPlayer: true,
-      name: 'YOU',
-      x: center,
-      y: center,
-      vx: 0,
-      vy: 0,
-      impulseX: 0,
-      impulseY: 0,
-      dirX: 1,
-      dirY: 0,
-      mass: startMass,
-      r: massToRadius(startMass),
-      colorIdx: 0,
-      mergeTimer: 0,
-      aiTimer: 0,
-      eatFlash: 0,
-      phase: 0,
-    },
-  ];
+
+  const playerSnake = createSnake(nextId++, 'player', true, 'YOU', center, center, 0, startMass, 0, 0);
+  const snakes = [playerSnake];
 
   for (let i = 0; i < cfg.botCount; i++) {
+    let bx = center;
+    let by = center;
+    for (let tries = 0; tries < 14; tries++) {
+      bx = 160 + rng() * (cfg.arenaSize - 320);
+      by = 160 + rng() * (cfg.arenaSize - 320);
+      if (Math.hypot(bx - center, by - center) > 300) break;
+    }
     const mass = cfg.botMinMass + rng() * (cfg.botMaxMass - cfg.botMinMass);
     const colorIdx = 1 + (i % (AGARIO_CELL_COLORS.length - 1));
     const botName = BOT_NAMES[i % BOT_NAMES.length];
-    cells.push(
-      makeBotCell(nextId++, `bot_${i}`, botName, cfg.arenaSize, mass, colorIdx, center, center, rng)
+    snakes.push(
+      createSnake(
+        nextId++,
+        `bot_${i}`,
+        false,
+        botName,
+        bx,
+        by,
+        rng() * Math.PI * 2,
+        mass,
+        colorIdx,
+        rng() * Math.PI * 2
+      )
     );
   }
 
@@ -199,20 +236,16 @@ export function generateAgarioLevel(level) {
     foods.push(makeFoodPellet(nextId++, cfg.arenaSize, rng));
   }
 
-  const viruses = [];
-  for (let i = 0; i < cfg.virusCount; i++) {
-    viruses.push(makeVirus(nextId++, cfg.arenaSize, center, center, rng));
-  }
-
   return {
     level,
     config: cfg,
     arenaSize: cfg.arenaSize,
     targetMass: cfg.targetMass,
-    cells,
+    snakes,
     foods,
-    viruses,
-    ejects: [],
+    loot: [],
+    dissolveEffects: [],
+    pendingBotRespawns: [],
     nextId,
     rngSeed: (level * 9301 + 49297) >>> 0,
     camX: center,
@@ -221,6 +254,7 @@ export function generateAgarioLevel(level) {
     aimDirX: 1,
     aimDirY: 0,
     aimPower: 0,
+    boostPressed: false,
     playerTotalMass: startMass,
     maxMassReached: startMass,
     rank: 1,
@@ -237,35 +271,25 @@ function fastRand(state) {
 }
 
 export function getAgarioStats(state) {
-  const massByOwner = new Map();
-  let playerMass = 0;
-  let playerCells = 0;
+  const pSnake = state.snakes.find((s) => s.isPlayer);
+  const playerMass = pSnake ? Math.round(pSnake.mass) : 0;
 
-  for (const c of state.cells) {
-    massByOwner.set(c.ownerId, (massByOwner.get(c.ownerId) || 0) + c.mass);
-    if (c.isPlayer) {
-      playerMass += c.mass;
-      playerCells++;
-    }
-  }
-
-  const leaderboard = [];
-  for (const [ownerId, totalMass] of massByOwner.entries()) {
-    const sample = state.cells.find((c) => c.ownerId === ownerId);
-    leaderboard.push({
-      ownerId,
-      name: sample ? sample.name : ownerId,
-      isPlayer: ownerId === 'player',
-      colorIdx: sample ? sample.colorIdx : 0,
-      mass: Math.round(totalMass),
-    });
-  }
-  leaderboard.sort((a, b) => b.mass - a.mass);
+  const leaderboard = state.snakes
+    .map((s) => ({
+      ownerId: s.ownerId,
+      name: s.name,
+      isPlayer: s.isPlayer,
+      colorIdx: s.colorIdx,
+      mass: Math.round(s.mass),
+      len: s.segments.length,
+    }))
+    .sort((a, b) => b.mass - a.mass);
 
   const playerRankIdx = leaderboard.findIndex((entry) => entry.isPlayer);
   return {
-    playerMass: Math.round(playerMass),
-    playerCells,
+    playerMass,
+    playerCells: pSnake ? 1 : 0,
+    playerSegments: pSnake ? pSnake.segments.length : 0,
     targetMass: state.targetMass,
     pct: Math.min(100, Math.round((playerMass / Math.max(1, state.targetMass)) * 100)),
     rank: playerRankIdx >= 0 ? playerRankIdx + 1 : leaderboard.length + 1,
@@ -274,116 +298,41 @@ export function getAgarioStats(state) {
   };
 }
 
-export function splitAgarioPlayer(state, dirX, dirY) {
-  const playerCells = state.cells.filter((c) => c.isPlayer);
-  if (playerCells.length === 0 || playerCells.length >= 8) return { splitCount: 0 };
-
-  let nx = Number.isFinite(dirX) ? dirX : state.aimDirX;
-  let ny = Number.isFinite(dirY) ? dirY : state.aimDirY;
-  const len = Math.hypot(nx, ny);
-  if (len > 0.01) {
-    nx /= len;
-    ny /= len;
-  } else {
-    nx = 1;
-    ny = 0;
-  }
-
-  let availableSlots = 8 - playerCells.length;
-  let splitCount = 0;
-  const spawned = [];
-
-  for (const cell of playerCells) {
-    if (availableSlots <= 0) break;
-    if (cell.mass < 36) continue;
-    const half = cell.mass * 0.5;
-    cell.mass = half;
-    cell.r = massToRadius(half);
-    cell.mergeTimer = 8.5;
-
-    const childR = massToRadius(half);
-    const launchSpeed = 520 + Math.min(200, childR * 2.2);
-    spawned.push({
-      id: state.nextId++,
-      ownerId: 'player',
-      isPlayer: true,
-      name: 'YOU',
-      x: Math.max(childR, Math.min(state.arenaSize - childR, cell.x + nx * (cell.r * 0.85))),
-      y: Math.max(childR, Math.min(state.arenaSize - childR, cell.y + ny * (cell.r * 0.85))),
-      vx: nx * 160,
-      vy: ny * 160,
-      impulseX: nx * launchSpeed,
-      impulseY: ny * launchSpeed,
-      dirX: nx,
-      dirY: ny,
-      mass: half,
-      r: childR,
-      colorIdx: cell.colorIdx,
-      mergeTimer: 8.5,
-      aiTimer: 0,
-      eatFlash: 0.4,
-      phase: fastRand(state) * Math.PI * 2,
-    });
-    availableSlots--;
-    splitCount++;
-  }
-
-  if (spawned.length > 0) {
-    state.cells.push(...spawned);
-  }
-  return { splitCount };
+export function setAgarioBoost(state, active) {
+  if (!state) return false;
+  state.boostPressed = Boolean(active);
+  const pSnake = state.snakes.find((s) => s.isPlayer);
+  return !!(pSnake && pSnake.mass >= 24 && state.boostPressed);
 }
 
-export function ejectAgarioMass(state, dirX, dirY) {
-  const playerCells = state.cells.filter((c) => c.isPlayer);
-  if (playerCells.length === 0) return { ejectCount: 0 };
-
-  let nx = Number.isFinite(dirX) ? dirX : state.aimDirX;
-  let ny = Number.isFinite(dirY) ? dirY : state.aimDirY;
-  const len = Math.hypot(nx, ny);
-  if (len > 0.01) {
-    nx /= len;
-    ny /= len;
-  } else {
-    nx = 1;
-    ny = 0;
-  }
-
-  let ejectCount = 0;
-  for (const cell of playerCells) {
-    if (cell.mass < 28) continue;
-    cell.mass -= 14;
-    cell.r = massToRadius(cell.mass);
-    const orbR = 11;
-    state.ejects.push({
-      id: state.nextId++,
-      x: Math.max(orbR, Math.min(state.arenaSize - orbR, cell.x + nx * (cell.r + 8))),
-      y: Math.max(orbR, Math.min(state.arenaSize - orbR, cell.y + ny * (cell.r + 8))),
-      vx: nx * 620,
-      vy: ny * 620,
-      mass: 12,
-      r: orbR,
-      colorIdx: cell.colorIdx,
-      age: 0,
-    });
-    ejectCount++;
-  }
-  return { ejectCount };
+export function splitAgarioPlayer(state, _dirX, _dirY) {
+  // Legacy compatibility wrapper: triggers brief dash boost impulse
+  const ok = setAgarioBoost(state, true);
+  return { splitCount: ok ? 1 : 0 };
 }
 
-export function reviveAgarioPlayer(state, bonusMass = 48) {
+export function ejectAgarioMass(state, _dirX, _dirY) {
+  return { ejectCount: 0 };
+}
+
+export function reviveAgarioPlayer(state, bonusMass = 54) {
   const center = state.arenaSize * 0.5;
   let bestX = center;
   let bestY = center;
-  for (let tries = 0; tries < 18; tries++) {
-    const cx = 160 + fastRand(state) * (state.arenaSize - 320);
-    const cy = 160 + fastRand(state) * (state.arenaSize - 320);
+  for (let tries = 0; tries < 20; tries++) {
+    const cx = 180 + fastRand(state) * (state.arenaSize - 360);
+    const cy = 180 + fastRand(state) * (state.arenaSize - 360);
     let safe = true;
-    for (const c of state.cells) {
-      if (!c.isPlayer && c.mass > bonusMass && Math.hypot(c.x - cx, c.y - cy) < c.r + 160) {
-        safe = false;
-        break;
+    for (const s of state.snakes) {
+      if (s.isPlayer) continue;
+      for (let i = 0; i < s.segments.length; i += 3) {
+        const seg = s.segments[i];
+        if (Math.hypot(seg.x - cx, seg.y - cy) < s.r + 170) {
+          safe = false;
+          break;
+        }
       }
+      if (!safe) break;
     }
     if (safe) {
       bestX = cx;
@@ -392,114 +341,138 @@ export function reviveAgarioPlayer(state, bonusMass = 48) {
     }
   }
 
-  state.cells.push({
-    id: state.nextId++,
-    ownerId: 'player',
-    isPlayer: true,
-    name: 'YOU',
-    x: bestX,
-    y: bestY,
-    vx: 0,
-    vy: 0,
-    impulseX: 0,
-    impulseY: 0,
-    dirX: 1,
-    dirY: 0,
-    mass: bonusMass,
-    r: massToRadius(bonusMass),
-    colorIdx: 0,
-    mergeTimer: 0,
-    aiTimer: 0,
-    eatFlash: 0.9,
-    phase: 0,
-  });
+  // Remove any old player instance
+  state.snakes = state.snakes.filter((s) => !s.isPlayer);
+  const revived = createSnake(state.nextId++, 'player', true, 'YOU', bestX, bestY, 0, bonusMass, 0, 0);
+  revived.invulnTimer = 2.4;
+  revived.eatFlash = 1.0;
+  state.snakes.unshift(revived);
   state.lost = false;
   state.won = false;
+  state.boostPressed = false;
 }
 
-function updateBotSteering(bot, state) {
+function dissolveSnakeIntoLoot(snake, state) {
+  const col = AGARIO_CELL_COLORS[snake.colorIdx % AGARIO_CELL_COLORS.length];
+  state.dissolveEffects.push({
+    x: snake.x,
+    y: snake.y,
+    color: col.hex,
+    r: snake.r * 2.2,
+    progress: 0,
+  });
+
+  // Scatter glowing high-value coin/orb loot along the fallen snake's entire spine
+  const step = Math.max(1, Math.floor(snake.segments.length / 26));
+  const lootMass = Math.max(4.5, Math.min(9.5, (snake.mass * 0.72) / Math.max(4, Math.ceil(snake.segments.length / step))));
+  for (let i = 0; i < snake.segments.length; i += step) {
+    const seg = snake.segments[i];
+    const jitterX = (fastRand(state) - 0.5) * snake.r * 1.1;
+    const jitterY = (fastRand(state) - 0.5) * snake.r * 1.1;
+    state.loot.push({
+      id: state.nextId++,
+      x: Math.max(36, Math.min(state.arenaSize - 36, seg.x + jitterX)),
+      y: Math.max(36, Math.min(state.arenaSize - 36, seg.y + jitterY)),
+      mass: lootMass,
+      r: 8.8 + Math.min(4.5, lootMass * 0.4),
+      colorIdx: snake.colorIdx,
+      phase: fastRand(state) * Math.PI * 2,
+      age: 0,
+    });
+  }
+}
+
+function updateBotSnakeAI(bot, state) {
   let steerX = 0;
   let steerY = 0;
-  let threatFound = false;
+  let dangerNearby = false;
+  bot.boosting = false;
 
-  // 1. Flee larger threats & hunt smaller prey
-  let bestPreyScore = -Infinity;
-  let preyDx = 0;
-  let preyDy = 0;
-
-  for (const other of state.cells) {
-    if (other.ownerId === bot.ownerId) continue;
-    const dx = other.x - bot.x;
-    const dy = other.y - bot.y;
-    const d = Math.hypot(dx, dy);
-    if (d < 1 || d > 520) continue;
-
-    if (other.mass > bot.mass * 1.18) {
-      // Dangerous predator
-      const weight = (520 - d) / 520;
-      steerX -= (dx / d) * weight * 3.4;
-      steerY -= (dy / d) * weight * 3.4;
-      threatFound = true;
-    } else if (bot.mass > other.mass * 1.2) {
-      // Delicious smaller cell
-      const score = ((other.mass * 1.8) / (d + 40)) * state.config.botAggression;
-      if (score > bestPreyScore) {
-        bestPreyScore = score;
-        preyDx = dx / d;
-        preyDy = dy / d;
+  // 1. Avoid hitting any other snake's body/segments
+  for (const other of state.snakes) {
+    if (other.id === bot.id) continue;
+    const checkStep = Math.max(1, Math.floor(other.segments.length / 18));
+    for (let i = 0; i < other.segments.length; i += checkStep) {
+      const seg = other.segments[i];
+      const dx = seg.x - bot.x;
+      const dy = seg.y - bot.y;
+      const d = Math.hypot(dx, dy);
+      const dangerDist = bot.r + other.r + 125;
+      if (d > 1 && d < dangerDist) {
+        const w = (dangerDist - d) / dangerDist;
+        steerX -= (dx / d) * w * 4.5;
+        steerY -= (dy / d) * w * 4.5;
+        dangerNearby = true;
       }
     }
   }
 
-  // 2. Avoid viruses when larger than them
-  for (const v of state.viruses) {
-    if (bot.mass <= v.mass * 1.12) continue;
-    const dx = v.x - bot.x;
-    const dy = v.y - bot.y;
-    const d = Math.hypot(dx, dy);
-    if (d > 0 && d < bot.r + v.r + 95) {
-      steerX -= (dx / d) * 2.5;
-      steerY -= (dy / d) * 2.5;
-    }
+  // 2. Steer away from arena perimeter walls well in advance
+  const margin = 175;
+  if (bot.x < margin) {
+    steerX += ((margin - bot.x) / margin) * 3.8;
+    dangerNearby = true;
+  }
+  if (bot.x > state.arenaSize - margin) {
+    steerX -= ((bot.x - (state.arenaSize - margin)) / margin) * 3.8;
+    dangerNearby = true;
+  }
+  if (bot.y < margin) {
+    steerY += ((margin - bot.y) / margin) * 3.8;
+    dangerNearby = true;
+  }
+  if (bot.y > state.arenaSize - margin) {
+    steerY -= ((bot.y - (state.arenaSize - margin)) / margin) * 3.8;
+    dangerNearby = true;
   }
 
-  // 3. Seek nearest rich food/eject if no immediate threat or strong prey
-  if (bestPreyScore > 0.08 && !threatFound) {
-    steerX += preyDx * 1.65;
-    steerY += preyDy * 1.65;
-  } else if (!threatFound) {
-    let bestFoodDist = Infinity;
-    let fx = 0;
-    let fy = 0;
-    const sampleStep = Math.max(1, Math.floor(state.foods.length / 26));
-    for (let i = 0; i < state.foods.length; i += sampleStep) {
-      const f = state.foods[i];
-      const d = Math.hypot(f.x - bot.x, f.y - bot.y);
-      const weighted = d / (f.mass > 3 ? 1.5 : 1);
-      if (weighted < bestFoodDist) {
-        bestFoodDist = weighted;
-        fx = f.x - bot.x;
-        fy = f.y - bot.y;
+  // 3. Prioritize rich fallen snake loot first, then nearby food pellets
+  if (!dangerNearby) {
+    let bestScore = -Infinity;
+    let tx = 0;
+    let ty = 0;
+    let foundLoot = false;
+
+    for (let i = 0; i < state.loot.length; i += Math.max(1, Math.floor(state.loot.length / 20))) {
+      const lt = state.loot[i];
+      const d = Math.hypot(lt.x - bot.x, lt.y - bot.y);
+      if (d > 580) continue;
+      const sc = (lt.mass * 12) / (d + 45);
+      if (sc > bestScore) {
+        bestScore = sc;
+        tx = lt.x - bot.x;
+        ty = lt.y - bot.y;
+        foundLoot = true;
       }
     }
-    const fl = Math.hypot(fx, fy);
-    if (fl > 1) {
-      steerX += (fx / fl) * 1.25;
-      steerY += (fy / fl) * 1.25;
+
+    if (!foundLoot) {
+      const sampleStep = Math.max(1, Math.floor(state.foods.length / 24));
+      for (let i = 0; i < state.foods.length; i += sampleStep) {
+        const f = state.foods[i];
+        const d = Math.hypot(f.x - bot.x, f.y - bot.y);
+        const sc = (f.mass * 4) / (d + 35);
+        if (sc > bestScore) {
+          bestScore = sc;
+          tx = f.x - bot.x;
+          ty = f.y - bot.y;
+        }
+      }
+    }
+
+    const tl = Math.hypot(tx, ty);
+    if (tl > 1) {
+      steerX += (tx / tl) * 1.4;
+      steerY += (ty / tl) * 1.4;
+      if (foundLoot && bot.mass > 42 && tl < 260 && fastRand(state) < 0.35 * state.config.botAggression) {
+        bot.boosting = true;
+      }
     }
   }
-
-  // 4. Gently steer away from arena edges
-  const margin = 150;
-  if (bot.x < margin) steerX += (margin - bot.x) / margin * 1.8;
-  if (bot.x > state.arenaSize - margin) steerX -= (bot.x - (state.arenaSize - margin)) / margin * 1.8;
-  if (bot.y < margin) steerY += (margin - bot.y) / margin * 1.8;
-  if (bot.y > state.arenaSize - margin) steerY -= (bot.y - (state.arenaSize - margin)) / margin * 1.8;
 
   const sl = Math.hypot(steerX, steerY);
   if (sl > 0.01) {
-    bot.dirX = steerX / sl;
-    bot.dirY = steerY / sl;
+    bot.targetAngle = Math.atan2(steerY, steerX);
   }
 }
 
@@ -507,9 +480,11 @@ export function stepAgarioSimulation(state, dt, input = {}) {
   const safeDt = Math.min(0.05, Math.max(0.001, dt));
   const events = {
     ateFood: 0,
+    ateLoot: 0,
     absorbedCell: 0,
     playerKill: 0,
-    virusPop: 0,
+    boosted: false,
+    crashed: 0,
     wonNow: false,
     lostNow: false,
   };
@@ -519,290 +494,272 @@ export function stepAgarioSimulation(state, dt, input = {}) {
   const dirX = Number.isFinite(input.dirX) ? input.dirX : state.aimDirX;
   const dirY = Number.isFinite(input.dirY) ? input.dirY : state.aimDirY;
   const power = Math.max(0, Math.min(1, Number.isFinite(input.power) ? input.power : state.aimPower));
+  const playerBoosting = input.boosting !== undefined ? Boolean(input.boosting) : Boolean(state.boostPressed);
   state.aimDirX = dirX;
   state.aimDirY = dirY;
   state.aimPower = power;
 
-  // 1. Update velocities & positions for all cells
-  for (const cell of state.cells) {
-    if (cell.eatFlash > 0) cell.eatFlash = Math.max(0, cell.eatFlash - safeDt * 2.2);
-    if (cell.mergeTimer > 0) cell.mergeTimer = Math.max(0, cell.mergeTimer - safeDt);
+  // 1. Steer, boost, advance head & pull spine segments smoothly
+  for (const snake of state.snakes) {
+    if (snake.eatFlash > 0) snake.eatFlash = Math.max(0, snake.eatFlash - safeDt * 2.5);
+    if (snake.invulnTimer > 0) snake.invulnTimer = Math.max(0, snake.invulnTimer - safeDt);
 
-    if (cell.isPlayer) {
-      cell.dirX = dirX;
-      cell.dirY = dirY;
+    if (snake.isPlayer) {
+      if (power > 0.06 && (Math.abs(dirX) > 0.01 || Math.abs(dirY) > 0.01)) {
+        snake.targetAngle = Math.atan2(dirY, dirX);
+      }
+      snake.boosting = playerBoosting && snake.mass >= 24;
+      if (snake.boosting) events.boosted = true;
     } else {
-      cell.aiTimer -= safeDt;
-      if (cell.aiTimer <= 0) {
-        cell.aiTimer = 0.22 + fastRand(state) * 0.22;
-        updateBotSteering(cell, state);
+      snake.aiTimer -= safeDt;
+      if (snake.aiTimer <= 0) {
+        snake.aiTimer = 0.16 + fastRand(state) * 0.18;
+        updateBotSnakeAI(snake, state);
+      }
+      if (snake.mass < 26) snake.boosting = false;
+    }
+
+    // Smooth angular turn rate
+    const turnRate = snake.boosting ? 5.6 : 4.7;
+    const diff = normalizeAngle(snake.targetAngle - snake.angle);
+    const maxStep = turnRate * safeDt;
+    if (Math.abs(diff) <= maxStep) snake.angle = snake.targetAngle;
+    else snake.angle = normalizeAngle(snake.angle + Math.sign(diff) * maxStep);
+
+    snake.dirX = Math.cos(snake.angle);
+    snake.dirY = Math.sin(snake.angle);
+
+    // Speed & Boost Dash mass trail
+    const sizeSlowdown = Math.max(0.76, 1 - Math.sqrt(Math.max(0, snake.mass - 30)) * 0.012);
+    const baseSpeed = 205 * sizeSlowdown;
+    const speed = snake.boosting ? baseSpeed * 1.72 : baseSpeed;
+
+    if (snake.boosting) {
+      const drain = 5.5 * safeDt;
+      snake.mass = Math.max(20, snake.mass - drain);
+      snake.boostDrainAccum += drain;
+      if (snake.boostDrainAccum >= 2.6 && snake.segments.length > 0) {
+        snake.boostDrainAccum -= 2.6;
+        const tail = snake.segments[snake.segments.length - 1];
+        state.loot.push({
+          id: state.nextId++,
+          x: tail.x,
+          y: tail.y,
+          mass: 2.1,
+          r: 6.2,
+          colorIdx: snake.colorIdx,
+          phase: fastRand(state) * Math.PI * 2,
+          age: 0,
+        });
       }
     }
 
-    const baseSpeed = 278 / Math.pow(Math.max(18, cell.mass) / 30, 0.34);
-    const moveScale = cell.isPlayer ? power : 0.88;
-    const targetVx = cell.dirX * baseSpeed * moveScale;
-    const targetVy = cell.dirY * baseSpeed * moveScale;
+    snake.x += snake.dirX * speed * safeDt;
+    snake.y += snake.dirY * speed * safeDt;
+    snake.r = massToRadius(snake.mass);
 
-    const blend = Math.min(1, safeDt * 10);
-    cell.vx += (targetVx - cell.vx) * blend;
-    cell.vy += (targetVy - cell.vy) * blend;
-
-    // Decay launch impulse
-    cell.impulseX *= Math.pow(0.04, safeDt);
-    cell.impulseY *= Math.pow(0.04, safeDt);
-
-    cell.x += (cell.vx + cell.impulseX) * safeDt;
-    cell.y += (cell.vy + cell.impulseY) * safeDt;
-
-    // Gentle high-mass metabolism decay above 150 mass
-    if (cell.mass > 150) {
-      cell.mass -= cell.mass * 0.0022 * safeDt;
+    // Arena wall rebound for bots; player stays clamped inside force field
+    const wallPad = snake.r + 6;
+    if (snake.x < wallPad) {
+      snake.x = wallPad;
+      snake.angle = normalizeAngle(Math.PI - snake.angle);
+      snake.targetAngle = snake.angle;
+    } else if (snake.x > state.arenaSize - wallPad) {
+      snake.x = state.arenaSize - wallPad;
+      snake.angle = normalizeAngle(Math.PI - snake.angle);
+      snake.targetAngle = snake.angle;
+    }
+    if (snake.y < wallPad) {
+      snake.y = wallPad;
+      snake.angle = normalizeAngle(-snake.angle);
+      snake.targetAngle = snake.angle;
+    } else if (snake.y > state.arenaSize - wallPad) {
+      snake.y = state.arenaSize - wallPad;
+      snake.angle = normalizeAngle(-snake.angle);
+      snake.targetAngle = snake.angle;
     }
 
-    cell.r = massToRadius(cell.mass);
-    if (cell.x < cell.r) {
-      cell.x = cell.r;
-      cell.impulseX = Math.abs(cell.impulseX) * 0.4;
-    } else if (cell.x > state.arenaSize - cell.r) {
-      cell.x = state.arenaSize - cell.r;
-      cell.impulseX = -Math.abs(cell.impulseX) * 0.4;
+    // Update spine segments smoothly using distance constraint
+    const spacing = snake.r * 0.78;
+    const targetSegs = massToSegmentCount(snake.mass);
+    if (snake.segments.length === 0) {
+      snake.segments.push({ x: snake.x, y: snake.y });
+    } else {
+      snake.segments[0].x = snake.x;
+      snake.segments[0].y = snake.y;
     }
-    if (cell.y < cell.r) {
-      cell.y = cell.r;
-      cell.impulseY = Math.abs(cell.impulseY) * 0.4;
-    } else if (cell.y > state.arenaSize - cell.r) {
-      cell.y = state.arenaSize - cell.r;
-      cell.impulseY = -Math.abs(cell.impulseY) * 0.4;
-    }
-  }
 
-  // 2. Sibling cell repulsion (while mergeTimer > 0) & re-merging (when mergeTimer <= 0)
-  const deadIds = new Set();
-  for (let i = 0; i < state.cells.length; i++) {
-    const a = state.cells[i];
-    if (deadIds.has(a.id)) continue;
-    for (let j = i + 1; j < state.cells.length; j++) {
-      const b = state.cells[j];
-      if (deadIds.has(b.id) || a.ownerId !== b.ownerId) continue;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
+    for (let i = 1; i < snake.segments.length; i++) {
+      const prev = snake.segments[i - 1];
+      const cur = snake.segments[i];
+      const dx = prev.x - cur.x;
+      const dy = prev.y - cur.y;
       const d = Math.hypot(dx, dy);
-      const minD = a.r + b.r;
-      if (a.mergeTimer <= 0 && b.mergeTimer <= 0) {
-        if (d < minD * 0.72) {
-          // Merge smaller into larger
-          const keep = a.mass >= b.mass ? a : b;
-          const drop = a.mass >= b.mass ? b : a;
-          keep.mass += drop.mass;
-          keep.r = massToRadius(keep.mass);
-          keep.eatFlash = 0.65;
-          deadIds.add(drop.id);
-        } else if (d < minD * 1.8) {
-          // Gentle attraction toward sibling center when ready to merge
-          const nx = dx / Math.max(0.01, d);
-          const ny = dy / Math.max(0.01, d);
-          a.x += nx * 42 * safeDt;
-          a.y += ny * 42 * safeDt;
-          b.x -= nx * 42 * safeDt;
-          b.y -= ny * 42 * safeDt;
-        }
-      } else if (d < minD && d > 0.001) {
-        const push = (minD - d) * 0.5;
-        const nx = dx / d;
-        const ny = dy / d;
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
+      if (d > spacing && d > 0.0001) {
+        const pull = (d - spacing) / d;
+        cur.x += dx * pull;
+        cur.y += dy * pull;
       }
+    }
+
+    while (snake.segments.length < targetSegs) {
+      const tail = snake.segments[snake.segments.length - 1];
+      snake.segments.push({ x: tail.x, y: tail.y });
+    }
+    if (snake.segments.length > targetSegs && snake.segments.length > 8) {
+      snake.segments.length = targetSegs;
     }
   }
 
-  // 3. Ejected orbs motion & consumption
-  const activeEjects = [];
-  for (const orb of state.ejects) {
-    orb.age += safeDt;
-    orb.vx *= Math.pow(0.05, safeDt);
-    orb.vy *= Math.pow(0.05, safeDt);
-    orb.x = Math.max(orb.r, Math.min(state.arenaSize - orb.r, orb.x + orb.vx * safeDt));
-    orb.y = Math.max(orb.r, Math.min(state.arenaSize - orb.r, orb.y + orb.vy * safeDt));
-
-    let eaten = false;
-    if (orb.age > 0.14) {
-      for (const c of state.cells) {
-        if (deadIds.has(c.id)) continue;
-        if (Math.hypot(c.x - orb.x, c.y - orb.y) < c.r + orb.r * 0.35) {
-          c.mass += orb.mass;
-          c.r = massToRadius(c.mass);
-          c.eatFlash = Math.max(c.eatFlash, 0.35);
-          if (c.isPlayer) events.ateFood++;
-          eaten = true;
-          break;
-        }
-      }
-    }
-    if (!eaten && orb.age < 26) activeEjects.push(orb);
-  }
-  state.ejects = activeEjects;
-
-  // 4. Food pellet eating & replenishment
+  // 2. Eat Food Pellets
   for (let i = state.foods.length - 1; i >= 0; i--) {
     const f = state.foods[i];
-    for (const c of state.cells) {
-      if (deadIds.has(c.id)) continue;
-      const dx = c.x - f.x;
-      const dy = c.y - f.y;
-      const reach = c.r + f.r * 0.4;
+    for (const s of state.snakes) {
+      const reach = s.r + f.r + 6;
+      const dx = s.x - f.x;
+      const dy = s.y - f.y;
       if (dx * dx + dy * dy <= reach * reach) {
-        c.mass += f.mass;
-        c.r = massToRadius(c.mass);
-        c.eatFlash = Math.max(c.eatFlash, 0.25);
-        if (c.isPlayer) events.ateFood++;
-        // Recycle pellet instantly in place of array splice/alloc churn
+        s.mass += f.mass;
+        s.r = massToRadius(s.mass);
+        s.eatFlash = Math.max(s.eatFlash, 0.3);
+        if (s.isPlayer) events.ateFood++;
         state.foods[i] = makeFoodPellet(state.nextId++, state.arenaSize, () => fastRand(state));
         break;
       }
     }
   }
 
-  // 5. Predator-prey cell absorption
-  for (let i = 0; i < state.cells.length; i++) {
-    const a = state.cells[i];
-    if (deadIds.has(a.id)) continue;
-    for (let j = i + 1; j < state.cells.length; j++) {
-      const b = state.cells[j];
-      if (deadIds.has(b.id) || a.ownerId === b.ownerId) continue;
-
-      let pred = null;
-      let prey = null;
-      if (a.mass > b.mass * 1.18) {
-        pred = a;
-        prey = b;
-      } else if (b.mass > a.mass * 1.18) {
-        pred = b;
-        prey = a;
-      }
-      if (!pred || !prey) continue;
-
-      const d = Math.hypot(pred.x - prey.x, pred.y - prey.y);
-      if (d < pred.r - prey.r * 0.3) {
-        pred.mass += prey.mass * 0.92;
-        pred.r = massToRadius(pred.mass);
-        pred.eatFlash = 1.0;
-        deadIds.add(prey.id);
-        events.absorbedCell++;
-        if (pred.isPlayer) {
-          events.playerKill++;
-          state.kills++;
+  // 3. Eat Fallen Snake Loot Orbs
+  for (let i = state.loot.length - 1; i >= 0; i--) {
+    const lt = state.loot[i];
+    lt.age += safeDt;
+    if (lt.age > 34) {
+      state.loot.splice(i, 1);
+      continue;
+    }
+    for (const s of state.snakes) {
+      if (lt.age < 0.2 && s.boosting) continue;
+      const reach = s.r + lt.r + 8;
+      const dx = s.x - lt.x;
+      const dy = s.y - lt.y;
+      if (dx * dx + dy * dy <= reach * reach) {
+        s.mass += lt.mass;
+        s.r = massToRadius(s.mass);
+        s.eatFlash = Math.max(s.eatFlash, 0.55);
+        if (s.isPlayer) {
+          events.ateFood++;
+          events.ateLoot++;
         }
+        state.loot.splice(i, 1);
+        break;
       }
     }
   }
 
-  // 6. Virus collision burst splitting
-  const virusBursts = [];
-  for (const v of state.viruses) {
-    v.rot += safeDt * 0.7;
-    v.pulse += safeDt * 3.1;
-    for (const c of state.cells) {
-      if (deadIds.has(c.id)) continue;
-      if (c.mass <= v.mass * 1.15) continue;
-      const d = Math.hypot(c.x - v.x, c.y - v.y);
-      if (d < c.r + v.r * 0.35) {
-        // Count existing owner cells so we cap bursts cleanly
-        const ownerCells = state.cells.filter((other) => !deadIds.has(other.id) && other.ownerId === c.ownerId).length;
-        const burstCount = Math.min(4, Math.max(2, 8 - ownerCells));
-        const share = Math.max(16, (c.mass * 0.78) / (burstCount + 1));
-        c.mass = share + 12;
-        c.r = massToRadius(c.mass);
-        c.mergeTimer = 9.0;
-        c.eatFlash = 1.0;
+  // 4. Head-to-Body / Tail Crash Detection!
+  // Any snake whose head touches another snake's body/tail dissolves into coin/orb loot!
+  const deadIds = new Set();
+  const killerByVictim = new Map();
 
-        for (let k = 0; k < burstCount; k++) {
-          const ang = (Math.PI * 2 * k) / burstCount + fastRand(state) * 0.4;
-          const bx = Math.cos(ang);
-          const by = Math.sin(ang);
-          const sr = massToRadius(share);
-          virusBursts.push({
-            id: state.nextId++,
-            ownerId: c.ownerId,
-            isPlayer: c.isPlayer,
-            name: c.name,
-            x: Math.max(sr, Math.min(state.arenaSize - sr, c.x + bx * sr)),
-            y: Math.max(sr, Math.min(state.arenaSize - sr, c.y + by * sr)),
-            vx: bx * 140,
-            vy: by * 140,
-            impulseX: bx * 430,
-            impulseY: by * 430,
-            dirX: bx,
-            dirY: by,
-            mass: share,
-            r: sr,
-            colorIdx: c.colorIdx,
-            mergeTimer: 9.0,
-            aiTimer: 0.2,
-            eatFlash: 0.6,
-            phase: fastRand(state) * Math.PI * 2,
-          });
+  for (let i = 0; i < state.snakes.length; i++) {
+    const attacker = state.snakes[i];
+    if (attacker.invulnTimer > 0) continue;
+
+    for (let j = 0; j < state.snakes.length; j++) {
+      if (i === j) continue;
+      const target = state.snakes[j];
+      if (target.invulnTimer > 0) continue;
+
+      // Head-on clash: smaller snake crashes (or if equal, both crash)
+      const headDist = Math.hypot(attacker.x - target.x, attacker.y - target.y);
+      if (headDist < (attacker.r + target.r) * 0.72) {
+        if (attacker.mass <= target.mass * 1.05) {
+          deadIds.add(attacker.id);
+          killerByVictim.set(attacker.id, target);
+          break;
         }
-        // Respawn virus elsewhere
-        const playerCenter = state.cells.find((p) => p.isPlayer) || { x: state.arenaSize * 0.5, y: state.arenaSize * 0.5 };
-        const fresh = makeVirus(state.nextId++, state.arenaSize, playerCenter.x, playerCenter.y, () => fastRand(state));
-        v.x = fresh.x;
-        v.y = fresh.y;
-        v.rot = fresh.rot;
-        if (c.isPlayer) events.virusPop++;
+      }
+
+      // Head-to-body / tail segments check
+      let hitBody = false;
+      for (let sIdx = 1; sIdx < target.segments.length; sIdx++) {
+        const seg = target.segments[sIdx];
+        const taper = 1 - (sIdx / Math.max(2, target.segments.length)) * 0.35;
+        const segR = target.r * taper;
+        const hitDist = attacker.r * 0.68 + segR * 0.75;
+        const dx = attacker.x - seg.x;
+        const dy = attacker.y - seg.y;
+        if (dx * dx + dy * dy <= hitDist * hitDist) {
+          hitBody = true;
+          break;
+        }
+      }
+      if (hitBody) {
+        deadIds.add(attacker.id);
+        killerByVictim.set(attacker.id, target);
         break;
       }
     }
   }
 
   if (deadIds.size > 0) {
-    state.cells = state.cells.filter((c) => !deadIds.has(c.id));
-  }
-  if (virusBursts.length > 0) {
-    state.cells.push(...virusBursts);
-  }
-
-  // 7. Keep arena populated with bots so player can always keep growing up to targetMass
-  const activeBots = new Set();
-  for (const c of state.cells) {
-    if (!c.isPlayer) activeBots.add(c.ownerId);
-  }
-  const pFocus = state.cells.find((c) => c.isPlayer) || { x: state.arenaSize * 0.5, y: state.arenaSize * 0.5 };
-  let botSlot = 0;
-  while (activeBots.size < Math.max(3, Math.floor(state.config.botCount * 0.75))) {
-    const ownerId = `bot_r_${state.nextId}`;
-    activeBots.add(ownerId);
-    const mass = state.config.botMinMass + fastRand(state) * Math.min(55, state.config.botMaxMass * 0.65);
-    const colorIdx = 1 + ((botSlot + state.nextId) % (AGARIO_CELL_COLORS.length - 1));
-    const name = BOT_NAMES[(botSlot + state.nextId) % BOT_NAMES.length];
-    state.cells.push(makeBotCell(state.nextId++, ownerId, name, state.arenaSize, mass, colorIdx, pFocus.x, pFocus.y, () => fastRand(state)));
-    botSlot++;
-  }
-
-  // 8. Smoothly update camera follow & mass-based zoom + stats
-  const playerCells = state.cells.filter((c) => c.isPlayer);
-  if (playerCells.length > 0) {
-    let sumX = 0;
-    let sumY = 0;
-    let totalMass = 0;
-    for (const c of playerCells) {
-      sumX += c.x * c.mass;
-      sumY += c.y * c.mass;
-      totalMass += c.mass;
+    const survivors = [];
+    for (const s of state.snakes) {
+      if (deadIds.has(s.id)) {
+        dissolveSnakeIntoLoot(s, state);
+        events.crashed++;
+        events.absorbedCell++;
+        const killer = killerByVictim.get(s.id);
+        if (!s.isPlayer) {
+          state.pendingBotRespawns.push(1.4 + fastRand(state) * 1.2);
+          if (killer && killer.isPlayer) {
+            events.playerKill++;
+            state.kills++;
+          }
+        }
+      } else {
+        survivors.push(s);
+      }
     }
-    const targetCamX = sumX / Math.max(1, totalMass);
-    const targetCamY = sumY / Math.max(1, totalMass);
-    const targetZoom = Math.max(0.46, Math.min(1.06, 1.12 - Math.sqrt(Math.max(25, totalMass)) * 0.025));
+    state.snakes = survivors;
+  }
 
-    const camLerp = Math.min(1, safeDt * 7.5);
-    state.camX += (targetCamX - state.camX) * camLerp;
-    state.camY += (targetCamY - state.camY) * camLerp;
+  // 5. Advance dissolve effects & respawn eliminated rival snakes from arena edges
+  for (let i = state.dissolveEffects.length - 1; i >= 0; i--) {
+    state.dissolveEffects[i].progress += safeDt * 2.2;
+    if (state.dissolveEffects[i].progress >= 1) {
+      state.dissolveEffects.splice(i, 1);
+    }
+  }
+
+  for (let i = state.pendingBotRespawns.length - 1; i >= 0; i--) {
+    state.pendingBotRespawns[i] -= safeDt;
+    if (state.pendingBotRespawns[i] <= 0) {
+      state.pendingBotRespawns.splice(i, 1);
+      state.snakes.push(makeEdgeBotSnake(state, state.nextId));
+    }
+  }
+
+  // Ensure arena never feels empty
+  let botCount = 0;
+  for (const s of state.snakes) {
+    if (!s.isPlayer) botCount++;
+  }
+  while (botCount + state.pendingBotRespawns.length < Math.max(4, state.config.botCount)) {
+    state.snakes.push(makeEdgeBotSnake(state, botCount));
+    botCount++;
+  }
+
+  // 6. Camera follow player snake head & mission progress
+  const pSnake = state.snakes.find((s) => s.isPlayer);
+  if (pSnake) {
+    const targetZoom = Math.max(0.56, Math.min(1.06, 1.08 - Math.sqrt(Math.max(25, pSnake.mass)) * 0.018));
+    const camLerp = Math.min(1, safeDt * 8.5);
+    state.camX += (pSnake.x - state.camX) * camLerp;
+    state.camY += (pSnake.y - state.camY) * camLerp;
     state.camZoom += (targetZoom - state.camZoom) * Math.min(1, safeDt * 4.5);
 
-    state.playerTotalMass = Math.round(totalMass);
+    state.playerTotalMass = Math.round(pSnake.mass);
     if (state.playerTotalMass > state.maxMassReached) {
       state.maxMassReached = state.playerTotalMass;
     }

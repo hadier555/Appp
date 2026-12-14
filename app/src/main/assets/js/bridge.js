@@ -197,7 +197,10 @@ class BridgeManager {
     this.winsSinceInterstitial = 0;
     this.lastInterstitialAt = now;
     try {
-      await this.bridge.showInterstitial();
+      await Promise.race([
+        Promise.resolve(this.bridge.showInterstitial()),
+        new Promise((resolve) => window.setTimeout(resolve, 12000)),
+      ]);
     } catch (_err) {
       // Always resolve safely so player proceeds to next level
     }
@@ -206,7 +209,10 @@ class BridgeManager {
   async showRewarded() {
     if (!this.isAdsEnabled()) return false;
     try {
-      const earned = await this.bridge.showRewarded();
+      const earned = await Promise.race([
+        Promise.resolve(this.bridge.showRewarded()),
+        new Promise((resolve) => window.setTimeout(() => resolve(false), 18000)),
+      ]);
       if (earned) {
         this.justWatchedRewarded = true;
       }

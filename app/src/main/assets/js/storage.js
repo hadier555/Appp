@@ -62,6 +62,7 @@ function createDefaultSave() {
     claimedTrophyRoad: {},
     lastMode: GAME_MODES[0].id,
     ludoSeats: ['human', 'bot', 'bot', 'bot'],
+    githubRepo: 'https://github.com/hadier555/Appp',
   };
 }
 
@@ -78,6 +79,9 @@ function sanitizeSave(raw) {
   }
   if (typeof raw.lastMode === 'string' && GAME_MODES.some((m) => m.id === raw.lastMode)) {
     save.lastMode = raw.lastMode;
+  }
+  if (typeof raw.githubRepo === 'string' && /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/.test(raw.githubRepo.trim())) {
+    save.githubRepo = raw.githubRepo.trim().replace(/\/+$/, '');
   }
   if (Array.isArray(raw.ludoSeats) && raw.ludoSeats.length === 4) {
     const valid = raw.ludoSeats.map((s) => (s === 'human' || s === 'bot' || s === 'off' ? s : 'bot'));
@@ -571,6 +575,28 @@ class StorageManager {
     if (key in this.data.settings) {
       this.data.settings[key] = Boolean(value);
       this.persist();
+    }
+  }
+
+  setGithubRepo(url) {
+    const cleaned = String(url || '').trim().replace(/\/+$/, '');
+    if (!cleaned) return false;
+    const normalized = /^https?:\/\//i.test(cleaned)
+      ? cleaned
+      : `https://github.com/${cleaned.replace(/^\/+/, '')}`;
+    if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/i.test(normalized)) {
+      return false;
+    }
+    this.data.githubRepo = normalized;
+    this.persist();
+    return true;
+  }
+
+  exportSaveJson() {
+    try {
+      return JSON.stringify(this.data, null, 2);
+    } catch (_err) {
+      return '{}';
     }
   }
 }
