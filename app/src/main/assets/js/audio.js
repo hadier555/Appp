@@ -231,31 +231,36 @@ class AudioController {
 
   playTone(freq, endFreq, duration, type = 'sine', volume = 0.22, delay = 0, wet = false) {
     if (!this.canPlaySfx()) return;
-    const now = this.ctx.currentTime + delay;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (endFreq !== freq) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq), now + duration);
+    try {
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(24, freq), now);
+      if (endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      if (wet && this.fxSend) {
+        const send = this.ctx.createGain();
+        send.gain.value = 0.38;
+        gain.connect(send);
+        send.connect(this.fxSend);
+      }
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    } catch (_err) {
+      // Guard Android WebView suspended audio state errors
     }
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    if (wet && this.fxSend) {
-      const send = this.ctx.createGain();
-      send.gain.value = 0.38;
-      gain.connect(send);
-      send.connect(this.fxSend);
-    }
-    osc.start(now);
-    osc.stop(now + duration + 0.03);
   }
 
   playSynthPluck(freq, duration = 0.22, volume = 0.22, delay = 0, bright = 3200, wet = true) {
     if (!this.canPlaySfx()) return;
+    try {
     const now = this.ctx.currentTime + delay;
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
@@ -290,10 +295,13 @@ class AudioController {
       send.connect(this.fxSend);
     }
 
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + duration + 0.03);
-    osc2.stop(now + duration + 0.03);
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + duration + 0.03);
+      osc2.stop(now + duration + 0.03);
+    } catch (_err) {
+      // Guard WebAudio edge errors
+    }
   }
 
   playNoiseBurst(duration = 0.12, centerFreq = 1200, q = 2.5, volume = 0.15, delay = 0, type = 'bandpass') {
@@ -683,6 +691,25 @@ class AudioController {
       this.playSynthPluck(n, 0.44, 0.22, idx * 0.065, 6200, true);
     });
     this.vibrate(30);
+  }
+
+  playArrowFly(combo = 1) {
+    const base = 440 + Math.min(8, combo) * 35;
+    this.playNoiseBurst(0.065, 2200, 1.9, 0.075, 0, 'bandpass');
+    this.playTone(base, base * 1.48, 0.11, 'triangle', 0.18, 0, true);
+    this.playSynthPluck(base * 1.5, 0.14, 0.16, 0.015, 4800, true);
+    this.vibrate(14);
+  }
+
+  playArrowBlocked() {
+    this.playTone(190, 96, 0.12, 'sawtooth', 0.14, 0, false);
+    this.playTone(135, 82, 0.14, 'triangle', 0.16, 0.055, false);
+    this.vibrate(24);
+  }
+
+  playCritHit() {
+    this.playSynthPluck(1174.66, 0.12, 0.17, 0, 5600, true);
+    this.playTone(880, 1480, 0.07, 'triangle', 0.14, 0, false);
   }
 
   vibrate(ms) {

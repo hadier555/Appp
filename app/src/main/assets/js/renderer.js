@@ -24,6 +24,7 @@ import { isTubeComplete } from './solver.js';
 import { pointInPolygon, STATE_FACTIONS } from './stateWarEngine.js';
 import { AGARIO_CELL_COLORS } from './agarioEngine.js';
 import { GUN_CRATE_TYPES } from './gunBlasterEngine.js';
+import { ARROW_DIRS } from './arrowEngine.js';
 
 const BLOCK_COLOR_IDS = [0, 1, 2, 4, 6, 7, 9]; // Red, Orange, Yellow, Green, Cyan, Blue, Purple
 
@@ -451,14 +452,38 @@ function getOrBuildBlockTileSprite(skinId, colorIdx, cellSize, dpr, colorBlind) 
   roundedRectPath(ctx, fx, fy, s, s, r);
   ctx.lineWidth = Math.max(1.4, qSize * 0.05);
   ctx.strokeStyle =
-    skinId === 'block_wood' || skinId === 'block_gold_vault'
-      ? 'rgba(255, 230, 120, 0.9)'
+    skinId === 'block_wood' || skinId === 'block_gold_vault' || skinId === 'block_sovereign'
+      ? 'rgba(255, 230, 120, 0.92)'
       : skinId === 'block_emerald'
       ? 'rgba(0, 255, 157, 0.92)'
-      : skinId === 'block_nebula'
-      ? 'rgba(224, 140, 255, 0.92)'
+      : skinId === 'block_galaxy' || skinId === 'block_nebula'
+      ? 'rgba(224, 140, 255, 0.95)'
+      : skinId === 'block_crystal'
+      ? 'rgba(186, 230, 253, 0.96)'
+      : skinId === 'block_rainbow'
+      ? 'rgba(255, 255, 255, 0.96)'
       : 'rgba(255, 255, 255, 0.85)';
   ctx.stroke();
+
+  if (skinId === 'block_crystal') {
+    ctx.save();
+    roundedRectPath(ctx, fx, fy, s, s, r);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(224, 247, 255, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(fx + s, fy);
+    ctx.lineTo(fx + s * 0.45, fy + s);
+    ctx.lineTo(fx, fy + s * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  } else if (skinId === 'block_galaxy') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath();
+    ctx.arc(fx + s * 0.68, fy + s * 0.34, Math.max(1.2, qSize * 0.04), 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Holographic Corner Specular Glints
   ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
@@ -1344,6 +1369,10 @@ export class GameRenderer {
     this.ludoMetrics = null;
     this.cube2048Metrics = null;
     this.stateWarMetrics = null;
+    this.arrowMetrics = null;
+    this.reducedMotion = false;
+    this.graphicsQuality = 'high';
+    this.trailId = 'trail_standard';
 
     this.bgCacheCanvas = document.createElement('canvas');
     this.bgCacheKey = '';
@@ -1358,11 +1387,30 @@ export class GameRenderer {
     }));
   }
 
+  clearEffects() {
+    this.particles = [];
+    this.popups = [];
+    this.shockwaves = [];
+    this.beams = [];
+    this.unscrewRipples = [];
+    this.cellFlashes = [];
+    this.lastLayoutCount = -1;
+    this.screwMetrics = null;
+    this.candyMetrics = null;
+    this.blockMetrics = null;
+    this.flowMetrics = null;
+    this.ludoMetrics = null;
+    this.cube2048Metrics = null;
+    this.stateWarMetrics = null;
+    this.arrowMetrics = null;
+  }
+
   resize() {
     const cw = this.canvas.clientWidth;
     const ch = this.canvas.clientHeight;
     if (!cw || !ch) return;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.graphicsQuality === 'balanced' ? 1.5 : 2;
+    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.width = cw;
     this.height = ch;
     const targetW = Math.round(cw * this.dpr);
@@ -1380,6 +1428,7 @@ export class GameRenderer {
       this.ludoMetrics = null;
       this.cube2048Metrics = null;
       this.stateWarMetrics = null;
+      this.arrowMetrics = null;
     }
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
@@ -1877,6 +1926,10 @@ export class GameRenderer {
     }
     if (state.modeId === 'gunblaster') {
       this.renderGunBlasterMode(state, dt, timeSec);
+      return;
+    }
+    if (state.modeId === 'arrows') {
+      this.renderArrowEscapeMode(state, dt, timeSec);
       return;
     }
 
@@ -2903,6 +2956,10 @@ export class GameRenderer {
           ? '#2A180D'
           : skin.id === 'block_emerald'
           ? '#06261E'
+          : skin.id === 'block_galaxy'
+          ? '#090624'
+          : skin.id === 'block_crystal'
+          ? '#071F36'
           : 'rgba(10, 15, 36, 0.9)';
       bctx.fill();
       bctx.lineWidth = 3;
@@ -2911,6 +2968,12 @@ export class GameRenderer {
           ? 'rgba(255, 212, 38, 0.58)'
           : skin.id === 'block_emerald'
           ? 'rgba(0, 240, 134, 0.62)'
+          : skin.id === 'block_galaxy'
+          ? 'rgba(212, 56, 255, 0.66)'
+          : skin.id === 'block_crystal'
+          ? 'rgba(125, 211, 252, 0.68)'
+          : skin.id === 'block_rainbow'
+          ? 'rgba(255, 46, 166, 0.66)'
           : 'rgba(0, 212, 255, 0.58)';
       bctx.stroke();
 
@@ -2924,6 +2987,10 @@ export class GameRenderer {
             bctx.fillStyle = isDarkSq ? 'rgba(0,0,0,0.28)' : 'rgba(255,215,170,0.08)';
           } else if (skin.id === 'block_emerald') {
             bctx.fillStyle = isDarkSq ? 'rgba(0, 240, 134, 0.045)' : 'rgba(0, 240, 134, 0.1)';
+          } else if (skin.id === 'block_crystal') {
+            bctx.fillStyle = isDarkSq ? 'rgba(56, 189, 248, 0.06)' : 'rgba(186, 230, 253, 0.13)';
+          } else if (skin.id === 'block_galaxy') {
+            bctx.fillStyle = isDarkSq ? 'rgba(168, 85, 247, 0.06)' : 'rgba(255, 255, 255, 0.09)';
           } else {
             bctx.fillStyle = isDarkSq ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.08)';
           }
@@ -5813,8 +5880,13 @@ export class GameRenderer {
     const toPxX = (nx) => m.x + nx * m.w;
     const toPxY = (ny) => m.y + ny * m.h;
 
+    const shakeMag = !this.reducedMotion && state.screenShake > 0 ? state.screenShake * 7 : 0;
+    const shakeOx = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+    const shakeOy = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+
     // 1. Side-Scrolling Tactical Firing Range Arena
     ctx.save();
+    ctx.translate(shakeOx, shakeOy);
     roundedRectPath(ctx, m.x, m.y, m.w, m.h, 22);
     const rangeGrad = ctx.createLinearGradient(m.x, m.y, m.x + m.w, m.y + m.h);
     rangeGrad.addColorStop(0, skin.bgTop || '#06263B');
@@ -6231,30 +6303,39 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 8. Fiery Flame-Trailed Bullets & Shotgun Shells
+    // 8. Fiery Flame-Trailed Bullets & Shotgun Shells (respecting selected Trail cosmetic + Crits!)
+    const activeTrail = this.trailId || 'trail_standard';
     for (const b of state.bullets) {
       const bx = toPxX(b.x);
       const by = toPxY(b.y);
       const ang = Math.atan2(b.vy, b.vx);
       const isPlasma = b.kind === 'pierce' || weapon.gunModel === 'laser';
-      const bColor = isPlasma ? '#00F5E9' : b.kind === 'spread' ? '#38BDF8' : '#FFE600';
+      const isCrit = !!b.isCrit;
+      let bColor = isCrit ? '#FFE600' : isPlasma ? '#00F5E9' : b.kind === 'spread' ? '#38BDF8' : (weapon.bulletColor || '#FFE600');
+      let tailMid = isPlasma ? bColor : '#FF6B00';
+      if (activeTrail === 'trail_cyan') {
+        tailMid = '#00F5E9';
+      } else if (activeTrail === 'trail_rainbow') {
+        tailMid = b.id % 3 === 0 ? '#FF2EA6' : b.id % 3 === 1 ? '#00F5E9' : '#FFE600';
+      } else if (activeTrail === 'trail_gold' || isCrit) {
+        tailMid = '#FFE600';
+      }
 
       ctx.save();
       ctx.translate(bx, by);
       ctx.rotate(ang);
-      // Flame / Energy Tracer Tail
-      const tGrad = ctx.createLinearGradient(-28, 0, 8, 0);
+      const tLen = isCrit ? 32 : 26;
+      const tGrad = ctx.createLinearGradient(-tLen, 0, 8, 0);
       tGrad.addColorStop(0, 'rgba(255, 90, 0, 0)');
-      tGrad.addColorStop(0.5, isPlasma ? bColor : '#FF6B00');
+      tGrad.addColorStop(0.5, tailMid);
       tGrad.addColorStop(1, '#FFFFFF');
       ctx.fillStyle = tGrad;
-      roundedRectPath(ctx, -26, -3.5, 32, 7, 3.5);
+      roundedRectPath(ctx, -tLen, isCrit ? -4.2 : -3.5, tLen + 6, isCrit ? 8.4 : 7, 4);
       ctx.fill();
 
-      // Solid Bullet Tip / Red Shell Slug
       ctx.fillStyle = b.shellType === 'shotgun' ? '#EF4444' : bColor;
       ctx.beginPath();
-      ctx.ellipse(4, 0, 6.5, 3.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(4, 0, isCrit ? 7.6 : 6.5, isCrit ? 4 : 3.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
@@ -6365,7 +6446,296 @@ export class GameRenderer {
     ctx.fillText(gunCaption, w / 2, tipY + 12);
     ctx.restore();
 
+    // 13. Floating Damage Numbers (Crits & Hits)
+    if (Array.isArray(state.damagePopups)) {
+      for (const dp of state.damagePopups) {
+        const px = toPxX(dp.x);
+        const py = toPxY(dp.y);
+        const alpha = Math.max(0, Math.min(1, dp.life / dp.maxLife));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = dp.isCrit
+          ? '900 15px system-ui, -apple-system, sans-serif'
+          : '900 12px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = 'rgba(4, 10, 28, 0.88)';
+        const lbl = dp.isCrit ? `${dp.text}!` : dp.text;
+        ctx.strokeText(lbl, px, py);
+        ctx.fillStyle = dp.isCrit ? '#FFE600' : '#E0F7FF';
+        ctx.fillText(lbl, px, py);
+        ctx.restore();
+      }
+    }
+
     ctx.restore(); // end firing range clip
+    this.drawParticlesAndPopups(ctx);
+  }
+
+  computeArrowMetrics(gridSize = 4) {
+    const w = this.width;
+    const h = this.height;
+    const topBand = 46;
+    const bottomBand = 46;
+    const maxW = Math.min(430, w - 28);
+    const maxH = Math.max(200, h - topBand - bottomBand);
+    const side = Math.min(maxW, maxH);
+    const cellSize = side / Math.max(4, gridSize);
+    const x = (w - side) / 2;
+    const y = topBand + (maxH - side) / 2;
+    this.arrowMetrics = { x, y, side, cellSize, gridSize };
+    return this.arrowMetrics;
+  }
+
+  getArrowAtPoint(px, py, state) {
+    if (!state || !state.arrows) return null;
+    const m = this.computeArrowMetrics(state.size || 4);
+    const hitPad = 4;
+    for (const arrow of state.arrows) {
+      if (arrow.removed || arrow.flying) continue;
+      const ax = m.x + arrow.c * m.cellSize;
+      const ay = m.y + arrow.r * m.cellSize;
+      if (
+        px >= ax - hitPad &&
+        px <= ax + m.cellSize + hitPad &&
+        py >= ay - hitPad &&
+        py <= ay + m.cellSize + hitPad
+      ) {
+        return arrow;
+      }
+    }
+    return null;
+  }
+
+  renderArrowEscapeMode(state, dt, timeSec) {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const skin = getSkinById('arrows', state.skinId);
+    const size = state.size || 4;
+
+    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    const m = this.computeArrowMetrics(size);
+    this.updateParticlesAndPopups(dt);
+
+    const arrowPaletteBySkin = {
+      arrow_neon: ['#00F5E9', '#A855F7', '#38BDF8', '#00FF9D'],
+      arrow_rainbow: ['#FF1E56', '#FF9F1C', '#FFE600', '#00FF9D', '#00CCFF', '#D438FF'],
+      arrow_electric: ['#00E5FF', '#2962FF', '#7DD3FC', '#00F5E9'],
+      arrow_galaxy: ['#D438FF', '#818CF8', '#F472B6', '#38BDF8'],
+      arrow_gold: ['#FFE600', '#FFA200', '#FFF099', '#F59E0B'],
+    };
+    const pal = arrowPaletteBySkin[skin.id] || arrowPaletteBySkin.arrow_neon;
+
+    // 1. Top Arrow Status Pill (Remaining Arrows + Mistakes / Hearts)
+    ctx.save();
+    const pillW = Math.min(340, w - 28);
+    const pillH = 30;
+    const pillX = (w - pillW) / 2;
+    const pillY = Math.max(8, m.y - 40);
+    roundedRectPath(ctx, pillX, pillY, pillW, pillH, 15);
+    ctx.fillStyle = 'rgba(7, 13, 36, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = `${skin.accent || '#00F5E9'}66`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#00F5E9';
+    ctx.fillText(`LEFT ${state.remainingCount}/${state.totalCount}`, pillX + 14, pillY + pillH / 2);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = state.combo >= 3 ? '#FFE600' : 'rgba(226, 240, 255, 0.9)';
+    ctx.fillText(
+      state.combo >= 2 ? `COMBO X${state.combo}` : `MOVES ${state.moves}`,
+      w / 2,
+      pillY + pillH / 2
+    );
+
+    // Draw mistake hearts/shields on the right
+    const maxLives = state.maxMistakes || 3;
+    const livesLeft = Math.max(0, maxLives - (state.mistakes || 0));
+    for (let i = 0; i < maxLives; i++) {
+      const lx = pillX + pillW - 18 - i * 16;
+      const ly = pillY + pillH / 2;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 5.2, 0, Math.PI * 2);
+      ctx.fillStyle = i < livesLeft ? '#00FF9D' : 'rgba(255, 30, 86, 0.28)';
+      ctx.fill();
+      ctx.strokeStyle = i < livesLeft ? '#FFFFFF' : 'rgba(255, 30, 86, 0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Board Outer Bezel & Subtle Cell Sockets
+    ctx.save();
+    roundedRectPath(ctx, m.x - 10, m.y - 10, m.side + 20, m.side + 20, 22);
+    ctx.fillStyle =
+      skin.id === 'arrow_gold'
+        ? 'rgba(28, 17, 4, 0.9)'
+        : skin.id === 'arrow_galaxy'
+        ? 'rgba(11, 6, 36, 0.9)'
+        : 'rgba(8, 14, 38, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = `${skin.accent || '#00F5E9'}77`;
+    ctx.stroke();
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const sx = m.x + c * m.cellSize + 3;
+        const sy = m.y + r * m.cellSize + 3;
+        const sw = m.cellSize - 6;
+        roundedRectPath(ctx, sx, sy, sw, sw, Math.max(7, m.cellSize * 0.18));
+        ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.075)';
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 3. Draw Blocked Ray Flash if Player Tapped a Blocked Arrow
+    if (state.blockedRayFlash && state.blockedRayFlash.timer > 0) {
+      const bf = state.blockedRayFlash;
+      const alpha = Math.min(1, bf.timer / 0.45);
+      const x1 = m.x + (bf.fromC + 0.5) * m.cellSize;
+      const y1 = m.y + (bf.fromR + 0.5) * m.cellSize;
+      const x2 = m.x + (bf.toC + 0.5) * m.cellSize;
+      const y2 = m.y + (bf.toR + 0.5) * m.cellSize;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#FF1E56';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x2, y2, m.cellSize * 0.42, 0, Math.PI * 2);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Draw Every Active & Flying Neon Arrow Tile
+    for (const arrow of state.arrows) {
+      if (arrow.removed) continue;
+      const dirDef = ARROW_DIRS[arrow.dir] || ARROW_DIRS.R;
+      const color = pal[arrow.colorIdx % pal.length];
+      const pad = Math.max(4, m.cellSize * 0.08);
+      const tileSize = m.cellSize - pad * 2;
+      const shakeOff = arrow.shakeTimer > 0 && !this.reducedMotion
+        ? Math.sin(arrow.shakeTimer * 48) * 5
+        : 0;
+      const flyOffX = arrow.flying ? arrow.flyOffset * dirDef.dc * m.side * 0.95 : 0;
+      const flyOffY = arrow.flying ? arrow.flyOffset * dirDef.dr * m.side * 0.95 : 0;
+      const cx = m.x + (arrow.c + 0.5) * m.cellSize + shakeOff + flyOffX;
+      const cy = m.y + (arrow.r + 0.5) * m.cellSize + flyOffY;
+      const isHinted = state.hintArrowId === arrow.id;
+
+      ctx.save();
+      ctx.globalAlpha = arrow.flying ? Math.max(0, 1 - arrow.flyOffset * 0.85) : 1;
+
+      if (arrow.flying && arrow.flyOffset > 0.02) {
+        // Luminous streak behind flying arrow
+        const tx = cx - dirDef.dc * m.cellSize * 0.85;
+        const ty = cy - dirDef.dr * m.cellSize * 0.85;
+        const tGrad = ctx.createLinearGradient(tx, ty, cx, cy);
+        tGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        tGrad.addColorStop(1, color);
+        ctx.strokeStyle = tGrad;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = tileSize * 0.36;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+      }
+
+      ctx.translate(cx, cy);
+      // 3D Rounded Neon Tile Base
+      roundedRectPath(ctx, -tileSize / 2, -tileSize / 2 + 3, tileSize, tileSize, Math.max(8, tileSize * 0.24));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fill();
+
+      roundedRectPath(ctx, -tileSize / 2, -tileSize / 2, tileSize, tileSize, Math.max(8, tileSize * 0.24));
+      const tileGrad = ctx.createLinearGradient(0, -tileSize / 2, 0, tileSize / 2);
+      tileGrad.addColorStop(0, 'rgba(26, 36, 78, 0.96)');
+      tileGrad.addColorStop(1, 'rgba(10, 15, 38, 0.98)');
+      ctx.fillStyle = tileGrad;
+      ctx.fill();
+
+      ctx.lineWidth = isHinted ? 3 : 2;
+      ctx.strokeStyle = arrow.shakeTimer > 0
+        ? '#FF1E56'
+        : isHinted
+        ? '#00FF9D'
+        : color;
+      ctx.stroke();
+
+      if (isHinted) {
+        const pulse = 0.5 + 0.5 * Math.sin(timeSec * 8);
+        roundedRectPath(
+          ctx,
+          -tileSize / 2 - 4,
+          -tileSize / 2 - 4,
+          tileSize + 8,
+          tileSize + 8,
+          Math.max(10, tileSize * 0.28)
+        );
+        ctx.strokeStyle = `rgba(0, 255, 157, ${(0.4 + pulse * 0.55).toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+
+      // Rotated 3D Neon Arrow Vector inside tile
+      ctx.rotate(dirDef.angle);
+      const arm = tileSize * 0.28;
+      ctx.strokeStyle = arrow.shakeTimer > 0 ? '#FF1E56' : color;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(3.2, tileSize * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(-arm * 0.95, 0);
+      ctx.lineTo(arm * 0.85, 0);
+      ctx.moveTo(arm * 0.22, -arm * 0.65);
+      ctx.lineTo(arm * 0.92, 0);
+      ctx.lineTo(arm * 0.22, arm * 0.65);
+      ctx.stroke();
+
+      // White specular highlight center on arrow shaft
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = Math.max(1.3, tileSize * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(-arm * 0.68, 0);
+      ctx.lineTo(arm * 0.62, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // 5. Bottom Hint Caption Pill
+    ctx.save();
+    const footW = Math.min(280, w - 36);
+    const footY = Math.min(h - 30, m.y + m.side + 16);
+    roundedRectPath(ctx, w / 2 - footW / 2, footY, footW, 22, 11);
+    ctx.fillStyle = 'rgba(6, 12, 32, 0.78)';
+    ctx.fill();
+    ctx.fillStyle = 'rgba(226, 240, 255, 0.88)';
+    ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      state.isDailyChallenge ? 'DAILY CHALLENGE • Tap Clear Arrows!' : 'Tap Any Unblocked Arrow to Escape',
+      w / 2,
+      footY + 11
+    );
+    ctx.restore();
+
     this.drawParticlesAndPopups(ctx);
   }
 }
@@ -6807,6 +7177,50 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
       GameRenderer.prototype.drawGunWeaponSilhouette(ctx, gunModel, bodyMain, '#FFFFFF', '#0B173D', dummyFlash);
     }
     ctx.restore();
+    return;
+  }
+
+  if (modeId === 'arrows') {
+    const pal =
+      skin.id === 'arrow_gold'
+        ? ['#FFE600', '#FFA200', '#FFF099', '#F59E0B']
+        : skin.id === 'arrow_rainbow'
+        ? ['#FF1E56', '#00FF9D', '#00CCFF', '#D438FF']
+        : ['#00F5E9', '#38BDF8', '#A855F7', '#00FF9D'];
+    const cell = Math.min(w * 0.26, h * 0.34, 30);
+    const gap = 6;
+    const ox = w / 2 - (cell * 2 + gap) / 2;
+    const oy = h / 2 - (cell * 2 + gap) / 2;
+    const dirs = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    for (let i = 0; i < 4; i++) {
+      const r = Math.floor(i / 2);
+      const c = i % 2;
+      const bounce = i === 1 ? Math.sin(timeSec * 3.6) * 3.5 : 0;
+      const cx = ox + c * (cell + gap) + cell / 2;
+      const cy = oy + r * (cell + gap) + cell / 2 + bounce;
+      ctx.save();
+      ctx.translate(cx, cy);
+      roundedRectPath(ctx, -cell / 2, -cell / 2, cell, cell, 7);
+      ctx.fillStyle = 'rgba(12, 18, 48, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = pal[i];
+      ctx.stroke();
+      ctx.rotate(dirs[i]);
+      const arm = cell * 0.26;
+      ctx.strokeStyle = pal[i];
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-arm, 0);
+      ctx.lineTo(arm * 0.85, 0);
+      ctx.moveTo(arm * 0.2, -arm * 0.6);
+      ctx.lineTo(arm * 0.9, 0);
+      ctx.lineTo(arm * 0.2, arm * 0.6);
+      ctx.stroke();
+      ctx.restore();
+    }
     return;
   }
 

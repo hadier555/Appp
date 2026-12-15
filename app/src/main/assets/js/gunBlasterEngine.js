@@ -1,4 +1,4 @@
-// 60 FPS Shoot the Box: Gun Game Simulation Engine (Side-View Left-to-Right, pure JS, zero DOM dependencies)
+// 60 FPS Shoot the Box: Gun Game Simulation Engine (Rewritten Side-View Left-to-Right, Zero-Crash Queue Physics)
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -29,6 +29,7 @@ export const DEFAULT_WEAPON_SPEC = {
   fireRateMult: 1.0,
   magSize: 12,
   reloadSec: 0.68,
+  critChance: 0.12,
   pellets: 1,
   pierce: 0,
   shellType: 'brass',
@@ -36,13 +37,13 @@ export const DEFAULT_WEAPON_SPEC = {
 };
 
 export function getGunLevelConfig(level) {
-  const lvl = Math.max(1, Math.floor(level));
+  const lvl = Math.max(1, Math.floor(Number(level) || 1));
   if (lvl === 1) {
     return {
       targetCrates: 10,
       targetScore: 220,
-      baseSpeed: 0.036,
-      spawnInterval: 1.45,
+      baseSpeed: 0.034,
+      spawnInterval: 1.42,
       maxOnScreen: 7,
       baseHp: 2,
       hasBoss: false,
@@ -52,39 +53,39 @@ export function getGunLevelConfig(level) {
   }
   if (lvl === 2) {
     return {
-      targetCrates: 16,
-      targetScore: 440,
-      baseSpeed: 0.044,
+      targetCrates: 15,
+      targetScore: 420,
+      baseSpeed: 0.041,
       spawnInterval: 1.24,
       maxOnScreen: 9,
       baseHp: 3,
       hasBoss: false,
-      missionTitle: 'Smash 16 Armored & Mystery Crates',
+      missionTitle: 'Smash 15 Armored & Mystery Crates',
       difficultyLabel: 'Medium',
     };
   }
   if (lvl === 3) {
     return {
-      targetCrates: 22,
-      targetScore: 700,
-      baseSpeed: 0.052,
+      targetCrates: 20,
+      targetScore: 680,
+      baseSpeed: 0.048,
       spawnInterval: 1.08,
-      maxOnScreen: 11,
+      maxOnScreen: 10,
       baseHp: 4,
       hasBoss: true,
-      missionTitle: 'Clear 22 Crates + Neon Boss Cube',
+      missionTitle: 'Clear 20 Crates + Neon Boss Cube',
       difficultyLabel: 'Hard',
     };
   }
   const hasBoss = lvl % 3 === 0;
-  const targetCrates = Math.min(48, 22 + Math.floor((lvl - 3) * 1.4));
+  const targetCrates = Math.min(46, 20 + Math.floor((lvl - 3) * 1.35));
   return {
     targetCrates,
-    targetScore: 700 + (lvl - 3) * 135,
-    baseSpeed: Math.min(0.082, 0.053 + (lvl - 3) * 0.0014),
-    spawnInterval: Math.max(0.7, 1.08 - (lvl - 3) * 0.014),
-    maxOnScreen: Math.min(15, 11 + Math.floor((lvl - 3) / 4)),
-    baseHp: Math.min(16, 4 + Math.floor((lvl - 3) / 2.4)),
+    targetScore: 680 + (lvl - 3) * 130,
+    baseSpeed: Math.min(0.08, 0.049 + (lvl - 3) * 0.0013),
+    spawnInterval: Math.max(0.68, 1.08 - (lvl - 3) * 0.013),
+    maxOnScreen: Math.min(14, 10 + Math.floor((lvl - 3) / 4)),
+    baseHp: Math.min(18, 4 + Math.floor((lvl - 3) / 2.4)),
     hasBoss,
     missionTitle: hasBoss ? `Blast ${targetCrates} Crates + Boss` : `Blast ${targetCrates} Crates`,
     difficultyLabel: lvl >= 6 ? 'Extreme' : 'Hard',
@@ -96,21 +97,36 @@ function nextRand(state) {
   return state.rngSeed / 4294967296;
 }
 
-function makeCrate(state, forceType = null, customX = 1.07, customY = null) {
+function createEmptyEvents() {
+  return {
+    shotFired: false,
+    reloadStarted: false,
+    hits: 0,
+    crits: 0,
+    damagePopups: [],
+    destroyed: [],
+    tntBoom: 0,
+    coinBurst: 0,
+    powerUp: null,
+    wonNow: false,
+    lostNow: false,
+  };
+}
+
+function makeCrate(state, forceType = null, customX = 1.06, customY = null) {
   const cfg = state.config;
   const r = nextRand(state);
   let type = forceType;
   if (!type) {
     if (r < 0.12) type = 'tnt';
     else if (r < 0.25) type = 'mystery';
-    else if (r < 0.35) type = 'chest';
-    else if (r < 0.48 && state.level >= 2) type = 'starvault';
-    else if (r < 0.68 && state.level >= 2) type = 'steel';
+    else if (r < 0.36) type = 'chest';
+    else if (r < 0.5 && state.level >= 2) type = 'starvault';
+    else if (r < 0.7 && state.level >= 2) type = 'steel';
     else type = 'wood';
   }
 
   const isBoss = type === 'boss';
-  // Crates in side-view lane layout (portrait aspect ~0.68, so normalized w/h tuned to square-ish boxes)
   const w = isBoss ? 0.2 : type === 'steel' || type === 'starvault' ? 0.145 : 0.135;
   const h = isBoss ? 0.145 : type === 'steel' || type === 'starvault' ? 0.1 : 0.094;
   const minY = h * 0.5 + 0.13;
@@ -127,12 +143,13 @@ function makeCrate(state, forceType = null, customX = 1.07, customY = null) {
   else if (type === 'boss') hp = Math.max(12, cfg.baseHp * 5 + state.level * 2);
 
   const speedMult = isBoss
-    ? 0.55
+    ? 0.52
     : type === 'starvault' || type === 'steel'
-    ? 0.85
+    ? 0.84
     : type === 'mystery' || type === 'chest'
-    ? 1.05
+    ? 1.04
     : 1.0;
+
   const points =
     isBoss
       ? 180
@@ -167,22 +184,28 @@ function makeCrate(state, forceType = null, customX = 1.07, customY = null) {
   };
 }
 
-export function applyGunWeaponProfile(state, weaponSpec = null) {
+export function applyGunWeaponProfile(state, weaponSpec = null, weaponUpgradeLevel = 0) {
   const spec = weaponSpec || DEFAULT_WEAPON_SPEC;
+  const wLv = Math.max(0, Math.min(5, Math.floor(Number(weaponUpgradeLevel) || 0)));
   const prevMax = state.maxAmmo || 12;
-  const newMax = Math.max(6, Math.round(spec.magSize || 12));
+  const newMax = Math.max(6, Math.round((spec.magSize || 12) + wLv * 2));
+  const upgradeDmgMult = 1 + wLv * 0.12;
+  const upgradeRateMult = 1 + wLv * 0.07;
+
   state.weapon = {
     id: spec.id || 'gun_neon',
     name: spec.name || 'Pistol',
     gunModel: spec.gunModel || 'pistol',
-    damageMult: Number.isFinite(spec.damageMult) ? spec.damageMult : 1.0,
-    fireRateMult: Number.isFinite(spec.fireRateMult) ? spec.fireRateMult : 1.0,
+    damageMult: (Number.isFinite(spec.damageMult) ? spec.damageMult : 1.0) * upgradeDmgMult,
+    fireRateMult: (Number.isFinite(spec.fireRateMult) ? spec.fireRateMult : 1.0) * upgradeRateMult,
     magSize: newMax,
-    reloadSec: Number.isFinite(spec.reloadSec) ? spec.reloadSec : 0.68,
+    reloadSec: Math.max(0.28, (Number.isFinite(spec.reloadSec) ? spec.reloadSec : 0.68) * (1 - wLv * 0.05)),
+    critChance: Math.min(0.45, (Number.isFinite(spec.critChance) ? spec.critChance : 0.14) + wLv * 0.02),
     pellets: Math.max(1, Math.round(spec.pellets || 1)),
     pierce: Math.max(0, Math.round(spec.pierce || 0)),
     shellType: spec.shellType || 'brass',
     bulletColor: spec.bulletColor || '#38BDF8',
+    weaponLevel: wLv + 1,
   };
   state.maxAmmo = newMax;
   if (!Number.isFinite(state.ammo) || state.ammo > newMax || state.ammo === prevMax) {
@@ -191,27 +214,29 @@ export function applyGunWeaponProfile(state, weaponSpec = null) {
   state.reloadDuration = state.weapon.reloadSec;
 }
 
-export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = null) {
-  const cfg = getGunLevelConfig(level);
-  const rng = mulberry32(77319 + level * 4999);
+export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = null, weaponUpgradeLevel = 0) {
+  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
+  const cfg = getGunLevelConfig(safeLevel);
+  const rng = mulberry32(77319 + safeLevel * 4999);
   const spec = weaponSpec || DEFAULT_WEAPON_SPEC;
   const maxAmmo = Math.max(6, Math.round(spec.magSize || 12));
 
   const state = {
-    level,
+    level: safeLevel,
     config: cfg,
-    rngSeed: (level * 134775813 + 77319) >>> 0,
+    rngSeed: (safeLevel * 134775813 + 77319) >>> 0,
     nextId: 1,
-    // Left-to-Right Side-Scrolling Shoot the Box coordinates:
     gunX: 0.155,
     gunY: 0.54,
     dangerX: 0.255,
-    aimAngle: 0, // 0 rad = firing straight RIGHT
+    aimAngle: 0,
     firing: false,
     fireCooldown: 0,
     recoil: 0,
     muzzleFlash: 0,
-    gunPowerLevel: gunPowerUpgradeLevel,
+    screenShake: 0,
+    gunPowerLevel: Math.max(0, Number(gunPowerUpgradeLevel) || 0),
+    damageBoostMult: 1.0,
     weapon: null,
     ammo: maxAmmo,
     maxAmmo,
@@ -233,13 +258,14 @@ export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = n
     score: 0,
     combo: 0,
     comboTimer: 0,
+    maxCombo: 0,
     won: false,
     lost: false,
   };
 
-  applyGunWeaponProfile(state, spec);
+  applyGunWeaponProfile(state, spec, weaponUpgradeLevel);
 
-  // Seed initial formation of 3 incoming crates on the RIGHT so player shoots rightward immediately
+  // Seed initial formation of 3 incoming crates on the RIGHT
   const startXs = [0.64, 0.79, 0.92];
   const startYs = [0.3, 0.54, 0.75];
   for (let i = 0; i < startXs.length; i++) {
@@ -254,17 +280,20 @@ export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = n
 export function fireGunRound(state) {
   const weapon = state.weapon || DEFAULT_WEAPON_SPEC;
   const powerUpgrade = 1 + (state.gunPowerLevel || 0) * 0.14;
-  const gunDmg = weapon.damageMult || 1.0;
-  const dmg = (state.powerUp === 'pierce' ? 1.85 : 1) * powerUpgrade * gunDmg;
-  const baseAng = state.aimAngle;
+  const boostMult = state.damageBoostMult || 1.0;
+  const gunDmg = (weapon.damageMult || 1.0) * boostMult;
+  const isCrit = nextRand(state) < (weapon.critChance || 0.14);
+  const dmg = (state.powerUp === 'pierce' ? 1.85 : 1) * powerUpgrade * gunDmg * (isCrit ? 1.75 : 1);
+  const baseAng = state.aimAngle || 0;
+  const model = weapon.gunModel || 'pistol';
   const longModel =
-    weapon.gunModel.startsWith('ak') ||
-    weapon.gunModel === 'sniper' ||
-    weapon.gunModel === 'm4a1' ||
-    weapon.gunModel === 'scar' ||
-    weapon.gunModel === 'shotgun' ||
-    weapon.gunModel === 'minigun' ||
-    weapon.gunModel === 'laser';
+    model.startsWith('ak') ||
+    model === 'sniper' ||
+    model === 'm4a1' ||
+    model === 'scar' ||
+    model === 'shotgun' ||
+    model === 'minigun' ||
+    model === 'laser';
   const barrelLen = longModel ? 0.1 : 0.08;
   const mx = state.gunX + Math.cos(baseAng) * barrelLen;
   const my = state.gunY + Math.sin(baseAng) * barrelLen;
@@ -272,55 +301,63 @@ export function fireGunRound(state) {
   let angles = [baseAng];
   const pellets = weapon.pellets || 1;
   if (state.powerUp === 'spread') {
-    angles = pellets >= 3
-      ? [baseAng - 0.18, baseAng - 0.07, baseAng, baseAng + 0.07, baseAng + 0.18]
-      : [baseAng - 0.14, baseAng, baseAng + 0.14];
+    angles =
+      pellets >= 3
+        ? [baseAng - 0.18, baseAng - 0.07, baseAng, baseAng + 0.07, baseAng + 0.18]
+        : [baseAng - 0.14, baseAng, baseAng + 0.14];
   } else if (pellets === 3) {
     angles = [baseAng - 0.11, baseAng, baseAng + 0.11];
   } else if (pellets === 2) {
     angles = [baseAng - 0.045, baseAng + 0.045];
   }
 
-  const speed = state.powerUp === 'pierce' || weapon.gunModel === 'sniper' ? 1.62 : 1.28;
+  const speed = state.powerUp === 'pierce' || model === 'sniper' ? 1.62 : 1.3;
   const basePierce = (weapon.pierce || 0) + (state.powerUp === 'pierce' ? 2 : 0);
   const shellStyle = weapon.shellType || 'brass';
 
-  for (const ang of angles) {
-    state.bullets.push({
-      id: state.nextId++,
-      x: mx,
-      y: my,
-      vx: Math.cos(ang) * speed,
-      vy: Math.sin(ang) * speed,
-      damage: dmg,
-      pierceLeft: basePierce,
-      kind: state.powerUp || 'normal',
-      shellType: shellStyle,
-      color: weapon.bulletColor || '#38BDF8',
-      hitIds: new Set(),
-    });
+  if (state.bullets.length < 120) {
+    for (const ang of angles) {
+      state.bullets.push({
+        id: state.nextId++,
+        x: mx,
+        y: my,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        damage: dmg,
+        isCrit,
+        pierceLeft: basePierce,
+        kind: state.powerUp || 'normal',
+        shellType: shellStyle,
+        color: isCrit ? '#FFE600' : weapon.bulletColor || '#38BDF8',
+        hitIds: new Set(),
+      });
+    }
   }
 
-  // Eject rotating brass casing (or red shotgun shell!) upwards/left
-  const ejectAng = baseAng - Math.PI * 0.65 + (nextRand(state) - 0.5) * 0.35;
-  const ejectSpd = 0.18 + nextRand(state) * 0.12;
-  state.casings.push({
-    x: state.gunX + Math.cos(baseAng) * 0.02,
-    y: state.gunY + Math.sin(baseAng) * 0.02,
-    vx: Math.cos(ejectAng) * ejectSpd,
-    vy: Math.sin(ejectAng) * ejectSpd - 0.14,
-    rot: nextRand(state) * Math.PI * 2,
-    vRot: (nextRand(state) - 0.5) * 20,
-    isShotgunShell: shellStyle === 'shotgun',
-    life: 0.72,
-  });
+  // Cap casings cleanly for low-end Android phones
+  if (state.casings.length < 48) {
+    const ejectAng = baseAng - Math.PI * 0.65 + (nextRand(state) - 0.5) * 0.35;
+    const ejectSpd = 0.18 + nextRand(state) * 0.12;
+    state.casings.push({
+      x: state.gunX + Math.cos(baseAng) * 0.02,
+      y: state.gunY + Math.sin(baseAng) * 0.02,
+      vx: Math.cos(ejectAng) * ejectSpd,
+      vy: Math.sin(ejectAng) * ejectSpd - 0.14,
+      rot: nextRand(state) * Math.PI * 2,
+      vRot: (nextRand(state) - 0.5) * 20,
+      isShotgunShell: shellStyle === 'shotgun',
+      life: 0.7,
+    });
+  }
 
   state.recoil = 1.0;
   state.muzzleFlash = 1.0;
 }
 
 function spawnCoinBurst(state, x, y, count) {
-  for (let i = 0; i < count; i++) {
+  if (state.coinParticles.length >= 48) return;
+  const cap = Math.min(count, 48 - state.coinParticles.length);
+  for (let i = 0; i < cap; i++) {
     const ang = -Math.PI * 0.5 + (nextRand(state) - 0.5) * Math.PI * 1.4;
     const spd = 0.16 + nextRand(state) * 0.24;
     state.coinParticles.push({
@@ -330,15 +367,14 @@ function spawnCoinBurst(state, x, y, count) {
       vy: Math.sin(ang) * spd - 0.15,
       r: 0.017 + nextRand(state) * 0.008,
       spin: nextRand(state) * Math.PI * 2,
-      life: 0.75 + nextRand(state) * 0.25,
-      maxLife: 1.0,
+      life: 0.72 + nextRand(state) * 0.22,
+      maxLife: 0.94,
     });
   }
 }
 
 function applyPowerUp(state, kind, events) {
   if (kind === 'shield') {
-    // Shield shockwave pushes every incoming crate back rightwards away from the defense line!
     for (const cr of state.crates) {
       cr.x = Math.min(0.95, cr.x + 0.22);
       cr.knockVx = 0.18;
@@ -355,114 +391,121 @@ function applyPowerUp(state, kind, events) {
   events.powerUp = kind;
 }
 
-function detonateCrate(state, crate, events) {
-  state.cratesDestroyed += 1;
-  state.combo = state.comboTimer > 0 ? state.combo + 1 : 1;
-  state.comboTimer = 2.6;
-  const comboBonus = Math.min(40, (state.combo - 1) * 5);
-  state.score += crate.points + comboBonus;
+// Safe iterative queue-based crate detonation (never mutates array while caller iterates, never infinite-loops)
+function detonateCratesQueue(state, initialCrates, events) {
+  const queue = initialCrates.slice();
+  const detonatedIds = new Set();
 
-  const isChestOrBoss = crate.type === 'chest' || crate.type === 'boss' || crate.type === 'starvault';
-  events.destroyed.push({
-    x: crate.x,
-    y: crate.y,
-    type: crate.type,
-    points: crate.points + comboBonus,
-    isCoinBurst: isChestOrBoss,
-  });
+  while (queue.length > 0) {
+    const crate = queue.shift();
+    if (!crate || detonatedIds.has(crate.id)) continue;
+    detonatedIds.add(crate.id);
 
-  // 3D wood/metal splinters matching crate palette
-  const cStyle = GUN_CRATE_TYPES[crate.type] || GUN_CRATE_TYPES.wood;
-  const count = crate.type === 'boss' ? 20 : 12;
-  for (let i = 0; i < count; i++) {
-    const ang = nextRand(state) * Math.PI * 2;
-    const spd = 0.18 + nextRand(state) * 0.36;
-    state.splinters.push({
-      x: crate.x + (nextRand(state) - 0.5) * crate.w * 0.6,
-      y: crate.y + (nextRand(state) - 0.5) * crate.h * 0.6,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - 0.12,
-      size: 0.015 + nextRand(state) * 0.017,
-      rot: nextRand(state) * Math.PI * 2,
-      vRot: (nextRand(state) - 0.5) * 16,
-      color: i % 2 === 0 ? cStyle.hex : cStyle.light,
-      life: 0.65 + nextRand(state) * 0.25,
-      maxLife: 0.9,
-    });
-  }
+    state.cratesDestroyed += 1;
+    state.combo = state.comboTimer > 0 ? state.combo + 1 : 1;
+    state.comboTimer = 2.6;
+    if (state.combo > (state.maxCombo || 0)) {
+      state.maxCombo = state.combo;
+    }
+    const comboBonus = Math.min(40, (state.combo - 1) * 5);
+    const pts = (crate.points || 22) + comboBonus;
+    state.score += pts;
 
-  // Celebratory gold coin bursts
-  if (crate.type === 'boss') {
-    spawnCoinBurst(state, crate.x, crate.y, 12);
-    events.coinBurst += 1;
-  } else if (crate.type === 'chest') {
-    spawnCoinBurst(state, crate.x, crate.y, 8);
-    events.coinBurst += 1;
-  } else if (crate.type === 'starvault' || state.combo % 4 === 0) {
-    spawnCoinBurst(state, crate.x, crate.y, 5);
-  }
-
-  // Drop floating power-up orb from Mystery Cubes & Star Vaults (drifting left toward gun!)
-  if (crate.type === 'mystery' || crate.type === 'starvault') {
-    const kinds = ['spread', 'rapid', 'pierce', 'shield', 'magnet'];
-    const kind = kinds[Math.floor(nextRand(state) * kinds.length)];
-    state.pickups.push({
-      id: state.nextId++,
+    const isChestOrBoss = crate.type === 'chest' || crate.type === 'boss' || crate.type === 'starvault';
+    events.destroyed.push({
       x: crate.x,
       y: crate.y,
-      vx: -0.17,
-      kind,
-      pulse: 0,
+      type: crate.type,
+      points: pts,
+      isCoinBurst: isChestOrBoss,
     });
-  }
 
-  // TNT Chain Explosion!
-  if (crate.type === 'tnt') {
-    state.blasts.push({ x: crate.x, y: crate.y, r: 0.26, progress: 0 });
-    events.tntBoom += 1;
-    const blastR = 0.26;
-    const survivors = [];
-    const alsoDetonate = [];
-    for (const other of state.crates) {
-      if (other.id === crate.id) continue;
-      if (Math.hypot(other.x - crate.x, other.y - crate.y) <= blastR) {
-        other.hp -= 6;
-        other.hitFlash = 1;
-        if (other.hp <= 0) alsoDetonate.push(other);
-        else survivors.push(other);
-      } else {
-        survivors.push(other);
+    const cStyle = GUN_CRATE_TYPES[crate.type] || GUN_CRATE_TYPES.wood;
+    const count = crate.type === 'boss' ? 16 : 10;
+    const availSplinters = Math.max(0, 72 - state.splinters.length);
+    const emitCount = Math.min(count, availSplinters);
+    for (let i = 0; i < emitCount; i++) {
+      const ang = nextRand(state) * Math.PI * 2;
+      const spd = 0.18 + nextRand(state) * 0.36;
+      state.splinters.push({
+        x: crate.x + (nextRand(state) - 0.5) * crate.w * 0.6,
+        y: crate.y + (nextRand(state) - 0.5) * crate.h * 0.6,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.12,
+        size: 0.015 + nextRand(state) * 0.016,
+        rot: nextRand(state) * Math.PI * 2,
+        vRot: (nextRand(state) - 0.5) * 16,
+        color: i % 2 === 0 ? cStyle.hex : cStyle.light,
+        life: 0.62 + nextRand(state) * 0.22,
+        maxLife: 0.84,
+      });
+    }
+
+    if (crate.type === 'boss') {
+      spawnCoinBurst(state, crate.x, crate.y, 12);
+      events.coinBurst += 1;
+      state.screenShake = Math.max(state.screenShake || 0, 0.7);
+    } else if (crate.type === 'chest') {
+      spawnCoinBurst(state, crate.x, crate.y, 8);
+      events.coinBurst += 1;
+    } else if (crate.type === 'starvault' || state.combo % 4 === 0) {
+      spawnCoinBurst(state, crate.x, crate.y, 5);
+    }
+
+    if (crate.type === 'mystery' || crate.type === 'starvault') {
+      const kinds = ['spread', 'rapid', 'pierce', 'shield', 'magnet'];
+      const kind = kinds[Math.floor(nextRand(state) * kinds.length)];
+      state.pickups.push({
+        id: state.nextId++,
+        x: crate.x,
+        y: crate.y,
+        vx: -0.17,
+        kind,
+        pulse: 0,
+      });
+    }
+
+    if (crate.type === 'tnt') {
+      state.blasts.push({ x: crate.x, y: crate.y, r: 0.26, progress: 0 });
+      state.screenShake = Math.max(state.screenShake || 0, 0.55);
+      events.tntBoom += 1;
+      const blastR = 0.26;
+      for (const other of state.crates) {
+        if (!other || detonatedIds.has(other.id) || other.hp <= 0) continue;
+        if (Math.hypot((other.x + (other.knockX || 0)) - crate.x, other.y - crate.y) <= blastR) {
+          other.hp -= 6;
+          other.hitFlash = 1;
+          other.wobble = 1;
+          if (other.hp <= 0) {
+            queue.push(other);
+          }
+        }
       }
     }
-    state.crates = survivors;
-    for (const chained of alsoDetonate) {
-      detonateCrate(state, chained, events);
-    }
+  }
+
+  // Filter out all destroyed/detonated crates safely in ONE pass
+  if (detonatedIds.size > 0) {
+    state.crates = state.crates.filter((c) => c && c.hp > 0 && !detonatedIds.has(c.id));
   }
 }
 
 export function triggerGunAirStrike(state) {
-  const events = {
-    shotFired: false,
-    reloadStarted: false,
-    hits: 0,
-    destroyed: [],
-    tntBoom: 0,
-    coinBurst: 0,
-    powerUp: null,
-    wonNow: false,
-    lostNow: false,
-  };
-  // Blast up to 5 crates closest to the left Defense Line
+  const events = createEmptyEvents();
+  if (!state || state.won || state.lost) return events;
+
   state.crates.sort((a, b) => a.x - b.x);
-  const toClear = state.crates.splice(0, Math.min(5, state.crates.length));
+  const toClear = state.crates.slice(0, Math.min(5, state.crates.length));
   for (const c of toClear) {
+    c.hp = 0;
     state.blasts.push({ x: c.x, y: c.y, r: 0.2, progress: 0 });
-    detonateCrate(state, c, events);
   }
+  detonateCratesQueue(state, toClear, events);
+
   state.ammo = state.maxAmmo;
   state.reloadTimer = 0;
   if (state.cratesDestroyed >= state.config.targetCrates) {
+    state.score = Math.max(state.score, state.config.targetScore);
     state.won = true;
     events.wonNow = true;
   }
@@ -470,34 +513,30 @@ export function triggerGunAirStrike(state) {
 }
 
 export function reviveGunPlayer(state) {
-  state.crates = state.crates.filter((c) => c.x > 0.52);
+  if (!state) return;
+  state.crates = (state.crates || []).filter((c) => c && c.x > 0.52);
   for (const c of state.crates) {
     c.x = Math.min(0.94, c.x + 0.18);
+    c.knockX = 0;
+    c.knockVx = 0;
   }
   state.ammo = state.maxAmmo;
   state.reloadTimer = 0;
+  state.firing = false;
   state.powerUp = 'spread';
   state.powerUpTimer = 8;
   state.lost = false;
 }
 
-export function stepGunSimulation(state, dt) {
-  const events = {
-    shotFired: false,
-    reloadStarted: false,
-    hits: 0,
-    destroyed: [],
-    tntBoom: 0,
-    coinBurst: 0,
-    powerUp: null,
-    wonNow: false,
-    lostNow: false,
-  };
-  if (state.won || state.lost) return events;
+export function stepGunSimulation(state, rawDt) {
+  const events = createEmptyEvents();
+  if (!state || state.won || state.lost) return events;
+  const dt = Math.max(0, Math.min(0.05, Number(rawDt) || 0));
 
-  // 1. Decay timers, reload & recoil
+  // 1. Decay timers, screen shake, reload & recoil
   state.recoil = Math.max(0, state.recoil - dt * 7.2);
   state.muzzleFlash = Math.max(0, state.muzzleFlash - dt * 12);
+  state.screenShake = Math.max(0, (state.screenShake || 0) - dt * 3.2);
   if (state.comboTimer > 0) {
     state.comboTimer = Math.max(0, state.comboTimer - dt);
     if (state.comboTimer === 0) state.combo = 0;
@@ -523,7 +562,7 @@ export function stepGunSimulation(state, dt) {
     } else {
       const weaponRate = state.weapon?.fireRateMult || 1.0;
       const rateUpgrade = (1 + (state.gunPowerLevel || 0) * 0.12) * weaponRate;
-      const baseInterval = state.powerUp === 'rapid' ? 0.1 : 0.185;
+      const baseInterval = state.powerUp === 'rapid' ? 0.095 : 0.185;
       state.fireCooldown = baseInterval / rateUpgrade;
       fireGunRound(state);
       events.shotFired = true;
@@ -552,21 +591,23 @@ export function stepGunSimulation(state, dt) {
       state.cratesDestroyed >= Math.floor(state.config.targetCrates * 0.55)
     ) {
       state.bossSpawned = true;
-      state.crates.push(makeCrate(state, 'boss', 1.07, 0.52));
+      state.crates.push(makeCrate(state, 'boss', 1.06, 0.52));
     } else {
       state.crates.push(makeCrate(state));
     }
     state.cratesSpawned += 1;
   }
 
-  // 4. Advance bullets rightward (+ Magnet gentle homing) & check pickup/crate collisions
+  // 4. Advance bullets rightward & collect destroyed crates cleanly without mid-loop array replacement
   const nextBullets = [];
+  const newlyDestroyedCrates = [];
+
   for (const b of state.bullets) {
     if (state.powerUp === 'magnet' && state.crates.length > 0) {
       let nearest = null;
       let bestD = Infinity;
       for (const cr of state.crates) {
-        if (b.hitIds.has(cr.id) || cr.x < b.x - 0.02) continue;
+        if (!cr || cr.hp <= 0 || b.hitIds.has(cr.id) || cr.x < b.x - 0.02) continue;
         const d = Math.hypot(cr.x - b.x, cr.y - b.y);
         if (d < bestD) {
           bestD = d;
@@ -582,24 +623,24 @@ export function stepGunSimulation(state, dt) {
 
     b.x += b.vx * dt;
     b.y += b.vy * dt;
-    if (b.x < -0.05 || b.x > 1.07 || b.y < -0.06 || b.y > 1.06) continue;
+    if (b.x < -0.05 || b.x > 1.08 || b.y < -0.06 || b.y > 1.06) continue;
 
-    let consumed = false;
     for (let pIdx = state.pickups.length - 1; pIdx >= 0; pIdx--) {
       const pk = state.pickups[pIdx];
-      if (Math.hypot(b.x - pk.x, b.y - pk.y) <= 0.052) {
+      if (pk && Math.hypot(b.x - pk.x, b.y - pk.y) <= 0.055) {
         applyPowerUp(state, pk.kind, events);
         state.pickups.splice(pIdx, 1);
       }
     }
 
+    let consumed = false;
     for (let cIdx = state.crates.length - 1; cIdx >= 0; cIdx--) {
       const cr = state.crates[cIdx];
-      if (b.hitIds.has(cr.id)) continue;
+      if (!cr || cr.hp <= 0 || b.hitIds.has(cr.id)) continue;
       const cxEff = cr.x + (cr.knockX || 0);
       if (
-        b.x >= cxEff - cr.w * 0.55 &&
-        b.x <= cxEff + cr.w * 0.55 &&
+        b.x >= cxEff - cr.w * 0.56 &&
+        b.x <= cxEff + cr.w * 0.56 &&
         b.y >= cr.y - cr.h * 0.58 &&
         b.y <= cr.y + cr.h * 0.58
       ) {
@@ -607,13 +648,22 @@ export function stepGunSimulation(state, dt) {
         cr.hp -= b.damage;
         cr.hitFlash = 1.0;
         cr.wobble = 1.0;
-        // Bouncy rightward knockback push away from Defense Line!
-        cr.knockVx = 0.15;
+        cr.knockVx = 0.14;
         events.hits += 1;
+        if (b.isCrit) {
+          events.crits += 1;
+        }
+        if (events.damagePopups.length < 10) {
+          events.damagePopups.push({
+            x: cxEff,
+            y: cr.y - cr.h * 0.4,
+            dmg: Math.max(1, Math.round(b.damage * 10)),
+            isCrit: !!b.isCrit,
+          });
+        }
 
         if (cr.hp <= 0) {
-          state.crates.splice(cIdx, 1);
-          detonateCrate(state, cr, events);
+          newlyDestroyedCrates.push(cr);
         }
 
         if (b.pierceLeft > 0) {
@@ -628,9 +678,18 @@ export function stepGunSimulation(state, dt) {
   }
   state.bullets = nextBullets;
 
-  // 5. Advance pickups drifting left (magnet pulls faster toward gunY!)
+  // Process all crate deaths + TNT chain reactions in one crash-proof queue!
+  if (newlyDestroyedCrates.length > 0) {
+    detonateCratesQueue(state, newlyDestroyedCrates, events);
+  }
+
+  // 5. Advance pickups drifting left
   for (let i = state.pickups.length - 1; i >= 0; i--) {
     const pk = state.pickups[i];
+    if (!pk) {
+      state.pickups.splice(i, 1);
+      continue;
+    }
     pk.x += pk.vx * dt;
     if (state.powerUp === 'magnet') {
       pk.y += (state.gunY - pk.y) * Math.min(1, dt * 4);
@@ -640,11 +699,14 @@ export function stepGunSimulation(state, dt) {
     if (pk.x <= state.gunX + 0.055) {
       applyPowerUp(state, pk.kind, events);
       state.pickups.splice(i, 1);
+    } else if (pk.x < -0.05) {
+      state.pickups.splice(i, 1);
     }
   }
 
-  // 6. Advance crates leftward, rightward knockback spring & check left Defense Line breach
+  // 6. Advance crates leftward & check Defense Line breach
   for (const cr of state.crates) {
+    if (!cr) continue;
     cr.x += cr.vx * dt;
     if (cr.knockVx !== 0 || cr.knockX !== 0) {
       cr.knockX += cr.knockVx * dt;
@@ -658,7 +720,6 @@ export function stepGunSimulation(state, dt) {
     if (cr.wobble > 0) cr.wobble = Math.max(0, cr.wobble - dt * 6.0);
     if (cr.x + (cr.knockX || 0) - cr.w * 0.5 <= state.dangerX) {
       if (state.powerUp === 'shield') {
-        // Shield consumes itself once to push breached wave back!
         cr.x = state.dangerX + cr.w * 0.5 + 0.16;
         cr.knockVx = 0.16;
         state.powerUp = null;
@@ -666,6 +727,7 @@ export function stepGunSimulation(state, dt) {
         state.blasts.push({ x: state.dangerX + 0.04, y: cr.y, r: 0.25, progress: 0, isShield: true });
       } else {
         state.lost = true;
+        state.firing = false;
         events.lostNow = true;
         break;
       }
@@ -710,6 +772,7 @@ export function stepGunSimulation(state, dt) {
   if (!state.lost && state.cratesDestroyed >= state.config.targetCrates) {
     state.score = Math.max(state.score, state.config.targetScore);
     state.won = true;
+    state.firing = false;
     events.wonNow = true;
   }
 

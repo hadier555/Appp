@@ -2566,3 +2566,317 @@ button:focus-visible {
   width: 14px;
   height: 14px;
 }
+
+/* Reduced Motion Accessibility Mode */
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Home Profile Pill Button */
+.home-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 99px;
+  background: rgba(12, 22, 54, 0.85);
+  border: 1.5px solid rgba(0, 245, 233, 0.45);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.home-profile-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #00F5E9;
+  flex-shrink: 0;
+}
+
+.home-profile-avatar .icon {
+  width: 16px;
+  height: 16px;
+  color: #FFFFFF;
+}
+
+.home-profile-name {
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Daily Challenge Banner in Level Map */
+.daily-challenge-banner {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(0, 245, 233, 0.2), rgba(168, 85, 247, 0.22));
+  border: 1.5px solid rgba(0, 245, 233, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.daily-challenge-info {
+  min-width: 0;
+  text-align: left;
+}
+
+.daily-challenge-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.daily-challenge-title .icon {
+  width: 15px;
+  height: 15px;
+  color: #00F5E9;
+}
+
+.daily-challenge-sub {
+  font-size: 11px;
+  color: #C7D7F2;
+  margin-top: 2px;
+}
+
+.daily-challenge-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #00F5E9, #0095FF);
+  color: #03152E;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+}
+
+.daily-challenge-btn.done {
+  background: rgba(0, 255, 157, 0.16);
+  color: #00FF9D;
+  border-color: rgba(0, 255, 157, 0.5);
+}
+
+/* Modal Segmented Tabs */
+.modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 12px;
+}
+
+.modal-tab-btn {
+  flex: 1;
+  min-height: 40px;
+  border-radius: 10px;
+  background: transparent;
+  color: #9FB4D6;
+  font-size: 12px;
+  font-weight: 800;
+  border: none;
+}
+
+.modal-tab-btn.active {
+  background: linear-gradient(180deg, rgba(0, 245, 233, 0.25), rgba(41, 98, 255, 0.32));
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(0, 245, 233, 0.48);
+}
+
+/* Profile Customization & Stats */
+.profile-hero-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.profile-avatar-lg {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #00F5E9;
+  flex-shrink: 0;
+}
+
+.profile-avatar-lg .icon {
+  width: 28px;
+  height: 28px;
+  color: #FFFFFF;
+}
+
+.profile-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.profile-stat-tile {
+  padding: 9px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: center;
+}
+
+.profile-stat-val {
+  font-size: 15px;
+  font-weight: 900;
+  color: #FFFFFF;
+}
+
+.profile-stat-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.avatar-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.avatar-pick-btn {
+  min-height: 56px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.avatar-pick-btn.selected {
+  border-color: #00F5E9;
+  background: rgba(0, 245, 233, 0.16);
+}
+
+.avatar-pick-btn .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Weapon Ability & Upgrade Pill */
+.gun-ability-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #80F5FF;
+}
+
+.gun-upgrade-btn {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 230, 0, 0.24), rgba(255, 107, 0, 0.26));
+  border: 1.5px solid rgba(255, 230, 0, 0.55);
+  color: #FFE600;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.gun-upgrade-btn .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.gun-upgrade-btn:disabled {
+  opacity: 0.52;
+}
+
+/* Tutorial Steps Box */
+.tutorial-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  margin: 12px 0;
+}
+
+.tutorial-step-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #E2EEFF;
+}
+
+.tutorial-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #00F5E9, #2962FF);
+  color: #03152E;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Save Import Textarea */
+.save-import-textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(0, 245, 233, 0.35);
+  color: #E0F7FF;
+  font-family: monospace;
+  font-size: 11px;
+  resize: vertical;
+  outline: none;
+  margin-bottom: 10px;
+}
+

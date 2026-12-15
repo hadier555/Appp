@@ -1,9 +1,12 @@
 import {
+  ACHIEVEMENTS_LIST,
   APP_VERSION,
   COIN_PRICES,
+  DAILY_MISSIONS,
   DAILY_STREAK_REWARDS,
   GAME_MODES,
   GAME_NAME,
+  GAME_TUTORIALS,
   getMaxLevelForMode,
   getModeById,
   getSkinById,
@@ -11,12 +14,25 @@ import {
   getTimeRushDuration,
   ITEM_COLORS,
   MILESTONE_QUESTS,
+  PLAYER_AVATARS,
   PRIVACY_URL,
+  PROFILE_FRAMES,
+  SEASON_PASS_TIERS,
+  SHOP_BOOSTERS,
   SHOP_CHESTS,
   SHOP_UPGRADES,
   SPIN_WHEEL_SLICES,
+  TRAIL_EFFECTS,
   TROPHY_ROAD_MILESTONES,
 } from '../config.js';
+import {
+  findArrowHint,
+  generateArrowLevel,
+  reviveArrowPlayer,
+  stepArrowAnimations,
+  tapArrowCell,
+  undoArrowMove,
+} from './arrowEngine.js';
 import { audio } from './audio.js';
 import { adsBridge } from './bridge.js';
 import {
@@ -215,6 +231,7 @@ class ColorSortManiaApp {
     this.spinRafId = 0;
     this.spinAnimating = false;
 
+    this.applyRuntimePreferences();
     this.initStaticIcons();
     this.bindEvents();
     this.syncCoinsUI();
@@ -232,6 +249,41 @@ class ColorSortManiaApp {
     }, 1200);
   }
 
+  applyRuntimePreferences() {
+    const s = storage.data.settings || {};
+    document.body.classList.toggle('reduced-motion', Boolean(s.reducedMotion));
+    if (this.renderer) {
+      this.renderer.reducedMotion = Boolean(s.reducedMotion);
+      this.renderer.graphicsQuality = s.graphicsQuality === 'balanced' ? 'balanced' : 'high';
+      this.renderer.trailId = storage.data.trailId || 'trail_standard';
+      this.renderer.resize();
+    }
+  }
+
+  syncProfilePill() {
+    const btn = $('btn-open-profile');
+    if (!btn) return;
+    const prof = storage.getPlayerProfile();
+    const avatarIcon =
+      prof.avatar.emblem === 'crown'
+        ? ICONS.crown
+        : prof.avatar.emblem === 'bolt'
+        ? ICONS.bolt
+        : prof.avatar.emblem === 'crosshair'
+        ? ICONS.crosshair
+        : prof.avatar.emblem === 'arrow'
+        ? ICONS.arrowRight
+        : prof.avatar.emblem === 'star'
+        ? ICONS.star
+        : ICONS.user;
+    btn.innerHTML = `
+      <span class="home-profile-avatar" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
+        <span class="icon">${avatarIcon}</span>
+      </span>
+      <span class="home-profile-name">${prof.name}</span>
+    `;
+  }
+
   initStaticIcons() {
     $('btn-settings').innerHTML = `<span class="icon">${ICONS.gear}</span>`;
     $('btn-daily').innerHTML = `<span class="icon">${ICONS.gift}</span><span class="badge-dot" id="daily-dot" style="display:none;"></span>`;
@@ -239,6 +291,7 @@ class ColorSortManiaApp {
     $('levels-coin-icon').innerHTML = ICONS.coin;
     $('skins-coin-icon').innerHTML = ICONS.coin;
     $('game-coin-icon').innerHTML = ICONS.coin;
+    this.syncProfilePill();
 
     const shopBtn = $('btn-open-shop');
     if (shopBtn) {
@@ -264,6 +317,10 @@ class ColorSortManiaApp {
     $('btn-levels-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
     $('btn-skins-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
     $('btn-game-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
+    const pauseBtn = $('btn-game-pause');
+    if (pauseBtn) {
+      pauseBtn.innerHTML = `<span class="icon">${ICONS.pause}</span>`;
+    }
     $('btn-open-skins').innerHTML = `<span class="icon">${ICONS.palette}</span><span>Skins</span>`;
     const gameShopBtn = $('btn-game-shop');
     if (gameShopBtn) {
@@ -288,6 +345,14 @@ class ColorSortManiaApp {
       audio.playTap();
       this.openDailyModal();
     });
+
+    const profileBtn = $('btn-open-profile');
+    if (profileBtn) {
+      profileBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.openProfileModal();
+      });
+    }
 
     const shopBtn = $('btn-open-shop');
     if (shopBtn) {
@@ -373,6 +438,7 @@ class ColorSortManiaApp {
 
     $('btn-game-back').addEventListener('click', () => {
       audio.playTap();
+      if (this.gameState?.modeId === 'gunblaster') this.gameState.firing = false;
       if (this.activeModeId === 'ludo') {
         this.renderHome();
         this.navigateTo('home');
@@ -381,6 +447,14 @@ class ColorSortManiaApp {
       this.renderLevelMap(this.activeModeId);
       this.navigateTo('levels');
     });
+
+    const pauseBtn = $('btn-game-pause');
+    if (pauseBtn) {
+      pauseBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.openPauseModal();
+      });
+    }
 
     $('btn-skip-level').addEventListener('click', () => {
       audio.playTap();
@@ -409,7 +483,9 @@ class ColorSortManiaApp {
     }
     $('btn-restart').addEventListener('click', () => {
       audio.playTap();
-      this.startLevel(this.activeModeId, this.gameState.level);
+      if (this.gameState) {
+        this.startLevel(this.activeModeId, this.gameState.level, Boolean(this.gameState.isDailyChallenge));
+      }
     });
     $('btn-hint').addEventListener('click', () => this.handleHint());
     $('btn-reveal-all').addEventListener('click', () => this.handleRevealAll());
@@ -491,6 +567,9 @@ class ColorSortManiaApp {
 
   setPaused(paused) {
     this.paused = paused;
+    if (paused && this.gameState?.modeId === 'gunblaster') {
+      this.gameState.firing = false;
+    }
     audio.setPaused(paused);
     if (!paused) {
       this.lastTimeMs = performance.now();
@@ -503,6 +582,7 @@ class ColorSortManiaApp {
       return;
     }
     if (this.currentScreen === 'game') {
+      if (this.gameState?.modeId === 'gunblaster') this.gameState.firing = false;
       if (this.activeModeId === 'ludo') {
         this.renderHome();
         this.navigateTo('home');
@@ -538,6 +618,9 @@ class ColorSortManiaApp {
   }
 
   navigateTo(screenName) {
+    if (screenName !== 'game' && this.gameState?.modeId === 'gunblaster') {
+      this.gameState.firing = false;
+    }
     this.currentScreen = screenName;
     const map = {
       splash: $('screen-splash'),
@@ -616,6 +699,7 @@ class ColorSortManiaApp {
   // -------------------------
   renderHome() {
     this.syncCoinsUI();
+    this.syncProfilePill();
     const lastMode = getModeById(storage.data.lastMode || 'classic');
     const curLvl = storage.data.currentLevel[lastMode.id] || 1;
     $('btn-home-play').innerHTML = `<span class="home-play-pill-icon"><span class="icon">${ICONS.play}</span></span><span>PLAY &bull; ${lastMode.shortName.toUpperCase()} LV.${curLvl}</span>`;
@@ -623,6 +707,7 @@ class ColorSortManiaApp {
     const statsEl = $('home-stats-pill');
     const tarakkiEl = $('home-tarakki-bar');
     const acc = storage.getAccountProgress();
+    const rankColor = acc.rank.hex || '#FFE600';
     let totalStars = 0;
     let totalCleared = 0;
     for (const m of GAME_MODES) {
@@ -635,7 +720,7 @@ class ColorSortManiaApp {
           ? `<span class="streak-chip"><span class="icon">${ICONS.flame}</span><span>Streak ${acc.winStreak}</span></span>`
           : '';
       statsEl.innerHTML = `
-        <span class="rank-chip" style="color:${acc.rank.color};border-color:${acc.rank.color}66;"><span class="icon">${ICONS.crown}</span><span>Lv.${acc.accountLevel} ${acc.rank.title}</span></span>
+        <span class="rank-chip" style="color:${rankColor};border-color:${rankColor}66;"><span class="icon">${ICONS.crown}</span><span>Lv.${acc.accountLevel} ${acc.rank.title}</span></span>
         <span class="hero-stat-chip"><span class="icon">${ICONS.star}</span><span>${totalStars}</span></span>
         <span class="hero-stat-chip"><span class="icon">${ICONS.check}</span><span>${totalCleared}</span></span>
         ${streakHtml}
@@ -780,6 +865,33 @@ class ColorSortManiaApp {
       this.activeChapterStart = Math.floor((current - 1) / 100) * 100 + 1;
     }
 
+    const dailySlot = $('levels-daily-slot');
+    if (dailySlot) {
+      if (modeId === 'blocks' || modeId === 'arrows') {
+        const todayStr = storage.getTodayDateString();
+        const doneToday = storage.isDailyChallengeCompleted(modeId);
+        const daySeed = Number(todayStr.replace(/-/g, '')) || 20261214;
+        const dailyLevel = (daySeed % 900) + 25;
+        dailySlot.innerHTML = `
+          <div class="daily-challenge-banner">
+            <div class="daily-challenge-info">
+              <div class="daily-challenge-title"><span class="icon">${ICONS.calendar}</span><span>Daily ${mode.name} Challenge</span></div>
+              <div class="daily-challenge-sub">${doneToday ? 'Completed today! Bonus claimed.' : 'Special curated board • +160 Bonus Coins & +90 XP'}</div>
+            </div>
+            <button id="btn-daily-mode-play" type="button" class="daily-challenge-btn${doneToday ? ' done' : ''}">
+              ${doneToday ? 'Replay' : 'Play Daily'}
+            </button>
+          </div>
+        `;
+        $('btn-daily-mode-play').addEventListener('click', () => {
+          audio.playTap();
+          this.startLevel(modeId, dailyLevel, true);
+        });
+      } else {
+        dailySlot.innerHTML = '';
+      }
+    }
+
     const tabsEl = $('chapter-tabs');
     tabsEl.innerHTML = '';
     for (let start = 1; start <= modeMax; start += 100) {
@@ -867,22 +979,33 @@ class ColorSortManiaApp {
           ? 'tier-legend'
           : '';
 
+      const wLv = isGunMode ? storage.getWeaponLevel(skin.id) : 0;
+      const wUpgradeCost = isGunMode && unlocked ? storage.getWeaponUpgradeCost(skin.id) : null;
+      const effDmg = isGunMode && skin.damageMult ? skin.damageMult * (1 + wLv * 0.12) : 1;
+      const effRate = isGunMode && skin.fireRateMult ? skin.fireRateMult * (1 + wLv * 0.07) : 1;
+      const effMag = isGunMode ? Math.round((skin.magSize || 12) + wLv * 2) : 12;
+      const effCrit = isGunMode ? Math.min(45, Math.round(((skin.critChance || 0.12) + wLv * 0.02) * 100)) : 12;
+
       const gunStatsHtml =
         isGunMode && skin.damageMult
           ? `
         <div class="gun-stats-grid">
           <div class="gun-stat-item">
-            <div class="gun-stat-label"><span>DMG</span><span>${skin.damageMult.toFixed(1)}x</span></div>
-            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round((skin.damageMult / 3.2) * 100))}%;"></div></div>
+            <div class="gun-stat-label"><span>DMG</span><span>${effDmg.toFixed(1)}x</span></div>
+            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round((effDmg / 4.2) * 100))}%;"></div></div>
           </div>
           <div class="gun-stat-item">
-            <div class="gun-stat-label"><span>RATE</span><span>${(skin.fireRateMult || 1).toFixed(1)}x</span></div>
-            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round(((skin.fireRateMult || 1) / 2.2) * 100))}%;"></div></div>
+            <div class="gun-stat-label"><span>RATE</span><span>${effRate.toFixed(1)}x</span></div>
+            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round((effRate / 2.6) * 100))}%;"></div></div>
           </div>
           <div class="gun-stat-item">
-            <div class="gun-stat-label"><span>MAG</span><span>${skin.magSize || 12} rd</span></div>
-            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round(((skin.magSize || 12) / 60) * 100))}%;"></div></div>
+            <div class="gun-stat-label"><span>MAG</span><span>${effMag} rd</span></div>
+            <div class="gun-stat-track"><div class="gun-stat-bar" style="width:${Math.min(100, Math.round((effMag / 70) * 100))}%;"></div></div>
           </div>
+        </div>
+        <div class="gun-ability-row">
+          <span>${skin.ability || 'Standard'} &bull; Crit ${effCrit}%</span>
+          <span>Lv.${wLv + 1}/6</span>
         </div>
       `
           : '';
@@ -926,6 +1049,35 @@ class ColorSortManiaApp {
           this.showToast(`${skin.name} equipped!`);
         });
         actionsEl.appendChild(btn);
+
+        if (isGunMode) {
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = 'gun-upgrade-btn';
+          if (wUpgradeCost === null) {
+            upBtn.disabled = true;
+            upBtn.innerHTML = `<span class="icon">${ICONS.sparkles}</span><span>MAX LV</span>`;
+          } else {
+            upBtn.innerHTML = `<span class="icon">${ICONS.coin}</span><span>Upgrade ${wUpgradeCost}</span>`;
+            upBtn.addEventListener('click', () => {
+              audio.playTap();
+              const res = storage.upgradeWeapon(skin.id);
+              if (res.ok) {
+                audio.playPowerUp();
+                storage.selectSkin(modeId, skin.id);
+                if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
+                  this.applySkinToActiveGame();
+                }
+                this.renderSkinPicker(modeId);
+                this.showToast(`${skin.name} upgraded to Lv.${res.newLevel + 1}!`);
+              } else {
+                audio.playInvalid();
+                this.showToast(`Need ${wUpgradeCost} coins!`);
+              }
+            });
+          }
+          actionsEl.appendChild(upBtn);
+        }
       } else {
         const coinBtn = document.createElement('button');
         coinBtn.type = 'button';
@@ -992,7 +1144,7 @@ class ColorSortManiaApp {
       gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
     }
     if (st.modeId === 'gunblaster') {
-      applyGunWeaponProfile(st, skin);
+      applyGunWeaponProfile(st, skin, storage.getWeaponLevel(skinId));
       this.updateArcadeHud();
     }
     const gameShopBtn = $('btn-game-shop');
@@ -1006,17 +1158,28 @@ class ColorSortManiaApp {
   // -------------------------
   // GAMEPLAY
   // -------------------------
-  startLevel(modeId, level) {
+  startLevel(modeId, level, isDailyChallenge = false) {
     if (modeId === 'ludo') {
       this.startLudoMatch(storage.data.ludoSeats, level);
       return;
     }
+    if (this.gameState?.modeId === 'gunblaster') {
+      this.gameState.firing = false;
+    }
+    this.candyDragStart = null;
+    this.swipe2048Start = null;
+    this.swPointer = null;
     this.closeModal();
     this.confetti.stop();
+    this.renderer.clearEffects();
+    this.applyRuntimePreferences();
     adsBridge.resetWinRewardedFlag();
 
     this.activeModeId = modeId;
-    storage.setCurrentLevel(modeId, level);
+    if (!isDailyChallenge) {
+      storage.setCurrentLevel(modeId, level);
+    }
+    const activeBoosters = storage.consumeRunBoostersForStart(modeId);
 
     const mode = getModeById(modeId);
     const skinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
@@ -1087,12 +1250,14 @@ class ColorSortManiaApp {
         modeId: 'blocks',
         skinId,
         level,
+        isDailyChallenge: Boolean(isDailyChallenge),
         board: bg.board,
         tray: bg.tray,
         rng: bg.rng,
         score: 0,
         targetScore: bg.targetScore,
         streak: 0,
+        maxCombo: 0,
         movesCount: 0,
         undoStack: [],
         undosLeft: 5,
@@ -1232,17 +1397,35 @@ class ColorSortManiaApp {
       this.gameState.agarioLeaderboard = getAgarioStats(this.gameState).leaderboard;
     } else if (modeId === 'gunblaster') {
       const gunPowerLv = storage.getUpgradeLevel('gun_power');
-      const gb = generateGunLevel(level, gunPowerLv, skin);
+      const weaponLv = storage.getWeaponLevel(skinId);
+      const gb = generateGunLevel(level, gunPowerLv, skin, weaponLv);
+      gb.damageBoostMult = activeBoosters.dmgBoost ? 1.25 : 1.0;
       this.gameState = {
         ...gb,
         modeId: 'gunblaster',
         skinId,
+        isDailyChallenge: false,
         elapsedSec: 0,
         hudSyncAccum: 0,
         gunHitSfxCooldown: 0,
         movesCount: 0,
         undoStack: [],
         undosLeft: 0,
+        extraTubeUsed: false,
+        winModalShown: false,
+        loseModalShown: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'arrows') {
+      const ar = generateArrowLevel(level, isDailyChallenge);
+      this.gameState = {
+        ...ar,
+        modeId: 'arrows',
+        skinId,
+        isDailyChallenge: Boolean(isDailyChallenge),
+        elapsedSec: 0,
+        hudSyncAccum: 0,
         extraTubeUsed: false,
         winModalShown: false,
         loseModalShown: false,
@@ -1288,7 +1471,7 @@ class ColorSortManiaApp {
 
     const gameScreen = $('screen-game');
     gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
-    $('game-level-title').textContent = `Level ${level}`;
+    $('game-level-title').textContent = isDailyChallenge ? 'Daily Challenge' : `Level ${level}`;
     $('game-mode-label').textContent = mode.name;
 
     const timerWrap = $('timer-bar-wrap');
@@ -1308,7 +1491,8 @@ class ColorSortManiaApp {
       modeId === 'cube2048' ||
       modeId === 'statewar' ||
       modeId === 'agario' ||
-      modeId === 'gunblaster'
+      modeId === 'gunblaster' ||
+      modeId === 'arrows'
     ) {
       candyHud.classList.add('visible');
       candyHud.innerHTML = '';
@@ -1317,7 +1501,7 @@ class ColorSortManiaApp {
       candyHud.classList.remove('visible');
     }
 
-    $('btn-skip-level').style.display = modeId === 'ludo' ? 'none' : 'inline-flex';
+    $('btn-skip-level').style.display = modeId === 'ludo' || isDailyChallenge ? 'none' : 'inline-flex';
     $('btn-reveal-all').style.display = modeId === 'mystery' ? 'flex' : 'none';
     $('btn-undo').style.display =
       modeId === 'candy' ||
@@ -1637,6 +1821,27 @@ class ColorSortManiaApp {
       return;
     }
 
+    if (st.modeId === 'arrows') {
+      const cleared = Math.max(0, (st.totalCount || 1) - (st.remainingCount || 0));
+      const pct = Math.max(4, Math.min(100, Math.round((cleared / Math.max(1, st.totalCount || 1)) * 100)));
+      const lives = Math.max(0, (st.maxMistakes || 3) - (st.mistakes || 0));
+      const rightTxt = st.config?.isTimed
+        ? `${Math.ceil(st.timeLeft || 0)}s`
+        : `${lives}/${st.maxMistakes || 3} Lives`;
+      hud.innerHTML = `
+        <div class="arcade-pill-stat" style="color:#00F5E9;border-color:rgba(0,245,233,0.45);">
+          <span>Left ${st.remainingCount}/${st.totalCount}</span>
+        </div>
+        <div class="arcade-bar-wrap">
+          <div class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#00F5E9,#A855F7);"></div>
+        </div>
+        <div class="arcade-pill-stat" style="color:${lives <= 1 ? '#FF4D79' : '#00FF9D'};">
+          <span>${rightTxt}</span>
+        </div>
+      `;
+      return;
+    }
+
     if (st.modeId !== 'candy') return;
     const isLow = st.movesLeft <= 5;
 
@@ -1776,6 +1981,8 @@ class ColorSortManiaApp {
         ? '+45 Mass'
         : st.modeId === 'gunblaster'
         ? 'Air Strike'
+        : st.modeId === 'arrows'
+        ? '+2 Lives'
         : '+Tube';
     const extraIcon =
       st.modeId === 'blocks' || st.modeId === 'cube2048'
@@ -1786,6 +1993,8 @@ class ColorSortManiaApp {
         ? ICONS.bolt
         : st.modeId === 'gunblaster'
         ? ICONS.bomb
+        : st.modeId === 'arrows'
+        ? ICONS.shield
         : ICONS.tubePlus;
     tubeBtn.innerHTML = `<span class="icon">${extraIcon}</span><span class="action-label">${extraLabel}</span>${tubeBadge}`;
   }
@@ -1857,6 +2066,11 @@ class ColorSortManiaApp {
     if (st.modeId === 'gunblaster') {
       this.safeCapturePointer(e.pointerId);
       this.handleGunPointerDown(px, py);
+      return;
+    }
+
+    if (st.modeId === 'arrows') {
+      this.handleArrowTap(px, py);
       return;
     }
 
@@ -4138,6 +4352,9 @@ class ColorSortManiaApp {
       st.gunHitSfxCooldown = 0.06;
       audio.playCrateHit();
     }
+    if ((events.crits || 0) > 0) {
+      audio.playCritHit();
+    }
     if (events.coinBurst > 0) {
       audio.playChestCoinBurst();
     }
@@ -4241,12 +4458,106 @@ class ColorSortManiaApp {
 
     $('btn-gun-retry').addEventListener('click', () => {
       audio.playTap();
-      this.startLevel('gunblaster', st.level);
+      this.startLevel('gunblaster', st.level, Boolean(st.isDailyChallenge));
     });
     $('btn-gun-levels').addEventListener('click', () => {
       audio.playTap();
       this.closeModal();
       this.renderLevelMap('gunblaster');
+      this.navigateTo('levels');
+    });
+  }
+
+  handleArrowTap(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'arrows' || st.won || st.lost || this.modalOpen) return;
+    const arrow = this.renderer.getArrowAtPoint(px, py, st);
+    if (!arrow) return;
+
+    const m = this.renderer.computeArrowMetrics(st.size || 4);
+    const cx = m.x + (arrow.c + 0.5) * m.cellSize;
+    const cy = m.y + (arrow.r + 0.5) * m.cellSize;
+
+    const res = tapArrowCell(st, arrow.id);
+    if (res.status === 'cleared' || res.status === 'won') {
+      audio.playArrowFly(st.combo || 1);
+      const palCols = ['#00F5E9', '#FF2EA6', '#FFE600', '#00FF9D', '#38BDF8'];
+      const col = palCols[(arrow.colorIdx || 0) % palCols.length];
+      this.renderer.spawnSparkles(cx, cy, col, res.status === 'won' ? 20 : 10);
+      this.renderer.spawnPopup(cx, cy - 10, `+${res.points || 25}`, col);
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      return;
+    }
+
+    if (res.status === 'blocked' || res.status === 'lost') {
+      audio.playArrowBlocked();
+      this.renderer.spawnPopup(cx, cy - 10, 'BLOCKED', '#FF4D79');
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      if (res.status === 'lost') {
+        this.openArrowLoseModal();
+      }
+    }
+  }
+
+  openArrowLoseModal() {
+    const st = this.gameState;
+    if (!st || st.loseModalShown) return;
+    st.loseModalShown = true;
+    st.lost = true;
+    storage.resetWinStreak();
+    audio.playLose();
+
+    const adsOn = adsBridge.isAdsEnabled();
+    const timed = Boolean(st.config?.isTimed);
+    const isTimeOut = timed && (st.timeLeft || 0) <= 0;
+    const reasonSub = isTimeOut
+      ? `Time ran out with ${st.remainingCount} arrows remaining. Restore +2 Lives & +18s or retry!`
+      : `Out of lives with ${st.remainingCount} arrows remaining. Restore +2 Lives or retry!`;
+
+    this.openModal(
+      'arrow-lose',
+      `
+      <h2 class="modal-title">${isTimeOut ? "Time's Up!" : 'Out of Lives!'}</h2>
+      <p class="modal-sub">${reasonSub}</p>
+      <div class="modal-stack">
+        <button id="btn-arrow-revive" type="button" class="btn-primary">
+          <span class="icon">${adsOn ? ICONS.adTv : ICONS.shield}</span>
+          <span>+2 LIVES${timed ? ' + 18s' : ''} (${COIN_PRICES.extraTube} Coins${adsOn ? ' or Ad' : ''})</span>
+        </button>
+        <button id="btn-arrow-retry" type="button" class="btn-secondary">Retry Level</button>
+        <button id="btn-arrow-levels" type="button" class="btn-secondary">Level Map</button>
+      </div>
+      `
+    );
+
+    $('btn-arrow-revive').addEventListener('click', async () => {
+      audio.playTap();
+      const paid = await this.resolveCoinOrAd(
+        COIN_PRICES.extraTube,
+        'Restore +2 Lives?',
+        'Continue clearing this grid right where you left off!'
+      );
+      if (!paid) return;
+      reviveArrowPlayer(st);
+      st.loseModalShown = false;
+      this.closeModal();
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      audio.playPowerUp();
+      this.showToast('+2 Lives restored!');
+    });
+
+    $('btn-arrow-retry').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel('arrows', st.level, Boolean(st.isDailyChallenge));
+    });
+
+    $('btn-arrow-levels').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.renderLevelMap('arrows');
       this.navigateTo('levels');
     });
   }
@@ -4280,14 +4591,30 @@ class ColorSortManiaApp {
     } else if (st.modeId === 'gunblaster') {
       if (st.score >= st.config.targetScore * 1.35 || st.combo >= 6) stars = 3;
       else if (st.score >= st.config.targetScore * 1.12 || st.combo >= 3) stars = 2;
+    } else if (st.modeId === 'arrows') {
+      if ((st.mistakes || 0) === 0) stars = 3;
+      else if ((st.mistakes || 0) === 1) stars = 2;
     } else {
       if (st.movesCount <= Math.ceil(st.parMoves * 1.3)) stars = 3;
       else if (st.movesCount <= Math.ceil(st.parMoves * 1.8)) stars = 2;
     }
 
+    storage.recordRunMetrics({
+      modeId: st.modeId,
+      score: st.score || 0,
+      boxesDestroyed: st.modeId === 'gunblaster' ? st.cratesDestroyed || 0 : 0,
+      combo: st.maxCombo || st.combo || st.streak || 0,
+    });
     const baseCoins = COIN_PRICES.winBase + stars * COIN_PRICES.winPerStar;
-    const winMeta = storage.recordWin(st.modeId, st.level, stars, baseCoins);
+    const winMeta = storage.recordWin(
+      st.modeId,
+      st.level,
+      stars,
+      baseCoins,
+      Boolean(st.isDailyChallenge)
+    );
     this.syncCoinsUI();
+    this.syncProfilePill();
     if (winMeta.xpRes?.leveledUp) {
       audio.playLevelUpRank();
     } else {
@@ -4392,6 +4719,15 @@ class ColorSortManiaApp {
         this.showToast('+5 Undos added!');
         this.updateActionButtons();
       }
+      return;
+    }
+
+    if (st.modeId === 'arrows') {
+      if (!undoArrowMove(st)) return;
+      this.updateArcadeHud();
+      st.undosLeft -= 1;
+      audio.playTap();
+      this.updateActionButtons();
       return;
     }
 
@@ -4508,6 +4844,24 @@ class ColorSortManiaApp {
       audio.playPowerUp();
       this.updateActionButtons();
       this.showToast('Power 3X Spread Shot active!');
+      return;
+    }
+
+    if (st.modeId === 'arrows') {
+      const hint = findArrowHint(st);
+      if (!hint) {
+        this.showToast('No clear arrow found — try Undo!');
+        return;
+      }
+      const paid = await this.resolveCoinOrAd(
+        COIN_PRICES.hint,
+        'Arrow Escape Hint',
+        'Highlight a guaranteed unblocked neon arrow to tap!'
+      );
+      if (!paid) return;
+      st.hintArrowId = hint.id;
+      audio.playCoin();
+      this.showToast('Tap the glowing arrow!');
       return;
     }
 
@@ -4744,6 +5098,8 @@ class ColorSortManiaApp {
     const boosterTitle =
       st.modeId === 'gunblaster'
         ? 'Call Air Strike?'
+        : st.modeId === 'arrows'
+        ? 'Restore +2 Lives?'
         : st.modeId === 'statewar'
         ? 'Deploy +15 Troops?'
         : st.modeId === 'agario'
@@ -4838,6 +5194,11 @@ class ColorSortManiaApp {
         this.handleLevelWin();
         return;
       }
+    } else if (st.modeId === 'arrows') {
+      reviveArrowPlayer(st);
+      st.loseModalShown = false;
+      this.updateArcadeHud();
+      this.showToast('+2 Lives restored!');
     } else {
       st.tubes.push([]);
       st.revealed.push([]);
@@ -4851,7 +5212,8 @@ class ColorSortManiaApp {
       this.modalOpen === 'block-out' ||
       this.modalOpen === 'c2048-out' ||
       this.modalOpen === 'agario-lose' ||
-      this.modalOpen === 'gun-lose'
+      this.modalOpen === 'gun-lose' ||
+      this.modalOpen === 'arrow-lose'
     ) {
       this.closeModal();
     }
@@ -4890,8 +5252,14 @@ class ColorSortManiaApp {
     }
     this.spinAnimating = false;
     this.modalOpen = null;
+    if (this.gameState?.modeId === 'gunblaster') {
+      this.gameState.firing = false;
+    }
     const root = $('modal-root');
-    root.classList.remove('open');
+    if (root) {
+      root.classList.remove('open');
+      root.innerHTML = '';
+    }
   }
 
   openWinModal(stars, coinsEarned, completedLevel, winMeta = null) {
@@ -4900,12 +5268,14 @@ class ColorSortManiaApp {
     const winStreak = winMeta?.winStreak || 1;
     const streakMult = winMeta?.streakMult || 1;
     const xpRes = winMeta?.xpRes || null;
+    const rankColor = xpRes?.rank?.hex || '#FFE600';
+    const wasDaily = Boolean(this.gameState?.isDailyChallenge);
 
     this.openModal(
       'win',
       `
-      <h2 class="modal-title">${xpRes?.leveledUp ? `RANK UP: LV.${xpRes.newLevel}!` : 'LEVEL COMPLETE!'}</h2>
-      <p class="modal-sub">${getModeById(this.activeModeId).name} &bull; Level ${completedLevel}</p>
+      <h2 class="modal-title">${xpRes?.leveledUp ? `RANK UP: LV.${xpRes.newLevel}!` : wasDaily ? 'DAILY VICTORY!' : 'LEVEL COMPLETE!'}</h2>
+      <p class="modal-sub">${getModeById(this.activeModeId).name} &bull; ${wasDaily ? 'Daily Challenge' : `Level ${completedLevel}`}</p>
       <div class="win-stars">
         <div class="win-star" id="wstar-1">${ICONS.star}</div>
         <div class="win-star" id="wstar-2">${ICONS.star}</div>
@@ -4918,10 +5288,10 @@ class ColorSortManiaApp {
       <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
         <div class="win-xp-pill">+${xpEarned} XP</div>
         ${winStreak >= 2 ? `<div class="streak-chip">${winStreak} Win Streak${streakMult > 1 ? ` (x${streakMult})` : ''}</div>` : ''}
-        ${xpRes?.leveledUp ? `<div class="rank-chip" style="border-color:${xpRes.rank.color};color:${xpRes.rank.color};">${xpRes.rank.title} (+${xpRes.bonusCoins})</div>` : ''}
+        ${xpRes?.leveledUp ? `<div class="rank-chip" style="border-color:${rankColor};color:${rankColor};">${xpRes.rank.title} (+${xpRes.bonusCoins})</div>` : ''}
       </div>
       <div class="modal-stack">
-        <button id="btn-win-next" type="button" class="btn-primary">NEXT LEVEL</button>
+        <button id="btn-win-next" type="button" class="btn-primary">${wasDaily ? 'PLAY LEVELS' : 'NEXT LEVEL'}</button>
         ${
           adsOn
             ? `<button id="btn-win-x2" type="button" class="btn-accent"><span class="icon">${ICONS.adTv}</span><span>Watch Ad: +${coinsEarned} Bonus</span></button>`
@@ -4977,7 +5347,7 @@ class ColorSortManiaApp {
 
     $('btn-win-replay').addEventListener('click', () => {
       audio.playTap();
-      this.startLevel(this.activeModeId, completedLevel);
+      this.startLevel(this.activeModeId, completedLevel, wasDaily);
     });
 
     $('btn-win-next').addEventListener('click', async () => {
@@ -4990,8 +5360,10 @@ class ColorSortManiaApp {
         // Never allow ad callback failures to block next-level progression
       } finally {
         const modeMax = getMaxLevelForMode(this.activeModeId);
-        const nextLevel = Math.min(modeMax, completedLevel + 1);
-        this.startLevel(this.activeModeId, nextLevel);
+        const nextLevel = wasDaily
+          ? Math.min(modeMax, storage.data.currentLevel[this.activeModeId] || 1)
+          : Math.min(modeMax, completedLevel + 1);
+        this.startLevel(this.activeModeId, nextLevel, false);
       }
     });
   }
@@ -5463,8 +5835,300 @@ class ColorSortManiaApp {
     });
   }
 
-  openQuestsModal() {
-    const renderQuests = () => {
+  openPauseModal() {
+    const st = this.gameState;
+    if (!st) return;
+    if (st.modeId === 'gunblaster') st.firing = false;
+    const mode = getModeById(st.modeId);
+    const guide = GAME_TUTORIALS[st.modeId] || GAME_TUTORIALS.default;
+    const s = storage.data.settings;
+
+    const stepsHtml = (guide.steps || [])
+      .map(
+        (step, idx) => `
+        <div class="tutorial-step-item">
+          <span class="tutorial-step-num">${idx + 1}</span>
+          <span>${step}</span>
+        </div>`
+      )
+      .join('');
+
+    this.openModal(
+      'pause',
+      `
+      <button id="btn-pause-close" type="button" class="modal-close-x" aria-label="Resume"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">${mode.name} Paused</h2>
+      <p class="modal-sub">${st.isDailyChallenge ? 'Daily Challenge' : `Level ${st.level}`}</p>
+      <div class="tutorial-steps">${stepsHtml}</div>
+      <button type="button" class="setting-row" id="btn-pause-sound">
+        <span class="setting-label">Sound Effects</span>
+        <span class="toggle-switch ${s.sound ? 'on' : ''}"></span>
+      </button>
+      <button type="button" class="setting-row" id="btn-pause-music">
+        <span class="setting-label">Ambient Music</span>
+        <span class="toggle-switch ${s.music ? 'on' : ''}"></span>
+      </button>
+      <div class="modal-stack" style="margin-top:10px;">
+        <button id="btn-pause-resume" type="button" class="btn-primary">Resume Game</button>
+        <button id="btn-pause-restart" type="button" class="btn-secondary">Restart Level</button>
+        <button id="btn-pause-map" type="button" class="btn-secondary">${st.modeId === 'ludo' ? 'Home Menu' : 'Level Map'}</button>
+      </div>
+      `
+    );
+
+    const resume = () => {
+      audio.playTap();
+      this.closeModal();
+    };
+    $('btn-pause-close').addEventListener('click', resume);
+    $('btn-pause-resume').addEventListener('click', resume);
+
+    $('btn-pause-sound').addEventListener('click', () => {
+      const next = !storage.data.settings.sound;
+      storage.updateSetting('sound', next);
+      $('btn-pause-sound').querySelector('.toggle-switch').classList.toggle('on', next);
+      audio.playTap();
+    });
+    $('btn-pause-music').addEventListener('click', () => {
+      const next = !storage.data.settings.music;
+      storage.updateSetting('music', next);
+      $('btn-pause-music').querySelector('.toggle-switch').classList.toggle('on', next);
+      audio.playTap();
+      audio.syncMusic();
+    });
+
+    $('btn-pause-restart').addEventListener('click', () => {
+      audio.playTap();
+      this.startLevel(st.modeId, st.level, Boolean(st.isDailyChallenge));
+    });
+
+    $('btn-pause-map').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      if (st.modeId === 'ludo') {
+        this.renderHome();
+        this.navigateTo('home');
+      } else {
+        this.renderLevelMap(st.modeId);
+        this.navigateTo('levels');
+      }
+    });
+  }
+
+  openProfileModal(activeTab = 'profile') {
+    const getAvatarSvg = (emblem) =>
+      emblem === 'crown'
+        ? ICONS.crown
+        : emblem === 'bolt'
+        ? ICONS.bolt
+        : emblem === 'crosshair'
+        ? ICONS.crosshair
+        : emblem === 'arrow'
+        ? ICONS.arrowRight
+        : emblem === 'star'
+        ? ICONS.star
+        : ICONS.user;
+
+    const renderProfile = (tab) => {
+      const prof = storage.getPlayerProfile();
+      const acc = prof.progress;
+      const totalStars = storage.getAllTotalStars();
+      const gunMode = getModeById('gunblaster');
+      const gunsOwned = gunMode.skins.filter((s) => storage.isSkinUnlocked(s.id)).length;
+
+      let bodyHtml = '';
+      if (tab === 'profile') {
+        const avatarsHtml = PLAYER_AVATARS.map((av) => {
+          const sel = av.id === prof.avatar.id;
+          return `
+            <button type="button" class="avatar-pick-btn${sel ? ' selected' : ''}" data-pick-avatar="${av.id}">
+              <span class="home-profile-avatar" style="background:linear-gradient(135deg,${av.accent},${av.secondary});border-color:${prof.frame.accent};">
+                <span class="icon">${getAvatarSvg(av.emblem)}</span>
+              </span>
+              <span>${av.name}</span>
+            </button>
+          `;
+        }).join('');
+
+        const framesHtml = PROFILE_FRAMES.map((fr) => {
+          const unlocked = !!storage.data.unlockedFrames[fr.id];
+          const equipped = storage.data.frameId === fr.id;
+          const canAfford = storage.data.coins >= fr.price;
+          return `
+            <div class="upgrade-card">
+              <div class="upgrade-info">
+                <div class="upgrade-name" style="color:${fr.accent};">${fr.name} <span style="font-size:10px;opacity:0.8;">(${fr.tier})</span></div>
+                <div class="upgrade-desc">Profile ring border glow</div>
+              </div>
+              <button
+                type="button"
+                class="quest-claim-btn"
+                data-pick-frame="${fr.id}"
+                ${equipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+              >
+                ${equipped ? '<span>Equipped</span>' : unlocked ? '<span>Equip</span>' : `<span class="icon">${ICONS.coin}</span><span>${fr.price}</span>`}
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        bodyHtml = `
+          <div class="github-input-row" style="margin-bottom:10px;">
+            <input id="input-player-name" type="text" maxlength="18" class="github-input" value="${prof.name}" placeholder="Enter Player Name" aria-label="Player Name" />
+            <button id="btn-save-profile-name" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>
+          </div>
+          <div class="shop-section-title">Choose Avatar</div>
+          <div class="avatar-picker-grid">${avatarsHtml}</div>
+          <div class="shop-section-title">Avatar Frames</div>
+          <div class="upgrade-list">${framesHtml}</div>
+        `;
+      } else {
+        const achHtml = ACHIEVEMENTS_LIST.map((ach) => {
+          const prog = Math.min(ach.target, storage.getAchievementProgress(ach));
+          const done = prog >= ach.target;
+          const pct = Math.max(4, Math.min(100, Math.round((prog / Math.max(1, ach.target)) * 100)));
+          return `
+            <div class="quest-card${done ? ' ready' : ''}">
+              <div class="quest-top">
+                <div>
+                  <div class="quest-title" style="color:${ach.accent};">${ach.title}</div>
+                  <div class="quest-desc">${ach.desc}</div>
+                </div>
+                <span class="rank-chip" style="border-color:${done ? '#00FF9D' : 'rgba(255,255,255,0.22)'};color:${done ? '#00FF9D' : '#CBD5E1'};">${done ? 'EARNED' : `${prog}/${ach.target}`}</span>
+              </div>
+              <div class="quest-bottom">
+                <div class="quest-progress-track">
+                  <div class="quest-progress-fill" style="width:${pct}%;"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        bodyHtml = `
+          <div class="profile-stats-grid">
+            <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalWins || 0}</div><div class="profile-stat-lbl">Total Wins</div></div>
+            <div class="profile-stat-tile"><div class="profile-stat-val">${totalStars}</div><div class="profile-stat-lbl">Total Stars</div></div>
+            <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalBoxesDestroyed || 0}</div><div class="profile-stat-lbl">Crates Broken</div></div>
+            <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.maxCombo || 0}x</div><div class="profile-stat-lbl">Best Combo</div></div>
+            <div class="profile-stat-tile"><div class="profile-stat-val">${gunsOwned}/${gunMode.skins.length}</div><div class="profile-stat-lbl">Guns Owned</div></div>
+            <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalGamesPlayed || 0}</div><div class="profile-stat-lbl">Games Played</div></div>
+          </div>
+          <div class="shop-section-title">Career Badges</div>
+          <div class="quest-list" style="max-height:30dvh;">${achHtml}</div>
+        `;
+      }
+
+      this.openModal(
+        'profile',
+        `
+        <button id="btn-prof-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+        <div class="profile-hero-box">
+          <div class="profile-avatar-lg" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
+            <span class="icon">${getAvatarSvg(prof.avatar.emblem)}</span>
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:17px;font-weight:900;color:#FFF;">${prof.name}</div>
+            <div style="font-size:11.5px;font-weight:800;color:${acc.rank.hex};margin-top:2px;">${acc.rank.title} &bull; Level ${acc.accountLevel} (${acc.xp}/${acc.needed} XP)</div>
+          </div>
+        </div>
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn${tab === 'profile' ? ' active' : ''}" data-prof-tab="profile">Customize</button>
+          <button type="button" class="modal-tab-btn${tab === 'stats' ? ' active' : ''}" data-prof-tab="stats">Stats &amp; Badges</button>
+        </div>
+        <div class="shop-scroll">${bodyHtml}</div>
+        <button id="btn-prof-done" type="button" class="btn-secondary">Close</button>
+        `
+      );
+
+      $('btn-prof-close').addEventListener('click', () => this.closeModal());
+      $('btn-prof-done').addEventListener('click', () => this.closeModal());
+
+      document.querySelectorAll('[data-prof-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          renderProfile(btn.getAttribute('data-prof-tab'));
+        });
+      });
+
+      const saveBtn = $('btn-save-profile-name');
+      if (saveBtn) {
+        saveBtn.addEventListener('click', () => {
+          audio.playTap();
+          const nameVal = $('input-player-name').value;
+          storage.updateProfile(nameVal, storage.data.avatarId);
+          this.syncProfilePill();
+          this.showToast('Profile name updated!');
+          renderProfile('profile');
+        });
+      }
+
+      document.querySelectorAll('[data-pick-avatar]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          const avId = btn.getAttribute('data-pick-avatar');
+          storage.updateProfile(storage.data.playerName, avId);
+          this.syncProfilePill();
+          renderProfile('profile');
+        });
+      });
+
+      document.querySelectorAll('[data-pick-frame]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fId = btn.getAttribute('data-pick-frame');
+          const res = storage.buyOrSelectFrame(fId);
+          if (res.ok) {
+            audio.playCoin();
+            this.syncCoinsUI();
+            this.syncProfilePill();
+            this.showToast(res.action === 'unlocked' ? `${res.frame.name} unlocked!` : `${res.frame.name} equipped!`);
+            renderProfile('profile');
+          } else {
+            audio.playInvalid();
+            this.showToast('Not enough coins');
+          }
+        });
+      });
+    };
+
+    renderProfile(activeTab);
+  }
+
+  openQuestsModal(activeTab = 'daily') {
+    const renderQuests = (tab) => {
+      const dailyHtml = DAILY_MISSIONS.map((m) => {
+        const prog = Math.min(m.target, storage.getDailyMissionProgress(m));
+        const claimed = !!storage.data.claimedDailyMissions[m.id];
+        const ready = !claimed && prog >= m.target;
+        const pct = Math.max(4, Math.min(100, Math.round((prog / Math.max(1, m.target)) * 100)));
+        const cls = `quest-card${ready ? ' ready' : ''}${claimed ? ' done' : ''}`;
+        return `
+          <div class="${cls}">
+            <div class="quest-top">
+              <div>
+                <div class="quest-title">${m.title}</div>
+                <div class="quest-desc">${m.desc} &bull; +${m.rewardXp} XP</div>
+              </div>
+              <button
+                type="button"
+                class="quest-claim-btn"
+                data-daily-claim="${m.id}"
+                ${ready ? '' : 'disabled'}
+              >
+                <span class="icon">${ICONS.coin}</span>
+                <span>${claimed ? 'Claimed' : ready ? `Claim +${m.rewardCoins}` : `+${m.rewardCoins}`}</span>
+              </button>
+            </div>
+            <div class="quest-bottom">
+              <div class="quest-progress-track">
+                <div class="quest-progress-fill" style="width:${pct}%;"></div>
+              </div>
+              <div class="quest-progress-lbl">${prog}/${m.target}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
       const listHtml = MILESTONE_QUESTS.map((q) => {
         const prog = Math.min(q.target, storage.getQuestProgress(q));
         const claimed = !!storage.data.claimedQuests[q.id];
@@ -5502,15 +6166,42 @@ class ColorSortManiaApp {
         'quests',
         `
         <button id="btn-quests-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
-        <h2 class="modal-title">Milestone Quests</h2>
-        <p class="modal-sub">Complete challenges across all 13 worlds to earn bonus coins.</p>
-        <div class="quest-list">${listHtml}</div>
+        <h2 class="modal-title">Missions &amp; Quests</h2>
+        <p class="modal-sub">Complete daily goals and career milestones across all 14 worlds.</p>
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn${tab === 'daily' ? ' active' : ''}" data-qtab="daily">Daily Missions</button>
+          <button type="button" class="modal-tab-btn${tab === 'milestones' ? ' active' : ''}" data-qtab="milestones">Milestones</button>
+        </div>
+        <div class="quest-list">${tab === 'daily' ? dailyHtml : listHtml}</div>
         <button id="btn-quests-done" type="button" class="btn-secondary">Close</button>
         `
       );
 
       $('btn-quests-close').addEventListener('click', () => this.closeModal());
       $('btn-quests-done').addEventListener('click', () => this.closeModal());
+
+      document.querySelectorAll('[data-qtab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          renderQuests(btn.getAttribute('data-qtab'));
+        });
+      });
+
+      document.querySelectorAll('[data-daily-claim]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mId = btn.getAttribute('data-daily-claim');
+          const res = storage.claimDailyMission(mId);
+          if (res) {
+            if (res.xpRes?.leveledUp) audio.playLevelUpRank();
+            else audio.playJackpot();
+            this.syncCoinsUI();
+            this.renderHome();
+            this.showToast(`Daily Mission: +${res.mission.rewardCoins} Coins & +${res.mission.rewardXp} XP!`);
+            renderQuests('daily');
+          }
+        });
+      });
+
       document.querySelectorAll('[data-quest-claim]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const qId = btn.getAttribute('data-quest-claim');
@@ -5518,18 +6209,19 @@ class ColorSortManiaApp {
           if (reward > 0) {
             audio.playJackpot();
             this.syncCoinsUI();
+            this.renderHome();
             this.showToast(`Quest Complete: +${reward} Coins!`);
-            renderQuests();
+            renderQuests('milestones');
           }
         });
       });
     };
 
-    renderQuests();
+    renderQuests(activeTab);
   }
 
-  openShopModal() {
-    const renderShop = () => {
+  openShopModal(activeTab = 'upgrades') {
+    const renderShop = (tab) => {
       const upgradesHtml = SHOP_UPGRADES.map((u) => {
         const lv = storage.getUpgradeLevel(u.id);
         const isMax = lv >= u.maxLevel;
@@ -5557,6 +6249,50 @@ class ColorSortManiaApp {
         `;
       }).join('');
 
+      const boostersHtml = SHOP_BOOSTERS.map((b) => {
+        const owned = storage.data.boosters?.[b.id] || 0;
+        const canAfford = storage.data.coins >= b.price;
+        return `
+          <div class="upgrade-card">
+            <div class="upgrade-info">
+              <div class="upgrade-name" style="color:${b.accent};">${b.name} <span style="color:#FFF;font-size:11px;">x${owned}</span></div>
+              <div class="upgrade-desc">${b.desc}</div>
+            </div>
+            <button
+              type="button"
+              class="quest-claim-btn"
+              data-buy-booster="${b.id}"
+              ${canAfford ? '' : 'disabled'}
+            >
+              <span class="icon">${ICONS.coin}</span>
+              <span>${b.price}</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      const trailsHtml = TRAIL_EFFECTS.map((tr) => {
+        const unlocked = !!storage.data.unlockedTrails[tr.id];
+        const equipped = storage.data.trailId === tr.id;
+        const canAfford = storage.data.coins >= tr.price;
+        return `
+          <div class="upgrade-card">
+            <div class="upgrade-info">
+              <div class="upgrade-name" style="color:${tr.accent};">${tr.name} <span style="font-size:10px;opacity:0.8;">(${tr.tier})</span></div>
+              <div class="upgrade-desc">${tr.desc}</div>
+            </div>
+            <button
+              type="button"
+              class="quest-claim-btn"
+              data-buy-trail="${tr.id}"
+              ${equipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+            >
+              ${equipped ? '<span>Equipped</span>' : unlocked ? '<span>Equip</span>' : `<span class="icon">${ICONS.coin}</span><span>${tr.price}</span>`}
+            </button>
+          </div>
+        `;
+      }).join('');
+
       const chestsHtml = SHOP_CHESTS.map((c) => {
         const canAfford = storage.data.coins >= c.cost;
         return `
@@ -5578,6 +6314,26 @@ class ColorSortManiaApp {
         `;
       }).join('');
 
+      let scrollHtml = '';
+      if (tab === 'upgrades') {
+        scrollHtml = `
+          <div class="shop-section-title">Permanent Upgrades</div>
+          <div class="upgrade-list">${upgradesHtml}</div>
+          <div class="shop-section-title">Run Boosters (Auto-Active Next Game)</div>
+          <div class="upgrade-list">${boostersHtml}</div>
+        `;
+      } else if (tab === 'trails') {
+        scrollHtml = `
+          <div class="shop-section-title">Weapon Bullet Trails</div>
+          <div class="upgrade-list">${trailsHtml}</div>
+        `;
+      } else {
+        scrollHtml = `
+          <div class="shop-section-title">Mystery Skin Chests</div>
+          <div class="chest-grid">${chestsHtml}</div>
+        `;
+      }
+
       this.openModal(
         'shop',
         `
@@ -5587,18 +6343,25 @@ class ColorSortManiaApp {
           <span class="icon" style="width:14px;height:14px;">${ICONS.coin}</span>
           <span>Balance: ${storage.data.coins} Coins</span>
         </div>
-        <div class="shop-scroll">
-          <div class="shop-section-title">Permanent Upgrades</div>
-          <div class="upgrade-list">${upgradesHtml}</div>
-          <div class="shop-section-title">Mystery Skin Chests</div>
-          <div class="chest-grid">${chestsHtml}</div>
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn${tab === 'upgrades' ? ' active' : ''}" data-shop-tab="upgrades">Boosts</button>
+          <button type="button" class="modal-tab-btn${tab === 'trails' ? ' active' : ''}" data-shop-tab="trails">Trails</button>
+          <button type="button" class="modal-tab-btn${tab === 'chests' ? ' active' : ''}" data-shop-tab="chests">Chests</button>
         </div>
+        <div class="shop-scroll">${scrollHtml}</div>
         <button id="btn-shop-done" type="button" class="btn-secondary">Close</button>
         `
       );
 
       $('btn-shop-close').addEventListener('click', () => this.closeModal());
       $('btn-shop-done').addEventListener('click', () => this.closeModal());
+
+      document.querySelectorAll('[data-shop-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          renderShop(btn.getAttribute('data-shop-tab'));
+        });
+      });
 
       document.querySelectorAll('[data-buy-upgrade]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -5608,10 +6371,43 @@ class ColorSortManiaApp {
             audio.playPowerUp();
             this.syncCoinsUI();
             this.showToast(`Upgraded to Lv.${res.newLevel}!`);
-            renderShop();
+            renderShop('upgrades');
           } else {
             audio.playInvalid();
             this.showToast(res.reason === 'max' ? 'Already Max Level!' : 'Not enough coins');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-buy-booster]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bId = btn.getAttribute('data-buy-booster');
+          const res = storage.buyBooster(bId);
+          if (res.ok) {
+            audio.playPowerUp();
+            this.syncCoinsUI();
+            this.showToast(`${res.booster.name} ready (x${res.count})!`);
+            renderShop('upgrades');
+          } else {
+            audio.playInvalid();
+            this.showToast('Not enough coins');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-buy-trail]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tId = btn.getAttribute('data-buy-trail');
+          const res = storage.buyOrSelectTrail(tId);
+          if (res.ok) {
+            audio.playCoin();
+            this.syncCoinsUI();
+            this.applyRuntimePreferences();
+            this.showToast(res.action === 'unlocked' ? `${res.trail.name} unlocked!` : `${res.trail.name} equipped!`);
+            renderShop('trails');
+          } else {
+            audio.playInvalid();
+            this.showToast('Not enough coins');
           }
         });
       });
@@ -5633,10 +6429,11 @@ class ColorSortManiaApp {
       });
     };
 
-    renderShop();
+    renderShop(activeTab);
   }
 
   openChestResultModal(res) {
+    const rankColor = res.xpRes?.rank?.hex || '#FFE600';
     this.openModal(
       'chest-res',
       `
@@ -5652,7 +6449,7 @@ class ColorSortManiaApp {
       </div>
       <div style="display:flex;justify-content:center;gap:8px;margin-bottom:16px;">
         <div class="win-xp-pill">+${res.xpGained} Rank XP</div>
-        ${res.xpRes?.leveledUp ? `<div class="rank-chip" style="border-color:${res.xpRes.rank.color};color:${res.xpRes.rank.color};">RANK UP: Lv.${res.xpRes.newLevel}!</div>` : ''}
+        ${res.xpRes?.leveledUp ? `<div class="rank-chip" style="border-color:${rankColor};color:${rankColor};">RANK UP: Lv.${res.xpRes.newLevel}!</div>` : ''}
       </div>
       <div class="modal-stack">
         <button id="btn-chest-back" type="button" class="btn-primary">Awesome!</button>
@@ -5662,12 +6459,12 @@ class ColorSortManiaApp {
 
     $('btn-chest-back').addEventListener('click', () => {
       audio.playTap();
-      this.openShopModal();
+      this.openShopModal('chests');
     });
   }
 
-  openTrophyRoadModal() {
-    const renderRoad = () => {
+  openTrophyRoadModal(activeTab = 'road') {
+    const renderRoad = (tab) => {
       const totalStars = storage.getAllTotalStars();
       const acc = storage.getAccountProgress();
 
@@ -5694,19 +6491,54 @@ class ColorSortManiaApp {
         `;
       }).join('');
 
+      const seasonHtml = SEASON_PASS_TIERS.map((tier) => {
+        const claimed = !!storage.data.claimedSeasonTiers[tier.id];
+        const ready = !claimed && totalStars >= tier.starsRequired;
+        const cls = `trophy-card${ready ? ' ready' : ''}${claimed ? ' claimed' : ''}`;
+        const boostTxt = tier.boosterId ? ' + Booster' : '';
+        return `
+          <div class="${cls}">
+            <div>
+              <div class="quest-title" style="color:${tier.accent};">${tier.title} <span style="color:#FFD426;font-size:12px;">(${tier.starsRequired} Stars)</span></div>
+              <div class="quest-desc">+${tier.coins} Coins &bull; +${tier.xp} XP${boostTxt}</div>
+            </div>
+            <button
+              type="button"
+              class="quest-claim-btn"
+              data-claim-season="${tier.id}"
+              ${ready ? '' : 'disabled'}
+            >
+              <span class="icon">${ICONS.coin}</span>
+              <span>${claimed ? 'Claimed' : ready ? `Claim +${tier.coins}` : `${totalStars}/${tier.starsRequired}`}</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+
       this.openModal(
         'trophy-road',
         `
         <button id="btn-tr-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
-        <h2 class="modal-title">Trophy Road</h2>
+        <h2 class="modal-title">${tab === 'season' ? 'Season Pass' : 'Trophy Road'}</h2>
         <p class="modal-sub">Rank: ${acc.rank.title} (Lv.${acc.accountLevel}) &bull; Total Stars: ${totalStars}</p>
-        <div class="quest-list">${cardsHtml}</div>
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn${tab === 'road' ? ' active' : ''}" data-tr-tab="road">Trophy Road</button>
+          <button type="button" class="modal-tab-btn${tab === 'season' ? ' active' : ''}" data-tr-tab="season">Season Pass (30)</button>
+        </div>
+        <div class="quest-list">${tab === 'season' ? seasonHtml : cardsHtml}</div>
         <button id="btn-tr-done" type="button" class="btn-secondary">Close</button>
         `
       );
 
       $('btn-tr-close').addEventListener('click', () => this.closeModal());
       $('btn-tr-done').addEventListener('click', () => this.closeModal());
+
+      document.querySelectorAll('[data-tr-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          renderRoad(btn.getAttribute('data-tr-tab'));
+        });
+      });
 
       document.querySelectorAll('[data-claim-trophy]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -5719,18 +6551,35 @@ class ColorSortManiaApp {
             this.syncCoinsUI();
             this.renderHome();
             this.showToast(`Claimed +${res.milestone.coins} Coins & +${res.milestone.xp} XP!`);
-            renderRoad();
+            renderRoad('road');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-claim-season]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tId = btn.getAttribute('data-claim-season');
+          const res = storage.claimSeasonTier(tId);
+          if (res) {
+            if (res.xpRes?.leveledUp) audio.playLevelUpRank();
+            else audio.playJackpot();
+            this.confetti.start();
+            this.syncCoinsUI();
+            this.renderHome();
+            this.showToast(`Tier ${res.tier.tier}: +${res.tier.coins} Coins & +${res.tier.xp} XP!`);
+            renderRoad('season');
           }
         });
       });
     };
 
-    renderRoad();
+    renderRoad(activeTab);
   }
 
   openSettingsModal() {
     const s = storage.data.settings;
     const repoUrl = storage.data.githubRepo || 'https://github.com/hadier555/Appp';
+    const gfxQuality = s.graphicsQuality === 'balanced' ? 'balanced' : 'high';
     const renderToggle = (key, label, value) => `
       <button type="button" class="setting-row" data-setting="${key}">
         <span class="setting-label">${label}</span>
@@ -5743,40 +6592,47 @@ class ColorSortManiaApp {
       `
       <button id="btn-set-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
       <h2 class="modal-title">Settings</h2>
-      <p class="modal-sub">Customize audio, haptics, GitHub APK builds, and save backup.</p>
-      ${renderToggle('sound', 'Sound Effects', s.sound)}
-      ${renderToggle('music', 'Ambient Music', s.music)}
-      ${renderToggle('vibration', 'Vibration Haptics', s.vibration)}
-      ${renderToggle('colorBlind', 'Color-Blind Symbols', s.colorBlind)}
-      ${renderToggle('showFps', 'Show 60 FPS Meter', s.showFps !== false)}
-      <div class="github-hub-box">
-        <div class="github-hub-header">
-          <span class="icon">${ICONS.github}</span>
-          <span>GitHub &amp; APK Build Hub</span>
+      <p class="modal-sub">Customize audio, graphics, accessibility, GitHub APK builds, and save backup.</p>
+      <div class="shop-scroll">
+        ${renderToggle('sound', 'Sound Effects', s.sound)}
+        ${renderToggle('music', 'Ambient Music', s.music)}
+        ${renderToggle('vibration', 'Vibration Haptics', s.vibration)}
+        ${renderToggle('colorBlind', 'Color-Blind Symbols', s.colorBlind)}
+        ${renderToggle('showFps', 'Show 60 FPS Meter', s.showFps !== false)}
+        ${renderToggle('reducedMotion', 'Reduced Motion', !!s.reducedMotion)}
+        <button type="button" class="setting-row" id="btn-gfx-quality">
+          <span class="setting-label">Graphics Quality</span>
+          <span id="lbl-gfx-quality" class="rank-chip" style="border-color:#00F5E9;color:#00F5E9;">${gfxQuality === 'high' ? 'HIGH' : 'BALANCED'}</span>
+        </button>
+        <div class="github-hub-box">
+          <div class="github-hub-header">
+            <span class="icon">${ICONS.github}</span>
+            <span>GitHub &amp; Save Backup Hub</span>
+          </div>
+          <div class="github-hub-hint">Link your repository or export/restore your local save JSON.</div>
+          <div class="github-input-row">
+            <input id="input-github-repo" type="url" class="github-input" value="${repoUrl}" placeholder="https://github.com/user/repo" aria-label="GitHub Repository URL" />
+            <button id="btn-save-github" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>
+          </div>
+          <div class="github-actions-row">
+            <button id="btn-open-actions" type="button" class="github-mini-btn accent">
+              <span class="icon">${ICONS.external}</span>
+              <span>APK Actions</span>
+            </button>
+            <button id="btn-copy-save" type="button" class="github-mini-btn">
+              <span class="icon">${ICONS.upload}</span>
+              <span>Export Save</span>
+            </button>
+            <button id="btn-import-save" type="button" class="github-mini-btn">
+              <span class="icon">${ICONS.download}</span>
+              <span>Import Save</span>
+            </button>
+          </div>
         </div>
-        <div class="github-hub-hint">Link your repository to open GitHub Actions APK downloads or copy your save data.</div>
-        <div class="github-input-row">
-          <input id="input-github-repo" type="url" class="github-input" value="${repoUrl}" placeholder="https://github.com/user/repo" aria-label="GitHub Repository URL" />
-          <button id="btn-save-github" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>
+        <div class="modal-stack" style="margin-top:12px;">
+          <button id="btn-privacy" type="button" class="btn-secondary">Privacy Info</button>
+          <button id="btn-reset-ask" type="button" class="danger-btn">Reset Progress</button>
         </div>
-        <div class="github-actions-row">
-          <button id="btn-open-actions" type="button" class="github-mini-btn accent">
-            <span class="icon">${ICONS.external}</span>
-            <span>APK Actions</span>
-          </button>
-          <button id="btn-copy-repo" type="button" class="github-mini-btn">
-            <span class="icon">${ICONS.copy}</span>
-            <span>Copy URL</span>
-          </button>
-          <button id="btn-copy-save" type="button" class="github-mini-btn">
-            <span class="icon">${ICONS.copy}</span>
-            <span>Save JSON</span>
-          </button>
-        </div>
-      </div>
-      <div class="modal-stack" style="margin-top:12px;">
-        <button id="btn-privacy" type="button" class="btn-secondary">Privacy Policy</button>
-        <button id="btn-reset-ask" type="button" class="danger-btn">Reset Progress</button>
       </div>
       <div class="version-text">${GAME_NAME} v${APP_VERSION}</div>
       `
@@ -5809,6 +6665,16 @@ class ColorSortManiaApp {
       document.body.removeChild(ta);
     };
 
+    $('btn-gfx-quality').addEventListener('click', () => {
+      audio.playTap();
+      const next = storage.data.settings.graphicsQuality === 'balanced' ? 'high' : 'balanced';
+      storage.updateSetting('graphicsQuality', next);
+      this.applyRuntimePreferences();
+      const lbl = $('lbl-gfx-quality');
+      if (lbl) lbl.textContent = next === 'high' ? 'HIGH' : 'BALANCED';
+      this.showToast(`Graphics: ${next.toUpperCase()}`);
+    });
+
     $('btn-save-github').addEventListener('click', () => {
       audio.playTap();
       const val = $('input-github-repo').value;
@@ -5828,15 +6694,14 @@ class ColorSortManiaApp {
       window.open(`${currentUrl}/actions`, '_blank', 'noopener,noreferrer');
     });
 
-    $('btn-copy-repo').addEventListener('click', () => {
-      audio.playTap();
-      const currentUrl = storage.data.githubRepo || 'https://github.com/hadier555/Appp';
-      copyText(currentUrl, 'GitHub URL copied!');
-    });
-
     $('btn-copy-save').addEventListener('click', () => {
       audio.playTap();
       copyText(storage.exportSaveJson(), 'Save backup JSON copied!');
+    });
+
+    $('btn-import-save').addEventListener('click', () => {
+      audio.playTap();
+      this.openImportSaveModal();
     });
 
     document.querySelectorAll('[data-setting]').forEach((btn) => {
@@ -5847,6 +6712,7 @@ class ColorSortManiaApp {
         btn.querySelector('.toggle-switch').classList.toggle('on', nextVal);
         audio.playTap();
         if (key === 'music') audio.syncMusic();
+        if (key === 'reducedMotion') this.applyRuntimePreferences();
         if (key === 'colorBlind' && this.gameState) {
           this.gameState.colorBlind = nextVal;
         }
@@ -5861,13 +6727,74 @@ class ColorSortManiaApp {
 
     $('btn-privacy').addEventListener('click', () => {
       audio.playTap();
-      window.open(PRIVACY_URL, '_blank', 'noopener,noreferrer');
+      this.openPrivacyModal();
     });
 
     $('btn-reset-ask').addEventListener('click', () => {
       audio.playTap();
       this.openResetConfirmModal();
     });
+  }
+
+  openImportSaveModal() {
+    this.openModal(
+      'import-save',
+      `
+      <button id="btn-imp-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Restore Save JSON</h2>
+      <p class="modal-sub">Paste your exported Cube Master JSON backup below to restore coins, skins, weapons, and stars.</p>
+      <textarea id="input-import-json" class="save-import-textarea" placeholder='{"coins": ...}' aria-label="Save Backup JSON"></textarea>
+      <div class="modal-row">
+        <button id="btn-imp-cancel" type="button" class="btn-secondary">Back</button>
+        <button id="btn-imp-apply" type="button" class="btn-primary">Restore Save</button>
+      </div>
+      `
+    );
+
+    $('btn-imp-close').addEventListener('click', () => this.openSettingsModal());
+    $('btn-imp-cancel').addEventListener('click', () => this.openSettingsModal());
+    $('btn-imp-apply').addEventListener('click', () => {
+      const raw = $('input-import-json').value;
+      const res = storage.importSaveJson(raw);
+      if (res.ok) {
+        audio.playJackpot();
+        this.applyRuntimePreferences();
+        this.syncCoinsUI();
+        this.syncProfilePill();
+        this.renderHome();
+        this.closeModal();
+        this.showToast('Save backup restored!');
+      } else {
+        audio.playInvalid();
+        this.showToast(res.error || 'Invalid backup JSON');
+      }
+    });
+  }
+
+  openPrivacyModal() {
+    this.openModal(
+      'privacy',
+      `
+      <button id="btn-priv-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Privacy &amp; Offline Data</h2>
+      <p class="modal-sub">${GAME_NAME} runs 100% offline with zero personal tracking.</p>
+      <div class="tutorial-steps">
+        <div class="tutorial-step-item">
+          <span class="tutorial-step-num">1</span>
+          <span>All coins, levels, unlocked skins, weapon upgrades, and profile settings are stored locally on your device.</span>
+        </div>
+        <div class="tutorial-step-item">
+          <span class="tutorial-step-num">2</span>
+          <span>You can export or restore your save backup JSON anytime inside Settings without an account.</span>
+        </div>
+      </div>
+      <div class="modal-stack">
+        <button id="btn-priv-back" type="button" class="btn-primary">Back to Settings</button>
+      </div>
+      `
+    );
+    $('btn-priv-close').addEventListener('click', () => this.openSettingsModal());
+    $('btn-priv-back').addEventListener('click', () => this.openSettingsModal());
   }
 
   openResetConfirmModal() {
@@ -5886,6 +6813,8 @@ class ColorSortManiaApp {
     $('btn-reset-yes').addEventListener('click', () => {
       storage.resetAll();
       audio.syncMusic();
+      this.applyRuntimePreferences();
+      this.syncProfilePill();
       this.closeModal();
       this.renderHome();
       this.navigateTo('home');
@@ -5918,242 +6847,264 @@ class ColorSortManiaApp {
   loop(nowMs) {
     const rawDt = (nowMs - this.lastTimeMs) / 1000;
     this.lastTimeMs = nowMs;
-    const dt = this.paused ? 0 : Math.min(0.05, Math.max(0, rawDt));
+    const dt = this.paused || this.modalOpen ? 0 : Math.min(0.05, Math.max(0, rawDt));
     this.totalTimeSec += dt;
 
-    // Animate visible mini previews on Home / Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
-    if (
-      (this.currentScreen === 'home' || this.currentScreen === 'skins') &&
-      this.previewCanvases.length > 0
-    ) {
-      this.previewAccum += dt > 0 ? dt : 0.016;
-      if (this.previewAccum >= 0.05) {
-        this.previewAccum = 0;
-        for (const item of this.previewCanvases) {
-          renderMiniPreview(item.canvas, item.modeId, item.skinId, this.totalTimeSec);
+    try {
+      // Animate visible mini previews on Home / Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
+      if (
+        (this.currentScreen === 'home' || this.currentScreen === 'skins') &&
+        this.previewCanvases.length > 0
+      ) {
+        this.previewAccum += dt > 0 ? dt : 0.016;
+        if (this.previewAccum >= 0.05) {
+          this.previewAccum = 0;
+          for (const item of this.previewCanvases) {
+            renderMiniPreview(item.canvas, item.modeId, item.skinId, this.totalTimeSec);
+          }
         }
       }
-    }
 
-    // Update & render active game board
-    if (this.currentScreen === 'game' && this.gameState) {
-      const st = this.gameState;
+      // Update & render active game board
+      if (this.currentScreen === 'game' && this.gameState) {
+        const st = this.gameState;
 
-      if (st.modeId === 'screw') {
-        for (const k of Object.keys(st.screwShakes)) {
-          st.screwShakes[k] = Math.max(0, st.screwShakes[k] - dt * 3.8);
-          if (st.screwShakes[k] === 0) delete st.screwShakes[k];
-        }
-        if (st.bufferShake > 0) {
-          st.bufferShake = Math.max(0, st.bufferShake - dt * 3.5);
-        }
-        if (st.boxSlideAnims) {
-          for (let b = 0; b < st.boxSlideAnims.length; b++) {
-            if (st.boxSlideAnims[b] > 0) {
-              st.boxSlideAnims[b] = Math.max(0, st.boxSlideAnims[b] - dt * 4.2);
-            }
+        if (st.modeId === 'screw') {
+          for (const k of Object.keys(st.screwShakes)) {
+            st.screwShakes[k] = Math.max(0, st.screwShakes[k] - dt * 3.8);
+            if (st.screwShakes[k] === 0) delete st.screwShakes[k];
           }
-        }
-        for (let i = st.fallingPlates.length - 1; i >= 0; i--) {
-          const fp = st.fallingPlates[i];
-          fp.vy += 960 * dt;
-          fp.x += fp.vx * dt;
-          fp.y += fp.vy * dt;
-          fp.angle += fp.vRot * dt;
-          if (fp.y > this.renderer.height + 120) {
-            st.fallingPlates.splice(i, 1);
+          if (st.bufferShake > 0) {
+            st.bufferShake = Math.max(0, st.bufferShake - dt * 3.5);
           }
-        }
-        for (let i = st.activeScrewAnims.length - 1; i >= 0; i--) {
-          const a = st.activeScrewAnims[i];
-          a.progress += dt / a.duration;
-          if (a.progress >= 1) {
-            st.activeScrewAnims.splice(i, 1);
-            this.finishScrewAnimation(a);
-          }
-        }
-        if (st.visualScrewAnims) {
-          for (let i = st.visualScrewAnims.length - 1; i >= 0; i--) {
-            const va = st.visualScrewAnims[i];
-            va.progress += dt / va.duration;
-            if (va.progress >= 1) {
-              st.visualScrewAnims.splice(i, 1);
-            }
-          }
-        }
-      } else if (st.modeId === 'candy') {
-        if (st.swapAnim) {
-          st.swapAnim.progress += dt / st.swapAnim.duration;
-          if (st.swapAnim.progress >= 1) {
-            const doneSwap = st.swapAnim;
-            st.swapAnim = null;
-            this.finishCandySwap(doneSwap);
-          }
-        } else if (st.fallAnim) {
-          st.fallAnim.progress += dt / st.fallAnim.duration;
-          if (st.fallAnim.progress >= 1) {
-            st.fallAnim = null;
-            this.finishCandyFall();
-          }
-        }
-      } else if (st.modeId === 'blocks') {
-        for (let r = 0; r < BLOCK_GRID; r++) {
-          for (let c = 0; c < BLOCK_GRID; c++) {
-            const cell = st.board[r][c];
-            if (cell && cell.popScale && cell.popScale > 1) {
-              cell.popScale = Math.max(1, cell.popScale - dt * 2.8);
-            }
-          }
-        }
-      } else if (st.modeId === 'flow') {
-        // Flow animations are driven by timeSec inside renderFlowMode
-      } else if (st.modeId === 'cube2048') {
-        if (st.slideAnim) {
-          st.slideAnim.progress += dt / st.slideAnim.duration;
-          if (st.slideAnim.progress >= 1) {
-            const done = st.slideAnim;
-            st.slideAnim = null;
-            this.finish2048SlideAnim(done);
-          }
-        } else {
-          for (let r = 0; r < GRID_2048; r++) {
-            for (let c = 0; c < GRID_2048; c++) {
-              const cell = st.board[r][c];
-              if (!cell) continue;
-              if (cell.spawnScale < 1) {
-                cell.spawnScale = Math.min(1, cell.spawnScale + dt * 6.5);
+          if (st.boxSlideAnims) {
+            for (let b = 0; b < st.boxSlideAnims.length; b++) {
+              if (st.boxSlideAnims[b] > 0) {
+                st.boxSlideAnims[b] = Math.max(0, st.boxSlideAnims[b] - dt * 4.2);
               }
-              if (cell.popScale > 1) {
+            }
+          }
+          for (let i = st.fallingPlates.length - 1; i >= 0; i--) {
+            const fp = st.fallingPlates[i];
+            fp.vy += 960 * dt;
+            fp.x += fp.vx * dt;
+            fp.y += fp.vy * dt;
+            fp.angle += fp.vRot * dt;
+            if (fp.y > this.renderer.height + 120) {
+              st.fallingPlates.splice(i, 1);
+            }
+          }
+          for (let i = st.activeScrewAnims.length - 1; i >= 0; i--) {
+            const a = st.activeScrewAnims[i];
+            a.progress += dt / a.duration;
+            if (a.progress >= 1) {
+              st.activeScrewAnims.splice(i, 1);
+              this.finishScrewAnimation(a);
+            }
+          }
+          if (st.visualScrewAnims) {
+            for (let i = st.visualScrewAnims.length - 1; i >= 0; i--) {
+              const va = st.visualScrewAnims[i];
+              va.progress += dt / va.duration;
+              if (va.progress >= 1) {
+                st.visualScrewAnims.splice(i, 1);
+              }
+            }
+          }
+        } else if (st.modeId === 'candy') {
+          if (st.swapAnim) {
+            st.swapAnim.progress += dt / st.swapAnim.duration;
+            if (st.swapAnim.progress >= 1) {
+              const doneSwap = st.swapAnim;
+              st.swapAnim = null;
+              this.finishCandySwap(doneSwap);
+            }
+          } else if (st.fallAnim) {
+            st.fallAnim.progress += dt / st.fallAnim.duration;
+            if (st.fallAnim.progress >= 1) {
+              st.fallAnim = null;
+              this.finishCandyFall();
+            }
+          }
+        } else if (st.modeId === 'blocks') {
+          for (let r = 0; r < BLOCK_GRID; r++) {
+            for (let c = 0; c < BLOCK_GRID; c++) {
+              const cell = st.board[r][c];
+              if (cell && cell.popScale && cell.popScale > 1) {
                 cell.popScale = Math.max(1, cell.popScale - dt * 2.8);
               }
             }
           }
-        }
-      } else if (st.modeId === 'statewar') {
-        this.updateStateWarSimulation(dt);
-      } else if (st.modeId === 'agario') {
-        this.updateAgarioSimulation(dt);
-      } else if (st.modeId === 'gunblaster') {
-        this.updateGunSimulation(dt);
-      } else if (st.modeId === 'ludo') {
-        if (!st.won && !this.modalOpen && !this.paused) {
-          const ldt = this.ludoFastBots ? dt * 2 : dt;
-          if (st.diceRollAnim) {
-            st.diceRollAnim.progress += ldt / st.diceRollAnim.duration;
-            st.diceRollAnim.tickAccum += ldt;
-            if (st.diceRollAnim.tickAccum >= 0.065) {
-              st.diceRollAnim.tickAccum = 0;
-              st.diceRollAnim.displayVal = 1 + Math.floor(Math.random() * 6);
+        } else if (st.modeId === 'flow') {
+          // Flow animations are driven by timeSec inside renderFlowMode
+        } else if (st.modeId === 'cube2048') {
+          if (st.slideAnim) {
+            st.slideAnim.progress += dt / st.slideAnim.duration;
+            if (st.slideAnim.progress >= 1) {
+              const done = st.slideAnim;
+              st.slideAnim = null;
+              this.finish2048SlideAnim(done);
             }
-            if (st.diceRollAnim.progress >= 1) {
-              const tv = st.diceRollAnim.targetVal;
-              st.diceRollAnim = null;
-              this.finishLudoDiceRoll(tv);
-            }
-          } else if (st.moveAnim) {
-            st.moveAnim.progress += ldt / st.moveAnim.duration;
-            const totalSegs = Math.max(1, st.moveAnim.steps.length - 1);
-            const curHop = Math.min(totalSegs - 1, Math.floor(st.moveAnim.progress * totalSegs));
-            if (curHop > st.moveAnim.lastHopStep && st.moveAnim.progress < 1) {
-              st.moveAnim.lastHopStep = curHop;
-              audio.playLudoHop(curHop);
-            }
-            if (st.moveAnim.progress >= 1) {
-              const finishedMove = st.moveAnim;
-              st.moveAnim = null;
-              this.finishLudoTokenMove(finishedMove);
-            }
-          } else if (st.phase === 'no_move_wait') {
-            st.botThinkTimer -= ldt;
-            if (st.botThinkTimer <= 0) {
-              this.advanceLudoTurn();
-            }
-          } else if (st.phase === 'auto_move' && st.autoMovePending) {
-            st.botThinkTimer -= ldt;
-            if (st.botThinkTimer <= 0) {
-              const mv = st.autoMovePending;
-              st.autoMovePending = null;
-              this.startLudoTokenMove(mv);
-            }
-          } else if (st.phase === 'bot_choose') {
-            st.botThinkTimer -= ldt;
-            if (st.botThinkTimer <= 0) {
-              const ap = st.players[st.currentPlayerIdx];
-              const best = chooseBestBotMove(st.players, ap, st.diceValue);
-              if (best) {
-                this.startLudoTokenMove(best);
-              } else {
-                this.advanceLudoTurn();
+          } else {
+            for (let r = 0; r < GRID_2048; r++) {
+              for (let c = 0; c < GRID_2048; c++) {
+                const cell = st.board[r][c];
+                if (!cell) continue;
+                if (cell.spawnScale < 1) {
+                  cell.spawnScale = Math.min(1, cell.spawnScale + dt * 6.5);
+                }
+                if (cell.popScale > 1) {
+                  cell.popScale = Math.max(1, cell.popScale - dt * 2.8);
+                }
               }
             }
-          } else if (st.phase === 'wait_roll') {
-            const ap = st.players[st.currentPlayerIdx];
-            if (ap && ap.type === 'bot') {
+          }
+        } else if (st.modeId === 'statewar') {
+          this.updateStateWarSimulation(dt);
+        } else if (st.modeId === 'agario') {
+          this.updateAgarioSimulation(dt);
+        } else if (st.modeId === 'gunblaster') {
+          this.updateGunSimulation(dt);
+        } else if (st.modeId === 'arrows') {
+          if (!st.lost && !this.modalOpen && !this.paused) {
+            const ev = stepArrowAnimations(st, dt);
+            if (st.config?.isTimed && !st.won && !st.lost) {
+              st.hudSyncAccum = (st.hudSyncAccum || 0) + dt;
+              if (st.hudSyncAccum >= 0.25) {
+                st.hudSyncAccum = 0;
+                this.updateArcadeHud();
+              }
+            }
+            if (ev.timedOut && !st.loseModalShown && !st.winModalShown) {
+              this.updateArcadeHud();
+              this.openArrowLoseModal();
+            } else if (ev.wonNow && !st.winModalShown) {
+              this.updateArcadeHud();
+              this.handleLevelWin();
+            }
+          }
+        } else if (st.modeId === 'ludo') {
+          if (!st.won && !this.modalOpen && !this.paused) {
+            const ldt = this.ludoFastBots ? dt * 2 : dt;
+            if (st.diceRollAnim) {
+              st.diceRollAnim.progress += ldt / st.diceRollAnim.duration;
+              st.diceRollAnim.tickAccum += ldt;
+              if (st.diceRollAnim.tickAccum >= 0.065) {
+                st.diceRollAnim.tickAccum = 0;
+                st.diceRollAnim.displayVal = 1 + Math.floor(Math.random() * 6);
+              }
+              if (st.diceRollAnim.progress >= 1) {
+                const tv = st.diceRollAnim.targetVal;
+                st.diceRollAnim = null;
+                this.finishLudoDiceRoll(tv);
+              }
+            } else if (st.moveAnim) {
+              st.moveAnim.progress += ldt / st.moveAnim.duration;
+              const totalSegs = Math.max(1, st.moveAnim.steps.length - 1);
+              const curHop = Math.min(totalSegs - 1, Math.floor(st.moveAnim.progress * totalSegs));
+              if (curHop > st.moveAnim.lastHopStep && st.moveAnim.progress < 1) {
+                st.moveAnim.lastHopStep = curHop;
+                audio.playLudoHop(curHop);
+              }
+              if (st.moveAnim.progress >= 1) {
+                const finishedMove = st.moveAnim;
+                st.moveAnim = null;
+                this.finishLudoTokenMove(finishedMove);
+              }
+            } else if (st.phase === 'no_move_wait') {
               st.botThinkTimer -= ldt;
               if (st.botThinkTimer <= 0) {
-                this.rollLudoDice(false);
+                this.advanceLudoTurn();
+              }
+            } else if (st.phase === 'auto_move' && st.autoMovePending) {
+              st.botThinkTimer -= ldt;
+              if (st.botThinkTimer <= 0) {
+                const mv = st.autoMovePending;
+                st.autoMovePending = null;
+                this.startLudoTokenMove(mv);
+              }
+            } else if (st.phase === 'bot_choose') {
+              st.botThinkTimer -= ldt;
+              if (st.botThinkTimer <= 0) {
+                const ap = st.players[st.currentPlayerIdx];
+                const best = chooseBestBotMove(st.players, ap, st.diceValue);
+                if (best) {
+                  this.startLudoTokenMove(best);
+                } else {
+                  this.advanceLudoTurn();
+                }
+              }
+            } else if (st.phase === 'wait_roll') {
+              const ap = st.players[st.currentPlayerIdx];
+              if (ap && ap.type === 'bot') {
+                st.botThinkTimer -= ldt;
+                if (st.botThinkTimer <= 0) {
+                  this.rollLudoDice(false);
+                }
               }
             }
           }
-        }
-      } else {
-        if (st.selectedTube !== -1 && st.selectAnim < 1) {
-          st.selectAnim = Math.min(1, st.selectAnim + dt * 9.5);
-        }
+        } else {
+          if (st.selectedTube !== -1 && st.selectAnim < 1) {
+            st.selectAnim = Math.min(1, st.selectAnim + dt * 9.5);
+          }
 
-        // Update tube shakes & ball landing bounces
-        for (const k of Object.keys(st.shakes)) {
-          st.shakes[k] = Math.max(0, st.shakes[k] - dt * 3.5);
-          if (st.shakes[k] === 0) delete st.shakes[k];
-        }
-        for (const k of Object.keys(st.bounces)) {
-          st.bounces[k] = Math.max(0, st.bounces[k] - dt * 5.5);
-          if (st.bounces[k] === 0) delete st.bounces[k];
-        }
+          // Update tube shakes & ball landing bounces
+          for (const k of Object.keys(st.shakes)) {
+            st.shakes[k] = Math.max(0, st.shakes[k] - dt * 3.5);
+            if (st.shakes[k] === 0) delete st.shakes[k];
+          }
+          for (const k of Object.keys(st.bounces)) {
+            st.bounces[k] = Math.max(0, st.bounces[k] - dt * 5.5);
+            if (st.bounces[k] === 0) delete st.bounces[k];
+          }
 
-        // Update mystery reveal flips
-        for (const k of Object.keys(st.flips)) {
-          st.flips[k] = Math.min(1, st.flips[k] + dt * 3.8);
-          if (st.flips[k] >= 1) delete st.flips[k];
-        }
+          // Update mystery reveal flips
+          for (const k of Object.keys(st.flips)) {
+            st.flips[k] = Math.min(1, st.flips[k] + dt * 3.8);
+            if (st.flips[k] >= 1) delete st.flips[k];
+          }
 
-        // Update Time Rush timer
-        if (st.modeId === 'timerush' && !st.won && !st.lost && !this.modalOpen && !this.paused) {
-          st.timeLeft = Math.max(0, st.timeLeft - dt);
-          this.updateTimerBar();
-          if (st.timeLeft <= 0) {
-            this.openTimesUpModal();
+          // Update Time Rush timer
+          if (st.modeId === 'timerush' && !st.won && !st.lost && !this.modalOpen && !this.paused) {
+            st.timeLeft = Math.max(0, st.timeLeft - dt);
+            this.updateTimerBar();
+            if (st.timeLeft <= 0) {
+              this.openTimesUpModal();
+            }
+          }
+
+          // Advance active move animation
+          if (st.activeAnim) {
+            st.activeAnim.progress += dt / st.activeAnim.duration;
+            if (st.activeAnim.progress >= 1) {
+              const finished = st.activeAnim;
+              st.activeAnim = null;
+              this.finishMoveAnimation(finished);
+            }
           }
         }
 
-        // Advance active move animation
-        if (st.activeAnim) {
-          st.activeAnim.progress += dt / st.activeAnim.duration;
-          if (st.activeAnim.progress >= 1) {
-            const finished = st.activeAnim;
-            st.activeAnim = null;
-            this.finishMoveAnimation(finished);
+        this.renderer.render(st, dt, this.totalTimeSec);
+
+        if (!this.paused && storage.data.settings.showFps !== false) {
+          this.fpsFrames += 1;
+          this.fpsAccum += Math.max(0, rawDt);
+          if (this.fpsAccum >= 0.45) {
+            const fps = Math.min(60, Math.max(1, Math.round(this.fpsFrames / this.fpsAccum)));
+            const fpsBadge = $('fps-badge');
+            if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
+            this.fpsFrames = 0;
+            this.fpsAccum = 0;
           }
         }
       }
 
-      this.renderer.render(st, dt, this.totalTimeSec);
-
-      if (!this.paused && storage.data.settings.showFps !== false) {
-        this.fpsFrames += 1;
-        this.fpsAccum += Math.max(0, rawDt);
-        if (this.fpsAccum >= 0.45) {
-          const fps = Math.min(60, Math.max(1, Math.round(this.fpsFrames / this.fpsAccum)));
-          const fpsBadge = $('fps-badge');
-          if (fpsBadge) fpsBadge.textContent = `${fps} FPS`;
-          this.fpsFrames = 0;
-          this.fpsAccum = 0;
-        }
-      }
+      // Update confetti
+      this.confetti.updateAndDraw(dt);
+    } catch (err) {
+      console.error('Frame loop guard caught error:', err);
     }
-
-    // Update confetti
-    this.confetti.updateAndDraw(dt);
 
     requestAnimationFrame((ts) => this.loop(ts));
   }

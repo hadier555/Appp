@@ -1,0 +1,1359 @@
+ADD 2 NEW PREMIUM MINI-GAMES TO CUBE MASTER
+
+You are a professional mobile game developer and HTML5 game engineer.
+
+I have an existing mobile gaming application called Cube Master.
+
+I want you to add TWO brand-new, highly engaging, lightweight, premium-quality mini-games to my existing application.
+
+IMPORTANT: Do not remove, break, or replace any existing mini-games. Integrate both games into the existing game hub, shop, coin system, XP system, progression, and save system.
+
+NEW GAME 1: BLOCK BLAST
+
+Create a beautiful, original 2D block puzzle game inspired by the popular block-placement puzzle genre.
+
+Gameplay:
+
+8x8 grid.
+
+Colorful block shapes.
+
+Drag and drop blocks onto the board.
+
+Complete horizontal rows or vertical columns to clear them.
+
+Earn points for every clear.
+
+Multiple line clears create combo bonuses.
+
+Generate three new block shapes after placing all available pieces.
+
+Game ends when no available shape can fit.
+
+Track the player's high score.
+
+Add smooth block placement animations.
+
+Add satisfying line-clear effects.
+
+Add combo animations.
+
+Add special rare blocks and optional power-ups.
+
+Endless mode.
+
+Daily challenge mode.
+
+Multiple board themes.
+
+Make the gameplay simple to learn but strategically challenging.
+
+Design: Premium dark navy background, cyan glowing grid, colorful neon blocks, beautiful particles, premium buttons, smooth animations, and a professional victory/game-over screen.
+
+NEW GAME 2: ARROW ESCAPE
+
+Create a completely original, lightweight 2D arrow escape puzzle game.
+
+Gameplay:
+
+A grid filled with directional arrows.
+
+Each arrow must be able to exit the board in its indicated direction.
+
+Arrows can be blocked by other arrows.
+
+Players tap arrows in the correct order to clear the board.
+
+Correct moves clear arrows with smooth animations.
+
+Incorrect moves give helpful feedback.
+
+Add increasingly difficult levels.
+
+Introduce larger boards and more complicated arrangements.
+
+Add limited moves and timer challenges in special levels.
+
+Add hint power-ups.
+
+Add undo functionality.
+
+Add level stars and score.
+
+Create at least 100 genuinely playable level layouts.
+
+Support progression toward 1000 levels through procedural generation or additional authored level sets.
+
+Ensure puzzles are solvable.
+
+Create a satisfying puzzle-solving experience.
+
+Design: Premium dark navy UI, glowing cyan and purple arrows, colorful highlights, beautiful animations, clean grid, smooth touch controls, and a polished victory screen.
+
+SHARED SYSTEM: Both games must integrate with:
+
+Cube Master home screen.
+
+Existing game selection.
+
+Player profile.
+
+Coins.
+
+XP.
+
+Player levels.
+
+Daily missions.
+
+Achievements.
+
+Shop.
+
+Game statistics.
+
+Save system.
+
+Sound settings.
+
+Skins and themes.
+
+Add unique cosmetic skins for each new game.
+
+BLOCK BLAST SKINS:
+
+Neon Blocks.
+
+Rainbow Blocks.
+
+Galaxy Blocks.
+
+Gold Blocks.
+
+Crystal Blocks.
+
+ARROW ESCAPE SKINS:
+
+Neon Arrows.
+
+Rainbow Arrows.
+
+Electric Arrows.
+
+Galaxy Board.
+
+Golden Arrow Theme.
+
+Add unlockable themes through coins, achievements, and progression.
+
+TECHNICAL REQUIREMENTS:
+
+Use lightweight 2D rendering.
+
+Mobile-first design.
+
+Optimize for low-end Android devices.
+
+Support portrait mode.
+
+Use responsive touch controls.
+
+Support offline gameplay.
+
+Avoid unnecessary external libraries.
+
+Avoid excessive visual effects.
+
+Preserve existing game progress.
+
+Keep the existing application functional.
+
+Make every button and feature actually work.
+
+Do not use copyrighted game assets.
+
+Create original graphics and original game implementation.
+
+Inspect my existing code before making changes.
+
+Implement both games directly into the existing project.
+
+Return the complete updated runnable project or source code.
+
+Do not provide only mockups, screenshots, or sample snippets.
+
+Both games must be fully playable and integrated into Cube Master.
+
+The final result should feel like two premium mini-games inside a professional mobile gaming universe.
+
+CUBE MASTER 2.0 – ULTRA PREMIUM GAMING UNIVERSE
+
+You are a world-class mobile game developer, AAA-inspired game designer, HTML5 gaming engineer, professional UI/UX designer, game economy architect, and gameplay specialist.
+
+I am providing my existing Cube Master game source code and screenshots.
+
+Your mission is to upgrade my existing game into an incredibly polished, premium-quality, highly engaging mobile gaming universe with beautiful graphics, smooth animations, addictive gameplay loops, powerful progression, an amazing shop, legendary skins, daily rewards, achievements, and multiple exciting mini-games.
+
+IMPORTANT:
+Do not create a new unrelated game.
+Upgrade my existing game.
+Preserve every working mini-game and feature.
+Analyze my existing code before modifying it.
+Implement real working functionality, not visual mockups.
+
+1. ULTRA PREMIUM VISUAL DESIGN
+
+Transform the entire game into a premium mobile gaming experience.
+
+Design:
+
+- Deep midnight blue backgrounds.
+- Electric cyan and turquoise neon.
+- Purple and magenta glowing accents.
+- Premium gold and orange highlights.
+- Beautiful gradients.
+- Glass-like premium panels.
+- Smooth transitions.
+- Animated buttons.
+- Professional icons.
+- Beautiful game cards.
+- High-quality typography.
+- Elegant glow effects.
+- Premium level selection screens.
+- Amazing reward animations.
+
+The game should look like a professionally developed modern mobile gaming application.
+
+Avoid cheap, basic HTML game styling.
+
+2. COMPLETE GAMING HOME HUB
+
+Create a stunning home screen featuring:
+
+- Player avatar.
+- Player name.
+- Player level.
+- XP progress.
+- Player rank.
+- Coin balance.
+- Gem balance if premium currency is implemented.
+- Daily streak.
+- Total achievements.
+- Main PLAY button.
+- Continue Playing button.
+- Featured mini-games.
+- Daily Rewards.
+- Missions.
+- Shop.
+- Events.
+- Game Collection.
+- Player Statistics.
+- Settings.
+
+Create a smooth animated home hub with attractive visual elements.
+
+The player should immediately feel excited to play.
+
+3. GAMING UNIVERSE
+
+Upgrade all existing mini-games into a premium gaming collection.
+
+Preserve and improve:
+
+- Cube Blast.
+- Colour Sort.
+- Water Sort.
+- Mystery Sort.
+- Time Rush.
+- Shoot the Box.
+- Candy Crush.
+- Screw Cube.
+- State War.
+- Shake Arena.
+- Every additional existing game found in the source code.
+
+Each game must have:
+
+- Its own gameplay identity.
+- Unique visual theme.
+- Smooth animations.
+- Increasing difficulty.
+- Level progression.
+- Score system.
+- Rewards.
+- Power-ups.
+- Skins.
+- Victory screen.
+- Game over screen.
+- Retry.
+- Continue.
+- Tutorial.
+- Sound effects.
+- Touch-optimized controls.
+
+Do not make all games look or play the same.
+
+4. SHOOT THE BOX – ADVANCED ARCADE EXPERIENCE
+
+Make Shoot the Box extremely satisfying and exciting.
+
+Add:
+
+- Multiple weapon types.
+- Powerful shooting effects.
+- Responsive firing controls.
+- Different box types.
+- Box health bars.
+- Damage numbers.
+- Critical hits.
+- Combo system.
+- Explosive chain reactions.
+- Boss boxes.
+- Special armored boxes.
+- Golden reward boxes.
+- Rare mystery boxes.
+- Increasing difficulty.
+- Unique boss stages.
+- Multiple power-ups.
+- Weapon upgrades.
+- Special abilities.
+- Beautiful destruction effects.
+- Smooth bullet animations.
+- Screen shake.
+- Impact particles.
+- High-score tracking.
+
+Create a real gameplay loop where players continuously want to improve their score and complete the next level.
+
+5. LEGENDARY WEAPON SYSTEM
+
+Create a complete weapon collection.
+
+Weapons:
+
+- Desert Eagle.
+- Uzi.
+- Laser Gun.
+- Plasma Cannon.
+- Golden Blaster.
+- Rainbow Shooter.
+- Fire Gun.
+- Ice Gun.
+- Electric Blaster.
+- Legendary Quantum Weapon.
+
+Each weapon must have its own:
+
+- Damage.
+- Fire rate.
+- Magazine.
+- Reload speed.
+- Special ability.
+- Firing effect.
+- Visual design.
+- Upgrade progression.
+
+Add:
+
+- Weapon Armory.
+- Weapon preview.
+- Unlock system.
+- Weapon upgrades.
+- Weapon skins.
+- Equip and Unequip.
+- Weapon rarity.
+- Legendary weapon animations.
+
+Every weapon must have a meaningful gameplay purpose.
+
+6. ULTRA PREMIUM SHOP
+
+Create a beautiful professional shop with separate categories.
+
+Categories:
+
+WEAPON SKINS:
+Gold, Diamond, Neon, Rainbow, Fire, Ice, Electric, Galaxy, Shadow, Legendary.
+
+CUBE SKINS:
+Crystal Cube, Neon Cube, Lava Cube, Ice Cube, Rainbow Cube, Galaxy Cube, Gold Cube.
+
+SPECIAL EFFECTS:
+
+- Bullet trails.
+- Explosion effects.
+- Box destruction effects.
+- Coin collection effects.
+- Victory animations.
+- Combo effects.
+- Special background themes.
+
+PLAYER COSMETICS:
+
+- Avatars.
+- Profile frames.
+- Player badges.
+- Name styles.
+- Rank effects.
+
+BOOSTERS:
+
+- Double XP.
+- Coin multiplier.
+- Temporary damage boost.
+- Extra life.
+- Special level assistance.
+- Combo protection.
+
+SHOP FEATURES:
+
+- Premium item cards.
+- Animated item previews.
+- Rarity colors.
+- Price tags.
+- Buy buttons.
+- Equipped status.
+- Owned status.
+- Featured items.
+- Daily deals.
+- Weekly special items.
+- Mystery chests.
+- Cosmetic bundles.
+
+All shop buttons must actually work.
+
+Purchases must deduct the correct currency and save owned items.
+
+Prevent duplicate permanent purchases.
+
+Do not make the game Pay-to-Win.
+
+7. AMAZING SKIN COLLECTION
+
+Create a complete skin inventory.
+
+Rarities:
+
+- Common.
+- Rare.
+- Epic.
+- Legendary.
+- Mythic.
+- Secret.
+
+Each skin should visibly change the game.
+
+Add:
+
+- Animated skin preview.
+- Skin unlock animations.
+- Collection progress.
+- Equipped skin indicator.
+- Locked skin display.
+- Skin categories.
+- Rarity filters.
+- Special legendary effects.
+
+Make rare skins feel valuable and exciting.
+
+Players should be able to earn many skins through gameplay.
+
+8. ADVANCED PLAYER PROGRESSION
+
+Create a powerful progression system.
+
+Ranks:
+Bronze → Silver → Gold → Platinum → Diamond → Master → Grandmaster → Legend.
+
+Player XP:
+
+- Earn XP by playing games.
+- Earn bonus XP by completing missions.
+- Level up with animated celebrations.
+- Unlock rewards at milestones.
+
+Add:
+
+- Player level.
+- Rank.
+- XP bar.
+- Total games played.
+- Total victories.
+- Total levels completed.
+- Best score.
+- Total coins earned.
+- Total skins collected.
+- Total achievements.
+
+Each rank should have its own badge and visual identity.
+
+9. DAILY REWARDS AND RETENTION
+
+Implement a complete daily reward system.
+
+Features:
+
+- 7-day login calendar.
+- Daily coin rewards.
+- Bonus XP.
+- Special skin rewards.
+- Daily mystery chest.
+- Daily spin.
+- Streak multiplier.
+- Weekly reward milestones.
+- Special event rewards.
+
+Prevent claiming rewards multiple times.
+
+Save the player's reward progress correctly.
+
+10. DAILY QUESTS AND CHALLENGES
+
+Add missions such as:
+
+- Complete 5 levels.
+- Play 3 different games.
+- Destroy 100 boxes.
+- Earn 1000 coins.
+- Achieve a 10x combo.
+- Win 3 games.
+- Complete a level without a booster.
+- Unlock a new skin.
+- Reach a new high score.
+
+Implement:
+
+- Daily missions.
+- Weekly missions.
+- Achievement missions.
+- Special challenges.
+- Reward milestones.
+- Mission progress bars.
+- Claim reward buttons.
+
+Missions should be fun, balanced, and achievable.
+
+11. BATTLE PASS AND SEASON SYSTEM
+
+Create an optional seasonal progression system.
+
+Features:
+
+- 30 reward tiers.
+- Free reward track.
+- Optional premium cosmetic reward track.
+- Seasonal XP.
+- Special skins.
+- Exclusive profile frames.
+- Rare weapon cosmetics.
+- Season milestones.
+- Season progress bar.
+
+The battle pass should focus on cosmetics and rewards.
+
+Do not require real money for basic game progression.
+
+12. LUCKY SPIN AND MYSTERY REWARDS
+
+Add:
+
+- Lucky Wheel.
+- Daily Spin.
+- Mystery Boxes.
+- Rare Skin Chests.
+- Golden Reward Chest.
+- Legendary Reward Chest.
+
+Possible rewards:
+
+- Coins.
+- XP.
+- Boosters.
+- Skins.
+- Special cosmetics.
+
+Use a balanced reward system.
+
+Show clear reward probabilities wherever randomized paid or premium rewards are offered.
+
+Do not create unlimited reward exploits.
+
+13. BOSS LEVELS AND SPECIAL GAME MODES
+
+Add exciting gameplay variations.
+
+Shoot the Box:
+
+- Boss Box Battles.
+- Endless Survival.
+- Time Attack.
+- Combo Challenge.
+- Weapon Challenge.
+
+Cube Blast:
+
+- Mega Cube Levels.
+- Color Chain Challenge.
+- Limited Move Levels.
+- Special Power Stages.
+
+Other games:
+
+- Daily Challenge.
+- Endless Mode.
+- Hard Mode.
+- Time Rush Mode.
+- Reward Challenge.
+
+Add unique rewards and leaderboard-ready score tracking.
+
+14. BEAUTIFUL GAME VICTORY SYSTEM
+
+Create a professional victory screen.
+
+Show:
+
+- Level completed.
+- Score.
+- Stars.
+- XP earned.
+- Coins earned.
+- Combo achievements.
+- Rewards.
+- Newly unlocked items.
+- Next level progress.
+
+Animations:
+
+- Victory celebration.
+- Reward counter.
+- Coin effects.
+- Particle effects.
+- Level-up animation.
+- Skin unlock animation.
+
+Buttons:
+
+- Next Level.
+- Replay.
+- Continue.
+- Home.
+- Share Score.
+
+Make winning feel powerful and satisfying.
+
+15. PLAYER PROFILE AND STATISTICS
+
+Create a premium player profile.
+
+Show:
+
+- Avatar.
+- Player name.
+- Rank.
+- XP.
+- Level.
+- Achievements.
+- Favorite games.
+- Best scores.
+- Total wins.
+- Total levels.
+- Total coins earned.
+- Skin collection.
+- Game statistics.
+
+Add profile customization.
+
+16. OPTIONAL SOCIAL FEATURES
+
+Prepare the architecture for future multiplayer and social features.
+
+Possible features:
+
+- Friends list.
+- Player IDs.
+- Friend challenges.
+- Score sharing.
+- Leaderboards.
+- Weekly rankings.
+- Global high scores.
+- Tournament events.
+
+If online services are unavailable, implement a local leaderboard and clearly label it.
+
+Do not fake real multiplayer.
+
+Keep online features modular and ready for future backend integration.
+
+17. SETTINGS
+
+Create a professional settings page.
+
+Options:
+
+- Sound Effects.
+- Background Music.
+- Vibration.
+- Color-Blind Mode.
+- Reduced Motion.
+- Graphics Quality.
+- FPS Display.
+- Save Backup.
+- Restore Backup.
+- Privacy Policy.
+- Reset Progress.
+
+Reset Progress must require confirmation.
+
+18. SAVE SYSTEM
+
+Implement a reliable save system.
+
+Save:
+
+- Player progress.
+- Coins.
+- Gems.
+- XP.
+- Rank.
+- Completed levels.
+- Stars.
+- Unlocked games.
+- Owned weapons.
+- Weapon upgrades.
+- Owned skins.
+- Equipped items.
+- Daily streak.
+- Daily rewards.
+- Mission progress.
+- Achievements.
+- Settings.
+- Statistics.
+
+Use the existing save system where possible.
+
+If using localStorage, implement safe validation and backup.
+
+Support JSON export and import.
+
+Never reset existing player progress during the upgrade.
+
+19. PERFORMANCE
+
+The game must run smoothly on low-end Android phones.
+
+Requirements:
+
+- Mobile-first layout.
+- Responsive controls.
+- Fast startup.
+- Smooth animation.
+- Efficient rendering.
+- Lightweight assets.
+- Optimized canvas.
+- Lazy loading.
+- Avoid excessive particles.
+- Avoid unnecessary DOM updates.
+- Avoid memory leaks.
+- Avoid duplicate event listeners.
+- Avoid unnecessary external libraries.
+
+Maintain good performance while preserving the premium visual design.
+
+20. IMPLEMENTATION REQUIREMENTS
+
+Inspect my entire existing code before making changes.
+
+Understand:
+
+- Game architecture.
+- Existing mini-games.
+- Existing levels.
+- Existing progression.
+- Shop.
+- Weapon system.
+- Save system.
+- Settings.
+- Existing UI.
+
+Upgrade the actual source code.
+
+Do not just create a screenshot.
+
+Do not just provide sample HTML.
+
+Do not make buttons that do nothing.
+
+Do not claim features are implemented if they are not functional.
+
+Preserve all existing mini-games and working features.
+
+Fix existing bugs where possible.
+
+Ensure the final application runs correctly.
+
+If the project is too large, implement the upgrade in phases while maintaining compatibility and saving progress.
+
+FINAL GOAL
+
+Create CUBE MASTER 2.0 as a premium mobile gaming universe with exciting gameplay, beautiful graphics, legendary cosmetics, powerful progression, meaningful rewards, a complete shop, multiple mini-games, and a professional mobile experience.
+
+Analyze the provided source code and screenshots, then upgrade the existing project directly.
+
+Return the complete updated runnable source code or project files.
+
+The result must be a real playable game, not a design mockup.
+PREMIUM MOBILE GAMING APP – COMPLETE GAME UPGRADE
+
+You are an expert mobile game developer, HTML5 game engineer, UI/UX designer, game economy designer, and professional casual game designer.
+
+I have an existing mobile gaming application called Cube Master.
+
+I will provide my existing game source code and screenshots. Your job is to transform my existing game into a polished, premium-quality, highly engaging mobile gaming experience comparable in presentation, smoothness, and gameplay quality to successful mobile arcade and casual puzzle games.
+
+IMPORTANT:
+Do not create a completely unrelated new game.
+Upgrade my EXISTING game, preserve all its current mini-games, features, functionality, and progress, and improve its entire system.
+
+First inspect my existing source code, understand its structure, identify all mini-games and existing systems, and then implement the upgrades directly into the project.
+
+1. PREMIUM GAME DESIGN
+
+Redesign the entire game with a professional mobile gaming aesthetic.
+
+Design direction:
+
+- Deep navy and midnight blue backgrounds.
+- Electric cyan, turquoise, violet, magenta, and premium gold accents.
+- Beautiful gradient buttons and glowing borders.
+- Smooth animations and responsive touch interactions.
+- Premium card designs with depth, shadows, and subtle lighting.
+- Modern typography and clear visual hierarchy.
+- Beautiful game icons, level cards, reward displays, and profile elements.
+- Consistent visual identity across every screen.
+
+Avoid a cheap HTML game appearance.
+
+The interface should feel like a professionally designed mobile game.
+
+Create a polished visual experience while maintaining excellent performance on low-end Android phones.
+
+2. COMPLETE HOME SCREEN REDESIGN
+
+Upgrade the main home screen with:
+
+- Player profile and avatar.
+- Player level, XP, and rank.
+- Current streak.
+- Total coins and premium currency if implemented.
+- Main Play button with a beautiful animated gradient.
+- Continue Playing button that remembers the last played game and level.
+- Featured game cards.
+- Daily reward entry.
+- Missions and achievements.
+- Shop button.
+- Events and special challenges.
+- Notification indicators for available rewards.
+- Recently played games.
+- Game categories and featured mini-games.
+
+Keep the home screen clean, attractive, and easy to navigate.
+
+Do not overcrowd the screen with too many cards.
+
+3. UPGRADE ALL EXISTING MINI-GAMES
+
+My existing application includes:
+
+- Cube Blast
+- Colour Sort
+- Water Sort
+- Mystery Sort
+- Time Rush
+- Shoot the Box
+- Candy Crush
+- Screw Cube
+- State War
+- Shake Arena
+- Other existing games found in my source code
+
+Upgrade every existing game individually.
+
+Each mini-game must have:
+
+- A proper gameplay loop.
+- A polished start screen.
+- Smooth gameplay animations.
+- Responsive controls.
+- Increasing difficulty.
+- Score and reward calculation.
+- Level progression.
+- Game over and victory screens.
+- Retry and continue options.
+- Sound effects and vibration settings.
+- Game-specific skins and cosmetic effects.
+- A pause button where appropriate.
+- Tutorial or helpful hints for new players.
+
+Do not leave any game as a non-functional placeholder.
+
+Do not merely change the appearance of the game cards while leaving the gameplay unchanged.
+
+Improve actual gameplay mechanics.
+
+4. SHOOT THE BOX – MAJOR UPGRADE
+
+Upgrade Shoot the Box into a highly satisfying arcade shooting game.
+
+Gameplay features:
+
+- Smooth weapon aiming and firing.
+- Responsive touch controls.
+- Multiple box types with different HP.
+- Box health and damage feedback.
+- Destructible boxes with satisfying animations.
+- Gold, purple, cyan, and special glowing boxes.
+- Combo multipliers.
+- Critical hits.
+- Explosive chain reactions.
+- Boss boxes with large health bars.
+- Increasing level difficulty.
+- Multiple weapon types.
+- Weapon reload and fire-rate mechanics where appropriate.
+- Special abilities and power-ups.
+- Beautiful bullet trails and impact effects.
+- Screen shake and hit feedback, with accessibility settings.
+- Clear victory and failure conditions.
+
+Create exciting gameplay without making it frustrating.
+
+5. WEAPON ARMORY AND GUN SYSTEM
+
+Upgrade the existing Weapon Armory.
+
+Weapons should include:
+
+- Desert Eagle.
+- Uzi.
+- Laser Gun.
+- Plasma Blaster.
+- Golden Cannon.
+- Rainbow Blaster.
+- Electric Weapon.
+- Fire Weapon.
+- Legendary weapons with unique visual effects.
+
+Each weapon should have meaningful attributes such as:
+
+- Damage.
+- Fire rate.
+- Magazine size.
+- Reload speed.
+- Critical hit chance.
+- Special ability.
+
+Add:
+
+- Weapon unlocking.
+- Weapon selection.
+- Equipped weapon indicator.
+- Weapon upgrade levels.
+- Weapon skins.
+- Weapon preview animations.
+- Unique firing and impact effects.
+- Weapon rarity system.
+
+Use a balanced weapon progression system.
+
+Do not make all weapons identical with only different colors.
+
+6. PREMIUM GAME SHOP
+
+Build a complete and functional in-game shop.
+
+The shop should sell:
+
+COSMETICS:
+
+- Gun skins.
+- Cube skins.
+- Ball skins.
+- Bullet trails.
+- Explosion effects.
+- Game backgrounds.
+- Victory animations.
+- Player avatars.
+- Profile frames.
+- Premium visual themes.
+
+GAMEPLAY ITEMS:
+
+- Power-ups.
+- Temporary boosters.
+- Extra lives where appropriate.
+- Special level assistance.
+- Limited-use gameplay abilities.
+
+REWARDS:
+
+- Mystery boxes.
+- Rare skin chests.
+- Coin bundles.
+- Cosmetic bundles.
+- Daily featured items.
+
+Shop features:
+
+- Item preview.
+- Rarity labels.
+- Price display.
+- Buy button.
+- Owned status.
+- Equip and Unequip buttons.
+- Purchase confirmation.
+- Successful purchase animation.
+- Insufficient balance notification.
+- Shop categories.
+- Featured offers.
+- Rotating cosmetic items.
+
+Implement actual purchasing logic using the game's currency.
+
+Prevent duplicate purchases of permanent items.
+
+Never deduct currency if the purchase fails.
+
+7. COINS AND GAME ECONOMY
+
+Build a proper balanced game economy.
+
+Players should earn coins by:
+
+- Completing levels.
+- Achieving high scores.
+- Completing daily missions.
+- Completing weekly missions.
+- Unlocking achievements.
+- Maintaining daily streaks.
+- Winning special challenges.
+- Completing milestone rewards.
+
+Implement:
+
+- Coins.
+- Optional Gems as premium currency.
+- XP.
+- Level rewards.
+- Bonus rewards.
+- Reward multipliers.
+- Daily earning limits for special reward systems if necessary.
+
+Make the economy balanced.
+
+Do not give unlimited free currency through repeated button clicking.
+
+Do not allow negative currency balances.
+
+All purchases and rewards must update the real game state.
+
+8. PLAYER PROGRESSION SYSTEM
+
+Implement a complete progression system.
+
+Player features:
+
+- Player level.
+- XP bar.
+- Bronze rank.
+- Silver rank.
+- Gold rank.
+- Platinum rank.
+- Diamond rank.
+- Master rank.
+- Player statistics.
+- Total levels completed.
+- Total games played.
+- Best score.
+- Total coins earned.
+- Total achievements.
+- Daily streak.
+- Favorite mini-game.
+
+Add meaningful milestone rewards.
+
+Unlock new cosmetics, special challenges, and game features through progression.
+
+9. DAILY MISSIONS AND ACHIEVEMENTS
+
+Implement daily and weekly missions.
+
+Example missions:
+
+- Complete 5 levels.
+- Break 50 boxes.
+- Play 3 different games.
+- Earn 500 coins.
+- Achieve a 10x combo.
+- Complete a level without using a booster.
+- Win a special challenge.
+
+Achievements should have multiple tiers.
+
+Examples:
+
+- First Victory.
+- Box Destroyer.
+- Combo Master.
+- Puzzle Expert.
+- Daily Champion.
+- Legendary Collector.
+
+Each achievement should provide XP, coins, cosmetics, or another meaningful reward.
+
+Save mission progress and prevent claiming the same reward multiple times.
+
+10. DAILY REWARDS AND EVENTS
+
+Implement:
+
+- 7-day daily login reward calendar.
+- Daily reward chest.
+- Daily Lucky Spin.
+- Weekly challenges.
+- Special event missions.
+- Limited-time cosmetic rewards.
+- Event progress bars.
+- Event reward milestones.
+
+Rewards should encourage returning players without forcing excessive grinding.
+
+11. SKIN COLLECTION SYSTEM
+
+Create a beautiful dedicated Skin Collection screen.
+
+Categories:
+
+- Weapons.
+- Cubes.
+- Balls.
+- Trails.
+- Explosions.
+- Backgrounds.
+- Avatars.
+- Profile frames.
+
+Rarities:
+
+- Common.
+- Rare.
+- Epic.
+- Legendary.
+- Mythic.
+
+Add animated skin previews.
+
+Players should be able to:
+
+- Browse skins.
+- Preview skins.
+- Unlock skins.
+- Equip skins.
+- Unequip skins.
+- Filter by rarity.
+- View owned and locked items.
+
+Skins should visibly change the actual gameplay visuals.
+
+12. GAMEPLAY REWARDS AND VICTORY SCREEN
+
+Create a beautiful victory screen.
+
+Show:
+
+- Level completed.
+- Score.
+- Stars earned.
+- XP gained.
+- Coins earned.
+- Combo achievements.
+- Bonus rewards.
+- New unlocks.
+- Level progress.
+
+Add:
+
+- Animated reward counters.
+- Coin collection effects.
+- Victory particles.
+- Continue button.
+- Replay button.
+- Home button.
+- Next Level button.
+
+Make winning feel satisfying and rewarding.
+
+13. SOUND AND ANIMATION
+
+Add a professional sound system.
+
+Features:
+
+- Button click sounds.
+- Shooting sounds.
+- Box breaking sounds.
+- Coin collection sounds.
+- Reward sounds.
+- Victory music.
+- Defeat sound.
+- Ambient music.
+- Optional vibration feedback.
+
+Add settings to independently control:
+
+- Sound Effects.
+- Music.
+- Vibration.
+- Animations.
+- Reduced Motion.
+
+Do not play sounds automatically before the user interacts with the game.
+
+14. PERFORMANCE AND MOBILE OPTIMIZATION
+
+My game must run smoothly on Android mobile devices, including low-end phones.
+
+Requirements:
+
+- Responsive layout for different screen sizes.
+- Mobile-first interface.
+- Fast loading.
+- Smooth gameplay.
+- Efficient animation rendering.
+- Avoid unnecessary DOM updates.
+- Avoid excessive particle effects.
+- Optimize canvas rendering where appropriate.
+- Avoid memory leaks.
+- Avoid duplicate event listeners.
+- Avoid loading all game assets unnecessarily.
+- Lazy-load nonessential assets.
+- Preserve the existing app structure where practical.
+
+Keep the application lightweight and responsive.
+
+15. SAVE SYSTEM
+
+Implement a reliable save system.
+
+Save:
+
+- Coins.
+- XP.
+- Player level.
+- Rank.
+- Unlocked games.
+- Completed levels.
+- Stars.
+- Weapons.
+- Equipped skins.
+- Owned items.
+- Achievements.
+- Daily rewards.
+- Mission progress.
+- Settings.
+- Game statistics.
+
+Use the existing persistence system if available.
+
+If the project is currently a standalone HTML app, use a properly structured localStorage or IndexedDB save system.
+
+Add:
+
+- Save backup.
+- Restore backup.
+- Export save JSON.
+- Import save JSON.
+- Safe validation of imported data.
+
+Do not reset existing player progress during the upgrade.
+
+16. SETTINGS AND USER EXPERIENCE
+
+Upgrade the Settings screen.
+
+Include:
+
+- Sound Effects.
+- Music.
+- Vibration.
+- Color-Blind Mode.
+- FPS Display.
+- Reduced Motion.
+- Graphics Quality.
+- Save Backup.
+- Restore Backup.
+- Privacy Policy.
+- Reset Progress with a confirmation dialog.
+
+Add helpful onboarding and tutorials.
+
+Show notifications only when useful.
+
+Do not show the same welcome notification every time the player changes screens.
+
+17. CODE QUALITY AND IMPLEMENTATION
+
+This is a real code upgrade, not a design mockup.
+
+Requirements:
+
+- Inspect the complete existing project before modifying it.
+- Preserve working functionality.
+- Maintain existing game progress.
+- Reuse and improve existing game mechanics.
+- Implement all buttons and interactions.
+- Avoid fake buttons.
+- Avoid placeholder shop purchases.
+- Avoid fake reward systems.
+- Avoid duplicate game screens.
+- Avoid unnecessary libraries.
+- Keep code organized and maintainable.
+- Fix existing bugs where identified.
+- Make sure the app can run without errors.
+
+If the project uses a single HTML file, keep the implementation compatible with that setup unless splitting files is genuinely necessary.
+
+Do not remove existing mini-games.
+
+Do not provide only a sample or partial implementation.
+
+18. FINAL GOAL
+
+Transform Cube Master into a premium, colorful, addictive-but-fair, polished mobile gaming platform.
+
+The final game should have:
+
+- Beautiful modern UI.
+- Smooth gameplay.
+- Rewarding progression.
+- A complete functional shop.
+- Exciting mini-games.
+- Unique skins and effects.
+- Daily rewards.
+- Achievements.
+- Missions.
+- Player ranks.
+- Meaningful upgrades.
+- Excellent mobile performance.
+- Reliable saving.
+- High-quality animations.
+- Professional game design.
+
+First analyze my existing source code and screenshots.
+
+Then implement the complete upgrade directly into the existing project.
+
+Return the complete updated runnable project, not just explanations, design mockups, or snippets.
+
+If the project is too large to update in one pass, divide the implementation into logical phases, preserve the existing functionality, and clearly identify which files are fully updated in each phase.
+
+Do not claim a feature is implemented unless it actually works.

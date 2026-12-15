@@ -23,7 +23,7 @@
         <img class="splash-emblem-img" src="img/game-logo.jpg" alt="" />
       </div>
       <h1 class="splash-title">Cube<br />Master</h1>
-      <div class="splash-sub">13 Worlds &bull; Hyper 3D Arcade &amp; Arena</div>
+      <div class="splash-sub">14 Worlds &bull; Hyper 3D Arcade &amp; Arena</div>
     </section>
 
     <!-- 2. HOME SCREEN -->
@@ -35,6 +35,7 @@
             <button id="btn-daily" type="button" class="icon-btn home-util-btn home-daily-btn" aria-label="Daily Reward">
               <span class="badge-dot" id="daily-dot" style="display:none;"></span>
             </button>
+            <button id="btn-open-profile" type="button" class="home-profile-btn" aria-label="Player Profile"></button>
           </div>
           <div class="coin-pill home-coin-pill" aria-label="Coins">
             <span class="icon" id="home-coin-icon"></span>
@@ -50,7 +51,7 @@
               <img class="home-logo-img" src="img/game-logo.jpg" alt="Cube Master logo" />
             </div>
             <div class="home-hero-text">
-              <div class="home-brand-pill">TARAKKI &bull; 13 HYPER WORLDS</div>
+              <div class="home-brand-pill">TARAKKI &bull; 14 HYPER WORLDS</div>
               <h1 class="home-logo-title">Cube Master</h1>
               <div id="home-stats-pill" class="home-stats-row"></div>
               <div id="home-tarakki-bar" class="tarakki-wrap"></div>
@@ -100,6 +101,7 @@
           </div>
         </header>
 
+        <div id="levels-daily-slot"></div>
         <div id="chapter-tabs" class="chapter-tabs"></div>
         <div id="level-grid-scroll" class="level-grid-scroll">
           <div id="level-grid" class="level-grid"></div>
@@ -126,7 +128,10 @@
     <section id="screen-game" class="screen game-screen" aria-label="Game">
       <div class="game-shell">
         <header class="game-top-bar">
-          <button id="btn-game-back" type="button" class="icon-btn" aria-label="Back"></button>
+          <div class="top-bar-group" style="gap:6px;">
+            <button id="btn-game-back" type="button" class="icon-btn" aria-label="Back"></button>
+            <button id="btn-game-pause" type="button" class="icon-btn" aria-label="Pause &amp; Help"></button>
+          </div>
           <div class="game-level-info">
             <div class="game-level-num" id="game-level-title">Level 1</div>
             <div class="game-mode-label" id="game-mode-label">Classic Sort</div>
