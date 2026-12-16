@@ -1,9 +1,11 @@
 import {
+  getArtifactsForMode,
   getModeById,
   getSkinById,
   ITEM_COLORS,
   TUBE_CAPACITY,
 } from '../config.js';
+import { storage } from './storage.js';
 import { BLOCK_GRID, canPlacePiece } from './blockEngine.js';
 import { CANDY_SIZE } from './candyEngine.js';
 import { isFlowPairConnected } from './flowEngine.js';
@@ -1744,7 +1746,363 @@ export class GameRenderer {
     }
   }
 
-  drawSkinBackground(ctx, w, h, skin, timeSec) {
+  drawCanvasArtifactGlyph(ctx, cx, cy, r, shape, hex, secondary) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    const grad = ctx.createLinearGradient(-r, -r, r, r);
+    grad.addColorStop(0, hex || '#00F5E9');
+    grad.addColorStop(1, secondary || '#7A5CFF');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = Math.max(1.2, r * 0.14);
+    ctx.lineJoin = 'round';
+
+    ctx.beginPath();
+    if (shape === 'prism') {
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.9, -r * 0.25);
+      ctx.lineTo(r * 0.56, r * 0.92);
+      ctx.lineTo(-r * 0.56, r * 0.92);
+      ctx.lineTo(-r * 0.9, -r * 0.25);
+      ctx.closePath();
+    } else if (shape === 'flask') {
+      ctx.moveTo(-r * 0.28, -r * 0.9);
+      ctx.lineTo(r * 0.28, -r * 0.9);
+      ctx.lineTo(r * 0.28, -r * 0.35);
+      ctx.lineTo(r * 0.88, r * 0.65);
+      ctx.lineTo(r * 0.58, r * 0.95);
+      ctx.lineTo(-r * 0.58, r * 0.95);
+      ctx.lineTo(-r * 0.88, r * 0.65);
+      ctx.lineTo(-r * 0.28, -r * 0.35);
+      ctx.closePath();
+    } else if (shape === 'crown') {
+      ctx.moveTo(-r * 0.88, r * 0.62);
+      ctx.lineTo(-r * 0.72, -r * 0.45);
+      ctx.lineTo(-r * 0.3, r * 0.08);
+      ctx.lineTo(0, -r * 0.75);
+      ctx.lineTo(r * 0.3, r * 0.08);
+      ctx.lineTo(r * 0.72, -r * 0.45);
+      ctx.lineTo(r * 0.88, r * 0.62);
+      ctx.closePath();
+    } else if (shape === 'shield') {
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.85, -r * 0.55);
+      ctx.lineTo(r * 0.75, r * 0.25);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.75, r * 0.25);
+      ctx.lineTo(-r * 0.85, -r * 0.55);
+      ctx.closePath();
+    } else if (shape === 'bolt') {
+      ctx.moveTo(r * 0.15, -r);
+      ctx.lineTo(-r * 0.65, r * 0.1);
+      ctx.lineTo(-r * 0.05, r * 0.1);
+      ctx.lineTo(-r * 0.2, r);
+      ctx.lineTo(r * 0.68, -r * 0.12);
+      ctx.lineTo(r * 0.05, -r * 0.12);
+      ctx.closePath();
+    } else if (shape === 'star') {
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.46;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+    } else if (shape === 'gear') {
+      for (let i = 0; i < 12; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.7;
+        const a = (i * Math.PI) / 6;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+    } else if (shape === 'arrow') {
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.82, -r * 0.08);
+      ctx.lineTo(r * 0.34, -r * 0.08);
+      ctx.lineTo(r * 0.34, r * 0.9);
+      ctx.lineTo(-r * 0.34, r * 0.9);
+      ctx.lineTo(-r * 0.34, -r * 0.08);
+      ctx.lineTo(-r * 0.82, -r * 0.08);
+      ctx.closePath();
+    } else if (shape === 'orb' || shape === 'compass') {
+      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 3;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    if (shape === 'compass') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.56);
+      ctx.lineTo(r * 0.2, 0);
+      ctx.lineTo(0, r * 0.56);
+      ctx.lineTo(-r * 0.2, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+    } else if (shape === 'gear') {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(5, 8, 28, 0.82)';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawModeVisualArtifacts(ctx, w, h, skin, timeSec, modeId) {
+    const t = this.reducedMotion ? 0 : timeSec;
+    const isHigh = this.graphicsQuality !== 'balanced';
+    const accent = skin.accent || '#00F5E9';
+    const light = Boolean(skin.isLight);
+    const strokeMain = light ? 'rgba(15, 23, 42, 0.14)' : accent;
+    const strokeAlpha = light ? 0.16 : 0.17;
+
+    ctx.save();
+
+    // Precision HUD corner laser brackets on every arena frame
+    const bLen = Math.min(24, w * 0.06);
+    const mPad = 10;
+    ctx.strokeStyle = strokeMain;
+    ctx.globalAlpha = light ? 0.18 : 0.24;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(mPad, mPad + bLen); ctx.lineTo(mPad, mPad); ctx.lineTo(mPad + bLen, mPad);
+    ctx.moveTo(w - mPad - bLen, mPad); ctx.lineTo(w - mPad, mPad); ctx.lineTo(w - mPad, mPad + bLen);
+    ctx.moveTo(mPad, h - mPad - bLen); ctx.lineTo(mPad, h - mPad); ctx.lineTo(mPad + bLen, h - mPad);
+    ctx.moveTo(w - mPad - bLen, h - mPad); ctx.lineTo(w - mPad, h - mPad); ctx.lineTo(w - mPad, h - mPad - bLen);
+    ctx.stroke();
+
+    // Bespoke World Architectural Artifacts per Mode
+    ctx.globalAlpha = strokeAlpha;
+    ctx.strokeStyle = strokeMain;
+    ctx.fillStyle = strokeMain;
+    ctx.lineWidth = 1.4;
+
+    if (modeId === 'classic' || modeId === 'blocks' || modeId === 'cube2048') {
+      // Floating isometric wireframe prisms & holographic voxel artifacts
+      const spots = [
+        [0.1, 0.16, 18, 0.35],
+        [0.9, 0.18, 22, -0.4],
+        [0.08, 0.82, 20, -0.25],
+        [0.91, 0.84, 16, 0.5],
+      ];
+      for (let i = 0; i < (isHigh ? spots.length : 2); i++) {
+        const [rx, ry, sz, spd] = spots[i];
+        const px = w * rx;
+        const py = h * ry + Math.sin(t * 1.4 + i * 1.7) * 6;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(t * spd + i * 0.7);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          if (k === 0) ctx.moveTo(Math.cos(a) * sz, Math.sin(a) * sz);
+          else ctx.lineTo(Math.cos(a) * sz, Math.sin(a) * sz);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(0, -sz);
+        ctx.moveTo(0, 0); ctx.lineTo(sz * 0.86, sz * 0.5);
+        ctx.moveTo(0, 0); ctx.lineTo(-sz * 0.86, sz * 0.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (modeId === 'cube2048') {
+        ctx.globalAlpha = light ? 0.08 : 0.1;
+        ctx.font = '900 18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('2048', w * 0.16, h * 0.13 + Math.sin(t * 1.2) * 4);
+        ctx.fillText('1024', w * 0.84, h * 0.88 - Math.sin(t * 1.2) * 4);
+      }
+    } else if (modeId === 'water' || modeId === 'candy') {
+      // Rising luminous alchemy bubbles / sugar crystal stars
+      const count = isHigh ? 8 : 4;
+      for (let i = 0; i < count; i++) {
+        const bx = w * (0.08 + ((i * 0.13) % 0.86));
+        const by = ((h * (1 - ((i * 0.17 + t * 0.04) % 1))) + h) % h;
+        const br = 6 + (i % 3) * 5;
+        ctx.beginPath();
+        if (modeId === 'water') {
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(bx - br * 0.3, by - br * 0.3, br * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.moveTo(bx, by - br);
+          ctx.lineTo(bx + br * 0.7, by);
+          ctx.lineTo(bx, by + br);
+          ctx.lineTo(bx - br * 0.7, by);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+    } else if (modeId === 'mystery' || modeId === 'timerush' || modeId === 'screw') {
+      // Celestial astrolabe rings / Chrono cogs / Workshop blueprint gears
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const maxR = Math.min(w, h) * 0.44;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * (modeId === 'timerush' ? 0.35 : 0.14));
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, maxR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (isHigh) {
+        ctx.rotate(-t * 0.28);
+        ctx.beginPath();
+        ctx.arc(0, 0, maxR * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Corner gears or arcane runes
+      const cornerCoords = [[w * 0.11, h * 0.14], [w * 0.89, h * 0.14], [w * 0.11, h * 0.86], [w * 0.89, h * 0.86]];
+      for (let i = 0; i < (isHigh ? 4 : 2); i++) {
+        const [gx, gy] = cornerCoords[i];
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(t * (i % 2 === 0 ? 0.45 : -0.45));
+        const gr = 17;
+        ctx.beginPath();
+        for (let k = 0; k < 12; k++) {
+          const rad = k % 2 === 0 ? gr : gr * 0.72;
+          const a = (k * Math.PI) / 6;
+          if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (modeId === 'flow') {
+      // Fiber-optic PCB trace lines & pulsing circuit nodes
+      const traces = [
+        [[0.04, 0.2], [0.14, 0.2], [0.2, 0.12]],
+        [[0.96, 0.22], [0.85, 0.22], [0.79, 0.14]],
+        [[0.04, 0.8], [0.15, 0.8], [0.21, 0.88]],
+        [[0.96, 0.78], [0.85, 0.78], [0.79, 0.86]],
+      ];
+      for (const tr of traces) {
+        ctx.beginPath();
+        tr.forEach(([px, py], idx) => {
+          if (idx === 0) ctx.moveTo(w * px, h * py);
+          else ctx.lineTo(w * px, h * py);
+        });
+        ctx.stroke();
+        const last = tr[tr.length - 1];
+        ctx.beginPath();
+        ctx.arc(w * last[0], h * last[1], 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (modeId === 'ludo' || modeId === 'statewar' || modeId === 'agario') {
+      // Tactical radar rings / Royal arena crests
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const baseR = Math.min(w, h) * 0.36;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 1.25, 0, Math.PI * 2);
+      ctx.stroke();
+      if (modeId === 'statewar' && isHigh) {
+        const ang = t * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang) * baseR * 1.25, cy + Math.sin(ang) * baseR * 1.25);
+        ctx.stroke();
+      }
+    } else if (modeId === 'gunblaster') {
+      // Volumetric spotlights & range azimuth ticks
+      const beamG1 = ctx.createLinearGradient(0, 0, w * 0.4, h * 0.65);
+      beamG1.addColorStop(0, `${accent}24`);
+      beamG1.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = beamG1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(w * 0.45, h * 0.7);
+      ctx.lineTo(w * 0.12, h * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      const beamG2 = ctx.createLinearGradient(w, 0, w * 0.6, h * 0.65);
+      beamG2.addColorStop(0, `${accent}24`);
+      beamG2.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = beamG2;
+      ctx.beginPath();
+      ctx.moveTo(w, 0);
+      ctx.lineTo(w * 0.88, h * 0.7);
+      ctx.lineTo(w * 0.55, h * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    } else if (modeId === 'arrows') {
+      // Compass rose & precision chevron guides
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const r = Math.min(w, h) * 0.42;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.08);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(-6, -r + 8);
+        ctx.lineTo(0, -r - 4);
+        ctx.lineTo(6, -r + 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Subtle Collected World Artifacts Showcase along safe bottom-left/bottom-right or top-edge margin
+    const modeArtifacts = getArtifactsForMode(modeId);
+    if (modeArtifacts.length > 0 && w >= 240 && h >= 260) {
+      const pipR = 7.5;
+      const startX = modeId === 'gunblaster' ? 22 : w - 18 - (modeArtifacts.length - 1) * 19;
+      const pipY = modeId === 'gunblaster' ? 20 : 18;
+      for (let i = 0; i < modeArtifacts.length; i++) {
+        const art = modeArtifacts[i];
+        const unlocked = storage.isArtifactUnlocked(art.id);
+        const px = startX + i * 19;
+        const bob = unlocked && !this.reducedMotion ? Math.sin(t * 2.4 + i) * 1.2 : 0;
+        ctx.globalAlpha = unlocked ? 0.88 : 0.22;
+        ctx.beginPath();
+        ctx.arc(px, pipY + bob, pipR + 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = light ? 'rgba(255,255,255,0.65)' : 'rgba(6, 10, 28, 0.72)';
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = unlocked ? art.hex : (light ? 'rgba(15,23,42,0.3)' : 'rgba(255,255,255,0.3)');
+        ctx.stroke();
+        this.drawCanvasArtifactGlyph(
+          ctx,
+          px,
+          pipY + bob,
+          pipR * 0.72,
+          art.shape,
+          unlocked ? art.hex : '#64748B',
+          unlocked ? art.secondary : '#334155'
+        );
+      }
+    }
+
+    ctx.restore();
+  }
+
+  drawSkinBackground(ctx, w, h, skin, timeSec, modeId = 'classic') {
     this.ensureBgCache(skin);
     ctx.drawImage(this.bgCacheCanvas, 0, 0, w, h);
 
@@ -1771,6 +2129,10 @@ export class GameRenderer {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    if (modeId) {
+      this.drawModeVisualArtifacts(ctx, w, h, skin, timeSec, modeId);
     }
   }
 
@@ -1940,7 +2302,7 @@ export class GameRenderer {
     const skin = getSkinById(state.modeId, state.skinId);
     const isWater = state.modeId === 'water';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, state.modeId);
     const layouts = this.computeLayout(state.tubes.length);
     this.updateParticlesAndPopups(dt);
 
@@ -2235,7 +2597,7 @@ export class GameRenderer {
     const h = this.height;
     const skin = getSkinById('screw', state.skinId);
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'screw');
     const m = this.computeScrewMetrics(state.bufferMax);
     this.updateParticlesAndPopups(dt);
 
@@ -2710,7 +3072,7 @@ export class GameRenderer {
     const h = this.height;
     const skin = getSkinById('candy', state.skinId);
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'candy');
     const m = this.computeCandyMetrics();
     this.updateParticlesAndPopups(dt);
 
@@ -2935,7 +3297,7 @@ export class GameRenderer {
     const h = this.height;
     const skin = getSkinById('blocks', state.skinId);
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'blocks');
     const m = this.computeBlockMetrics();
     this.updateParticlesAndPopups(dt);
 
@@ -3240,7 +3602,7 @@ export class GameRenderer {
     const h = this.height;
     const skin = getSkinById('flow', state.skinId);
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'flow');
     const m = this.computeFlowMetrics(state.size);
     this.updateParticlesAndPopups(dt);
 
@@ -3684,7 +4046,7 @@ export class GameRenderer {
     const isClassic = skin.id === 'ludo_classic';
     const isCobalt = skin.id === 'ludo_cobalt';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'ludo');
     const m = this.computeLudoMetrics();
     this.updateParticlesAndPopups(dt);
 
@@ -4072,7 +4434,7 @@ export class GameRenderer {
     const isGold = skin.id === 'cube2048_gold';
     const isCobalt = skin.id === 'cube2048_cobalt';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'cube2048');
     const m = this.compute2048Metrics();
     this.updateParticlesAndPopups(dt);
 
@@ -4424,7 +4786,7 @@ export class GameRenderer {
     const isRoyal = skin.id === 'statewar_royal';
     const isCrimson = skin.id === 'statewar_crimson';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'statewar');
     const m = this.computeStateWarMetrics();
     this.updateParticlesAndPopups(dt);
 
@@ -4924,7 +5286,7 @@ export class GameRenderer {
     const isGold = skin.id === 'agario_gold';
     const isInferno = skin.id === 'agario_inferno';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'agario');
     this.updateParticlesAndPopups(dt);
 
     const zoom = state.camZoom || 1;
@@ -5873,7 +6235,7 @@ export class GameRenderer {
     const weapon = state.weapon || { gunModel: 'pistol', bulletColor: '#38BDF8' };
     const accent = skin.accent || '#00CCFF';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'gunblaster');
     const m = this.computeGunMetrics();
     this.updateParticlesAndPopups(dt);
 
@@ -6514,7 +6876,7 @@ export class GameRenderer {
     const skin = getSkinById('arrows', state.skinId);
     const size = state.size || 4;
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec);
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'arrows');
     const m = this.computeArrowMetrics(size);
     this.updateParticlesAndPopups(dt);
 
@@ -6779,6 +7141,24 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
   halo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, w, h);
+
+  // Corner holographic brackets & shimmering Artifact Pips on card preview
+  ctx.save();
+  ctx.strokeStyle = `${accent}66`;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(6, 15); ctx.lineTo(6, 6); ctx.lineTo(15, 6);
+  ctx.moveTo(w - 15, h - 6); ctx.lineTo(w - 6, h - 6); ctx.lineTo(w - 6, h - 15);
+  ctx.stroke();
+  const arts = getArtifactsForMode(modeId);
+  for (let i = 0; i < arts.length; i++) {
+    const unlocked = storage.isArtifactUnlocked(arts[i].id);
+    ctx.beginPath();
+    ctx.arc(w - 10 - i * 8.5, 10, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = unlocked ? arts[i].hex : 'rgba(255,255,255,0.22)';
+    ctx.fill();
+  }
+  ctx.restore();
 
   if (modeId === 'blocks') {
     const cell = Math.min((w - 28) / 5, (h - 10) / 3, 24);

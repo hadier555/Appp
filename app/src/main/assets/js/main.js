@@ -24,6 +24,8 @@ import {
   SPIN_WHEEL_SLICES,
   TRAIL_EFFECTS,
   TROPHY_ROAD_MILESTONES,
+  WORLD_ARTIFACTS,
+  getArtifactsForMode,
 } from '../config.js';
 import {
   findArrowHint,
@@ -62,7 +64,7 @@ import {
   getFlowStats,
   isFlowPairConnected,
 } from './flowEngine.js';
-import { ICONS } from './icons.js';
+import { ICONS, renderArtifactSvg } from './icons.js';
 import {
   chooseBestBotMove,
   countFinishedTokens,
@@ -297,6 +299,10 @@ class ColorSortManiaApp {
     if (shopBtn) {
       shopBtn.innerHTML = `<span class="icon">${ICONS.shop}</span><span>Shop</span>`;
     }
+    const artBtn = $('btn-open-artifacts');
+    if (artBtn) {
+      artBtn.innerHTML = `<span class="icon">${ICONS.relic}</span><span>Relics</span><span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/42</span>`;
+    }
     const roadBtn = $('btn-open-trophy-road');
     if (roadBtn) {
       roadBtn.innerHTML = `<span class="icon">${ICONS.trophyRoad}</span><span>Road</span><span class="reward-hub-badge" id="trophy-badge" style="display:none;">0</span>`;
@@ -359,6 +365,13 @@ class ColorSortManiaApp {
       shopBtn.addEventListener('click', () => {
         audio.playTap();
         this.openShopModal();
+      });
+    }
+    const artBtn = $('btn-open-artifacts');
+    if (artBtn) {
+      artBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.openArtifactsModal('all');
       });
     }
     const roadBtn = $('btn-open-trophy-road');
@@ -682,6 +695,12 @@ class ColorSortManiaApp {
       tBadge.textContent = String(claimableTrophies);
       tBadge.style.display = claimableTrophies > 0 ? 'inline-flex' : 'none';
     }
+
+    const aBadge = $('artifacts-badge');
+    if (aBadge) {
+      const artSummary = storage.getTotalUniqueArtifactsCount();
+      aBadge.textContent = `${artSummary.count}/${artSummary.total}`;
+    }
   }
 
   showToast(message) {
@@ -714,6 +733,7 @@ class ColorSortManiaApp {
       totalStars += storage.getTotalStars(m.id);
       totalCleared += Math.max(0, (storage.data.unlockedLevel[m.id] || 1) - 1);
     }
+    const artTotal = storage.getTotalUniqueArtifactsCount();
     if (statsEl) {
       const streakHtml =
         acc.winStreak >= 1
@@ -722,7 +742,7 @@ class ColorSortManiaApp {
       statsEl.innerHTML = `
         <span class="rank-chip" style="color:${rankColor};border-color:${rankColor}66;"><span class="icon">${ICONS.crown}</span><span>Lv.${acc.accountLevel} ${acc.rank.title}</span></span>
         <span class="hero-stat-chip"><span class="icon">${ICONS.star}</span><span>${totalStars}</span></span>
-        <span class="hero-stat-chip"><span class="icon">${ICONS.check}</span><span>${totalCleared}</span></span>
+        <span class="hero-stat-chip"><span class="icon">${ICONS.relic}</span><span>${artTotal.count}/${artTotal.total}</span></span>
         ${streakHtml}
       `;
     }
@@ -750,6 +770,18 @@ class ColorSortManiaApp {
       (a, b) => (badgeRank[a.featuredBadge] ?? 9) - (badgeRank[b.featuredBadge] ?? 9)
     );
     const standardModes = GAME_MODES.filter((m) => !m.featuredBadge);
+
+    const buildRelicPillHtml = (modeId) => {
+      const info = storage.getUnlockedArtifactsForMode(modeId);
+      const dots = info.list
+        .map((a) => {
+          const owned = storage.isArtifactUnlocked(a.id);
+          return `<span class="card-relic-dot${owned ? ' owned' : ''}" style="${owned ? `background:${a.hex};color:${a.hex};` : ''}"></span>`;
+        })
+        .join('');
+      const fullCls = info.unlockedCount >= info.totalCount ? ' full' : '';
+      return `<span class="card-relic-pill${fullCls}"><span class="card-relic-dots">${dots}</span><span>${info.unlockedCount}/${info.totalCount}</span></span>`;
+    };
 
     const makeOpenHandler = (mode) => () => {
       audio.playTap();
@@ -784,8 +816,11 @@ class ColorSortManiaApp {
       fCard.style.background = mode.cardBg;
       fCard.style.setProperty('--card-accent', mode.accent);
       fCard.innerHTML = `
-        <div class="featured-badges">
-          <span class="${badgeCls}">${mode.featuredBadge}</span>
+        <div class="featured-card-top">
+          <div class="featured-badges">
+            <span class="${badgeCls}">${mode.featuredBadge}</span>
+          </div>
+          ${buildRelicPillHtml(mode.id)}
         </div>
         <div class="featured-preview-wrap">
           <canvas></canvas>
@@ -824,6 +859,10 @@ class ColorSortManiaApp {
       card.style.background = mode.cardBg;
       card.style.setProperty('--card-accent', mode.accent);
       card.innerHTML = `
+        <div class="featured-card-top" style="margin-bottom:5px;">
+          <span style="font-size:9px;font-weight:900;letter-spacing:0.6px;color:rgba(220,234,255,0.72);text-transform:uppercase;">${mode.shortName}</span>
+          ${buildRelicPillHtml(mode.id)}
+        </div>
         <div class="mode-preview-wrap">
           <canvas class="mode-preview-canvas"></canvas>
         </div>
@@ -863,6 +902,34 @@ class ColorSortManiaApp {
 
     if (this.activeChapterStart > modeMax) {
       this.activeChapterStart = Math.floor((current - 1) / 100) * 100 + 1;
+    }
+
+    const artSlot = $('levels-artifacts-slot');
+    if (artSlot) {
+      const artInfo = storage.getUnlockedArtifactsForMode(modeId);
+      const iconsHtml = artInfo.list
+        .map((a) => {
+          const owned = storage.isArtifactUnlocked(a.id);
+          return `<span class="level-relic-slot${owned ? '' : ' locked'}" style="${owned ? `border-color:${a.hex};box-shadow:0 0 12px ${a.hex}33;` : ''}">${renderArtifactSvg(a, 24)}</span>`;
+        })
+        .join('');
+      artSlot.innerHTML = `
+        <button id="btn-levels-artifacts" type="button" class="levels-artifacts-bar">
+          <div class="levels-artifacts-meta">
+            <div class="levels-artifacts-title">${mode.name} Relics (${artInfo.unlockedCount}/${artInfo.totalCount})</div>
+            <div class="levels-artifacts-sub">${
+              artInfo.unlockedCount >= artInfo.totalCount
+                ? 'All world artifacts unlocked! Tap to inspect bonuses'
+                : 'Win levels in this world to discover rare Artifacts'
+            }</div>
+          </div>
+          <div class="levels-artifacts-icons">${iconsHtml}</div>
+        </button>
+      `;
+      $('btn-levels-artifacts').addEventListener('click', () => {
+        audio.playTap();
+        this.openArtifactsModal(modeId);
+      });
     }
 
     const dailySlot = $('levels-daily-slot');
@@ -3373,9 +3440,11 @@ class ColorSortManiaApp {
   openLudoWinModal(winner) {
     const isHumanWinner = winner.type === 'human';
     let coinsEarned = 0;
+    let ludoWinMeta = null;
     if (isHumanWinner) {
-      coinsEarned = COIN_PRICES.winBase + 3 * COIN_PRICES.winPerStar;
-      storage.recordWin('ludo', this.gameState.level, 3, coinsEarned);
+      const baseCoins = COIN_PRICES.winBase + 3 * COIN_PRICES.winPerStar;
+      ludoWinMeta = storage.recordWin('ludo', this.gameState.level, 3, baseCoins);
+      coinsEarned = ludoWinMeta.finalCoins || baseCoins;
       this.syncCoinsUI();
       audio.playLevelWin();
       this.confetti.start();
@@ -3394,6 +3463,20 @@ class ColorSortManiaApp {
       )
       .join('');
 
+    const ludoDrop = ludoWinMeta?.artifactDrop;
+    const ludoArtHtml = ludoDrop?.artifact
+      ? `
+      <div class="win-artifact-banner" style="border-color:${ludoDrop.artifact.hex};">
+        <div class="win-artifact-banner-icon">${renderArtifactSvg(ludoDrop.artifact, 42)}</div>
+        <div>
+          <div class="win-artifact-banner-title">${ludoDrop.isNew ? 'New Artifact Discovered!' : 'Artifact Refined!'}</div>
+          <div class="win-artifact-banner-name">${ludoDrop.artifact.name} (${ludoDrop.artifact.tier})</div>
+          <div class="win-artifact-banner-sub">+${ludoDrop.artifact.coinBonusPct}% Coins &amp; +${ludoDrop.artifact.xpBonusPct}% XP passive bonus</div>
+        </div>
+      </div>
+    `
+      : '';
+
     this.openModal(
       'ludo-win',
       `
@@ -3402,6 +3485,7 @@ class ColorSortManiaApp {
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:14px;">
         ${doneSummary}
       </div>
+      ${ludoArtHtml}
       ${
         isHumanWinner
           ? `<div class="win-coins-box"><span class="icon">${ICONS.coin}</span><span>+${coinsEarned}</span></div>`
@@ -5271,6 +5355,24 @@ class ColorSortManiaApp {
     const rankColor = xpRes?.rank?.hex || '#FFE600';
     const wasDaily = Boolean(this.gameState?.isDailyChallenge);
 
+    const artDrop = winMeta?.artifactDrop;
+    const artBannerHtml = artDrop?.artifact
+      ? `
+      <div class="win-artifact-banner" style="border-color:${artDrop.artifact.hex};">
+        <div class="win-artifact-banner-icon">${renderArtifactSvg(artDrop.artifact, 42)}</div>
+        <div>
+          <div class="win-artifact-banner-title">${artDrop.isNew ? 'New Artifact Discovered!' : `Artifact Refined (x${artDrop.count})`}</div>
+          <div class="win-artifact-banner-name">${artDrop.artifact.name} &bull; ${artDrop.artifact.tier}</div>
+          <div class="win-artifact-banner-sub">${
+            artDrop.isNew
+              ? `+${artDrop.artifact.coinBonusPct}% Coins &amp; +${artDrop.artifact.xpBonusPct}% XP Vault Bonus`
+              : `+${artDrop.shardCoins} Relic Shard Bonus Coins included`
+          }</div>
+        </div>
+      </div>
+    `
+      : '';
+
     this.openModal(
       'win',
       `
@@ -5281,6 +5383,7 @@ class ColorSortManiaApp {
         <div class="win-star" id="wstar-2">${ICONS.star}</div>
         <div class="win-star" id="wstar-3">${ICONS.star}</div>
       </div>
+      ${artBannerHtml}
       <div class="win-coins-box">
         <span class="icon">${ICONS.coin}</span>
         <span>+<span id="win-coin-counter">0</span></span>
@@ -6434,6 +6537,20 @@ class ColorSortManiaApp {
 
   openChestResultModal(res) {
     const rankColor = res.xpRes?.rank?.hex || '#FFE600';
+    const artDrop = res.unlockedArtifact;
+    const artBannerHtml = artDrop?.artifact
+      ? `
+      <div class="win-artifact-banner" style="border-color:${artDrop.artifact.hex};">
+        <div class="win-artifact-banner-icon">${renderArtifactSvg(artDrop.artifact, 42)}</div>
+        <div>
+          <div class="win-artifact-banner-title">${artDrop.isNew ? 'Artifact Unlocked!' : `Artifact Refined (x${artDrop.count})`}</div>
+          <div class="win-artifact-banner-name">${artDrop.artifact.name} (${artDrop.artifact.tier})</div>
+          <div class="win-artifact-banner-sub">${getModeById(artDrop.artifact.modeId).name} &bull; +${artDrop.artifact.coinBonusPct}% Coins</div>
+        </div>
+      </div>
+    `
+      : '';
+
     this.openModal(
       'chest-res',
       `
@@ -6443,6 +6560,7 @@ class ColorSortManiaApp {
           ? `NEW SKIN UNLOCKED &amp; EQUIPPED: ${res.unlockedSkin.skinName} (${res.unlockedSkin.modeName})!`
           : 'Bonus treasure coins and Rank XP collected!'
       }</p>
+      ${artBannerHtml}
       <div class="win-coins-box">
         <span class="icon">${ICONS.coin}</span>
         <span>+${res.bonusCoins} Coins</span>
@@ -6461,6 +6579,117 @@ class ColorSortManiaApp {
       audio.playTap();
       this.openShopModal('chests');
     });
+  }
+
+  openArtifactsModal(initialFilter = 'all') {
+    const renderVault = (filterModeId) => {
+      const summary = storage.getTotalUniqueArtifactsCount();
+      const bonuses = storage.getArtifactBonuses();
+      const modesToShow =
+        filterModeId && filterModeId !== 'all'
+          ? GAME_MODES.filter((m) => m.id === filterModeId)
+          : GAME_MODES;
+
+      const filterPillsHtml = `
+        <button type="button" class="vault-filter-pill${filterModeId === 'all' ? ' active' : ''}" data-vault-filter="all">All Worlds (${summary.count}/${summary.total})</button>
+        ${GAME_MODES.map((m) => {
+          const info = storage.getUnlockedArtifactsForMode(m.id);
+          return `<button type="button" class="vault-filter-pill${filterModeId === m.id ? ' active' : ''}" data-vault-filter="${m.id}">${m.shortName} ${info.unlockedCount}/${info.totalCount}</button>`;
+        }).join('')}
+      `;
+
+      const worldsHtml = modesToShow
+        .map((mode) => {
+          const info = storage.getUnlockedArtifactsForMode(mode.id);
+          const cards = info.list
+            .map((art) => {
+              const entry = storage.getArtifactEntry(art.id);
+              const owned = Boolean(entry && entry.count > 0);
+              const countTag = owned && entry.count > 1 ? ` x${entry.count}` : '';
+              return `
+                <button
+                  type="button"
+                  class="artifact-card ${owned ? 'unlocked' : 'locked'}"
+                  style="${owned ? `border-color:${art.hex}88;` : ''}"
+                  data-art-inspect="${art.id}"
+                >
+                  <span class="artifact-tier-tag" style="color:${art.hex};">${art.tier}${countTag}</span>
+                  ${renderArtifactSvg(art, 38)}
+                  <span class="artifact-card-name">${art.name}</span>
+                  <span class="artifact-card-buff">+${art.coinBonusPct}% Coin / +${art.xpBonusPct}% XP</span>
+                </button>
+              `;
+            })
+            .join('');
+
+          return `
+            <div class="vault-world-block">
+              <div class="vault-world-head">
+                <span style="color:${mode.accent};">${mode.name}</span>
+                <span>${info.unlockedCount}/${info.totalCount} Relics</span>
+              </div>
+              <div class="vault-world-grid">${cards}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      this.openModal(
+        'artifacts',
+        `
+        <button id="btn-vault-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+        <h2 class="modal-title">Artifact Vault</h2>
+        <div class="vault-hero-banner">
+          <img class="vault-hero-img" src="img/artifacts-emblem.jpg" alt="Artifact Vault" />
+          <div style="min-width:0;">
+            <div style="font-size:13.5px;font-weight:900;color:#FFFFFF;">${summary.count} / ${summary.total} World Relics Collected</div>
+            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 14 games.</div>
+            <div class="vault-bonus-pills">
+              <span class="vault-bonus-chip">+${bonuses.coinBonusPct}% Win Coins</span>
+              <span class="vault-bonus-chip">+${bonuses.xpBonusPct}% Rank XP</span>
+            </div>
+          </div>
+        </div>
+        <div class="vault-filter-row">${filterPillsHtml}</div>
+        <div class="shop-scroll" style="max-height:46dvh;">${worldsHtml}</div>
+        <button id="btn-vault-done" type="button" class="btn-secondary">Close</button>
+        `
+      );
+
+      $('btn-vault-close').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+      });
+      $('btn-vault-done').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+      });
+
+      document.querySelectorAll('[data-vault-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          renderVault(btn.getAttribute('data-vault-filter'));
+        });
+      });
+
+      document.querySelectorAll('[data-art-inspect]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          const artId = btn.getAttribute('data-art-inspect');
+          const art = WORLD_ARTIFACTS.find((a) => a.id === artId);
+          if (!art) return;
+          const owned = storage.isArtifactUnlocked(art.id);
+          const worldName = getModeById(art.modeId).name;
+          this.showToast(
+            owned
+              ? `${art.name}: ${art.desc}`
+              : `${art.name} — Win levels in ${worldName} to unlock!`
+          );
+        });
+      });
+    };
+
+    renderVault(initialFilter);
   }
 
   openTrophyRoadModal(activeTab = 'road') {

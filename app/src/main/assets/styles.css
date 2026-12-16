@@ -695,14 +695,54 @@ button:focus-visible {
   min-width: 0;
 }
 
+.featured-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .featured-badges {
-  position: absolute;
-  top: 13px;
-  left: 14px;
-  z-index: 2;
   display: flex;
   gap: 4px;
   pointer-events: none;
+}
+
+.card-relic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(5, 8, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #CFE4FF;
+  flex-shrink: 0;
+}
+
+.card-relic-pill.full {
+  border-color: rgba(255, 230, 0, 0.65);
+  color: #FFE600;
+  box-shadow: 0 0 10px rgba(255, 230, 0, 0.2);
+}
+
+.card-relic-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+}
+
+.card-relic-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.card-relic-dot.owned {
+  box-shadow: 0 0 6px currentColor;
 }
 
 .badge-new-game {
@@ -1134,7 +1174,7 @@ button:focus-visible {
 .candy-hud {
   position: relative;
   z-index: 3;
-  width: calc(100% - 24px);
+  width: calc(100% - 22px);
   max-width: 560px;
   margin: 2px auto 6px;
   display: none;
@@ -1143,9 +1183,10 @@ button:focus-visible {
   gap: 8px;
   padding: 8px 12px;
   border-radius: 18px;
-  background: rgba(12, 16, 36, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 8px 22px rgba(0, 0, 0, 0.34);
+  background: rgba(10, 15, 38, 0.8);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(0, 245, 233, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 22px rgba(0, 0, 0, 0.38);
 }
 
 .candy-hud.visible {
@@ -1861,29 +1902,29 @@ button:focus-visible {
   height: 15px;
 }
 
-/* Cobalt Rewards Hub Strip (5 actions) */
+/* Cobalt Rewards & Artifacts Hub Strip (3x2 grid) */
 .rewards-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
   margin-bottom: 10px;
   flex-shrink: 0;
 }
 
 .reward-hub-btn {
   position: relative;
-  min-height: 48px;
-  padding: 5px 4px;
+  min-height: 44px;
+  padding: 5px 8px;
   border-radius: 15px;
   background: linear-gradient(180deg, rgba(41, 121, 255, 0.22) 0%, rgba(12, 31, 84, 0.72) 100%);
   border: 1px solid rgba(100, 195, 255, 0.34);
   box-shadow: inset 0 1px 0 rgba(185, 238, 255, 0.28), 0 6px 16px rgba(2, 10, 42, 0.38);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  font-size: 9.5px;
+  gap: 6px;
+  font-size: 11px;
   font-weight: 900;
   color: #EAF4FF;
   transition: transform 110ms ease, border-color 150ms ease;
@@ -1896,6 +1937,12 @@ button:focus-visible {
 .reward-hub-btn.shop {
   border-color: rgba(255, 136, 17, 0.56);
   background: linear-gradient(180deg, rgba(255, 136, 17, 0.24) 0%, rgba(44, 18, 8, 0.8) 100%);
+}
+
+.reward-hub-btn.artifacts {
+  border-color: rgba(0, 255, 157, 0.56);
+  background: linear-gradient(180deg, rgba(0, 255, 157, 0.22) 0%, rgba(8, 38, 44, 0.84) 100%);
+  color: #B4FFF4;
 }
 
 .reward-hub-btn.road {
@@ -1926,7 +1973,7 @@ button:focus-visible {
 .reward-hub-dot {
   position: absolute;
   top: 5px;
-  right: 5px;
+  right: 6px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -1951,6 +1998,11 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.reward-hub-badge.artifacts-badge {
+  background: linear-gradient(135deg, #00FF9D, #00CCFF);
+  color: #031F26;
 }
 
 /* 7-Day Streak Calendar */
@@ -2369,7 +2421,7 @@ button:focus-visible {
   .home-stats-row { margin-top: 4px; }
   .home-play-btn { min-height: 50px; margin-bottom: 6px; }
   .rewards-strip { margin-bottom: 7px; gap: 5px; }
-  .reward-hub-btn { min-height: 42px; font-size: 9px; }
+  .reward-hub-btn { min-height: 40px; font-size: 10px; }
   .featured-row { gap: 8px; margin-bottom: 9px; }
   .featured-preview-wrap { height: 48px; }
   .mode-grid { gap: 8px; }
@@ -2879,4 +2931,246 @@ body.reduced-motion *::after {
   outline: none;
   margin-bottom: 10px;
 }
+
+/* World Artifacts Strip on Level Map */
+.levels-artifacts-bar {
+  margin: 8px 0 6px;
+  padding: 9px 11px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(16, 26, 62, 0.88), rgba(10, 12, 34, 0.94));
+  border: 1px solid rgba(0, 245, 233, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 20px rgba(0, 0, 0, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  min-height: 54px;
+}
+
+.levels-artifacts-bar:active {
+  transform: scale(0.985);
+}
+
+.levels-artifacts-meta {
+  min-width: 0;
+}
+
+.levels-artifacts-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+}
+
+.levels-artifacts-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #9EEAF9;
+  margin-top: 2px;
+}
+
+.levels-artifacts-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.level-relic-slot {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.level-relic-slot.locked {
+  opacity: 0.32;
+  filter: grayscale(1);
+}
+
+/* Artifact Vault Modal */
+.vault-hero-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(0, 255, 157, 0.14), rgba(122, 92, 255, 0.2));
+  border: 1px solid rgba(0, 255, 157, 0.42);
+  margin-bottom: 10px;
+  text-align: left;
+}
+
+.vault-hero-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 230, 0, 0.55);
+  flex-shrink: 0;
+}
+
+.vault-bonus-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.vault-bonus-chip {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(0, 245, 233, 0.38);
+  color: #B4FFF4;
+}
+
+.vault-filter-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 8px;
+  margin-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.vault-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.vault-filter-pill {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 800;
+  color: #CBD5E1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vault-filter-pill.active {
+  background: linear-gradient(135deg, #00FF9D, #00CCFF);
+  color: #031F26;
+  font-weight: 900;
+  border-color: #FFFFFF;
+}
+
+.vault-world-block {
+  margin-bottom: 12px;
+}
+
+.vault-world-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #E2EEFF;
+  margin-bottom: 6px;
+}
+
+.vault-world-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.artifact-card {
+  padding: 8px 6px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  position: relative;
+}
+
+.artifact-card.unlocked {
+  background: linear-gradient(165deg, rgba(16, 30, 68, 0.9), rgba(10, 12, 34, 0.95));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.artifact-card.locked {
+  opacity: 0.45;
+  filter: grayscale(0.92);
+}
+
+.artifact-tier-tag {
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.artifact-card-name {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  line-height: 1.15;
+}
+
+.artifact-card-buff {
+  font-size: 9px;
+  font-weight: 800;
+  color: #80F5FF;
+}
+
+/* Win & Chest Artifact Discovery Banner */
+.win-artifact-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(0, 255, 157, 0.16), rgba(255, 230, 0, 0.14));
+  border: 1.5px solid rgba(255, 230, 0, 0.56);
+  margin-bottom: 14px;
+  text-align: left;
+  box-shadow: 0 0 22px rgba(0, 255, 157, 0.22);
+}
+
+.win-artifact-banner-icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.win-artifact-banner-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #FFE600;
+  text-transform: uppercase;
+}
+
+.win-artifact-banner-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #FFFFFF;
+  margin-top: 1px;
+}
+
+.win-artifact-banner-sub {
+  font-size: 11px;
+  color: #D1FAE5;
+  margin-top: 2px;
+}
+
 

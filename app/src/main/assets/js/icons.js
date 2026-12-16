@@ -56,5 +56,54 @@ export const ICONS = {
   upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 19h16"/></svg>`,
   help: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.2" r="0.9" fill="currentColor" stroke="none"/></svg>`,
   calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>`,
+  relic: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,2 20,8 17,21 7,21 4,8" fill="currentColor" fill-opacity="0.22"/><polyline points="4,8 12,13 20,8"/><line x1="12" y1="13" x2="12" y2="21"/></svg>`,
 };
+
+export function renderArtifactSvg(art, size = 44) {
+  const c1 = art?.hex || '#00F5E9';
+  const c2 = art?.secondary || '#7A5CFF';
+  const shape = art?.shape || 'crystal';
+  const uid = String(art?.id || 'rel').replace(/[^a-zA-Z0-9_]/g, '');
+  let inner = '';
+  switch (shape) {
+    case 'prism':
+      inner = `<polygon points="32,6 56,22 46,56 18,56 8,22" fill="url(#g_${uid})" stroke="#fff" stroke-width="2"/><polygon points="32,6 46,56 18,56" fill="#fff" fill-opacity="0.16"/><line x1="8" y1="22" x2="56" y2="22" stroke="#fff" stroke-opacity="0.65" stroke-width="1.5"/>`;
+      break;
+    case 'flask':
+      inner = `<rect x="25" y="7" width="14" height="7" rx="2" fill="#fff" fill-opacity="0.85"/><path d="M27 14v8L14 48a7 7 0 0 0 6 10h24a7 7 0 0 0 6-10L37 22v-8z" fill="url(#g_${uid})" stroke="#fff" stroke-width="2"/><path d="M20 42h24l4 8a5 5 0 0 1-4 6H20a5 5 0 0 1-4-6z" fill="#fff" fill-opacity="0.24"/>`;
+      break;
+    case 'rune':
+      inner = `<polygon points="32,5 54,18 54,46 32,59 10,46 10,18" fill="url(#g_${uid})" stroke="#fff" stroke-width="2"/><circle cx="32" cy="32" r="11" fill="none" stroke="#fff" stroke-width="2"/><polygon points="32,20 42,38 22,38" fill="#fff" fill-opacity="0.72"/>`;
+      break;
+    case 'compass':
+      inner = `<circle cx="32" cy="32" r="23" fill="url(#g_${uid})" stroke="#fff" stroke-width="2.2"/><circle cx="32" cy="32" r="16" fill="none" stroke="#fff" stroke-opacity="0.55" stroke-dasharray="4 3" stroke-width="1.6"/><polygon points="32,12 37,32 32,52 27,32" fill="#fff"/><circle cx="32" cy="32" r="3.5" fill="${c2}"/>`;
+      break;
+    case 'gear':
+      inner = `<circle cx="32" cy="32" r="20" fill="url(#g_${uid})" stroke="#fff" stroke-width="2.4" stroke-dasharray="7 4"/><circle cx="32" cy="32" r="13" fill="rgba(5,10,28,0.68)" stroke="#fff" stroke-width="2"/><circle cx="32" cy="32" r="5" fill="#fff"/>`;
+      break;
+    case 'star':
+      inner = `<polygon points="32,5 39,22 58,24 44,36 48,55 32,45 16,55 20,36 6,24 25,22" fill="url(#g_${uid})" stroke="#fff" stroke-width="2"/><circle cx="32" cy="32" r="6" fill="#fff" fill-opacity="0.82"/>`;
+      break;
+    case 'crown':
+      inner = `<path d="M9 48h46l-4-24-12 10L32 14l-7 20-12-10-4 24z" fill="url(#g_${uid})" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><rect x="11" y="49" width="42" height="6" rx="3" fill="#fff" fill-opacity="0.88"/><circle cx="32" cy="12" r="3.5" fill="#FFE600"/>`;
+      break;
+    case 'bolt':
+      inner = `<circle cx="32" cy="32" r="23" fill="rgba(7,12,34,0.75)" stroke="${c1}" stroke-width="2.2"/><polygon points="35,9 17,34 30,34 27,55 47,29 34,29" fill="url(#g_${uid})" stroke="#fff" stroke-width="1.8"/>`;
+      break;
+    case 'shield':
+      inner = `<path d="M32 6l21 8v16c0 14-9 23-21 28C20 53 11 44 11 30V14l21-8z" fill="url(#g_${uid})" stroke="#fff" stroke-width="2"/><polygon points="32,16 40,30 32,44 24,30" fill="#fff" fill-opacity="0.78"/>`;
+      break;
+    case 'orb':
+      inner = `<circle cx="32" cy="32" r="22" fill="url(#g_${uid})" stroke="#fff" stroke-width="2.2"/><ellipse cx="32" cy="32" rx="26" ry="9" transform="rotate(-24 32 32)" fill="none" stroke="#fff" stroke-width="2" stroke-opacity="0.85"/><circle cx="24" cy="23" r="5" fill="#fff" fill-opacity="0.65"/>`;
+      break;
+    case 'arrow':
+      inner = `<polygon points="32,7 54,30 42,30 42,56 22,56 22,30 10,30" fill="url(#g_${uid})" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><polygon points="32,16 41,28 23,28" fill="#fff" fill-opacity="0.7"/>`;
+      break;
+    default:
+      inner = `<polygon points="32,6 50,24 32,58 14,24" fill="url(#g_${uid})" stroke="#fff" stroke-width="2"/><polygon points="32,6 50,24 32,29 14,24" fill="#fff" fill-opacity="0.32"/>`;
+      break;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g_${uid}" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>${inner}</svg>`;
+}
+
 

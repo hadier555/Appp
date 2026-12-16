@@ -4,6 +4,8 @@ import {
   DAILY_MISSIONS,
   DAILY_STREAK_REWARDS,
   GAME_MODES,
+  getArtifactById,
+  getArtifactsForMode,
   getMaxLevelForMode,
   getRankForAccountLevel,
   getXpForAccountLevel,
@@ -17,6 +19,7 @@ import {
   SHOP_UPGRADES,
   TRAIL_EFFECTS,
   TROPHY_ROAD_MILESTONES,
+  WORLD_ARTIFACTS,
 } from '../config.js';
 
 function getTodayStringLocal() {
@@ -110,6 +113,7 @@ function createDefaultSave() {
     claimedTrophyRoad: {},
     dailyChallengeDone: {},
     seenTutorials: {},
+    artifacts: {},
     lastMode: GAME_MODES[0].id,
     ludoSeats: ['human', 'bot', 'bot', 'bot'],
     githubRepo: 'https://github.com/hadier555/Appp',
@@ -252,6 +256,20 @@ export function sanitizeSave(raw) {
   if (raw.seenTutorials && typeof raw.seenTutorials === 'object') {
     for (const [k, v] of Object.entries(raw.seenTutorials)) {
       if (v === true) save.seenTutorials[k] = true;
+    }
+  }
+  if (raw.artifacts && typeof raw.artifacts === 'object') {
+    for (const art of WORLD_ARTIFACTS) {
+      const entry = raw.artifacts[art.id];
+      if (entry && typeof entry === 'object' && typeof entry.count === 'number' && entry.count >= 1) {
+        save.artifacts[art.id] = {
+          count: Math.min(99, Math.floor(entry.count)),
+          unlockedAt:
+            typeof entry.unlockedAt === 'number' && Number.isFinite(entry.unlockedAt)
+              ? Math.floor(entry.unlockedAt)
+              : Date.now(),
+        };
+      }
     }
   }
 
@@ -447,6 +465,9 @@ class StorageManager {
     if (quest.type === 'gunWins') return this.data.gunWins || 0;
     if (quest.type === 'skins') {
       return Object.values(this.data.unlockedSkins || {}).filter(Boolean).length;
+    }
+    if (quest.type === 'artifacts') {
+      return this.getTotalUniqueArtifactsCount().count;
     }
     return 0;
   }
@@ -726,10 +747,23 @@ class StorageManager {
       unlockedSkin = { modeName: pick.mode.name, skinName: pick.skin.name, accent: pick.skin.accent };
     }
 
+    let unlockedArtifact = null;
+    if (chest.id === 'chest_royal' || Math.random() < 0.72) {
+      const lockedArt = WORLD_ARTIFACTS.filter((a) => !this.isArtifactUnlocked(a.id));
+      const pickModeId =
+        lockedArt.length > 0
+          ? lockedArt[Math.floor(Math.random() * lockedArt.length)].modeId
+          : GAME_MODES[Math.floor(Math.random() * GAME_MODES.length)].id;
+      unlockedArtifact = this.rollOrUnlockWorldArtifact(pickModeId, 3, false, lockedArt.length > 0);
+    }
+
     let bonusCoins =
       chest.minCoins + Math.floor(Math.random() * (chest.maxCoins - chest.minCoins + 1));
     if (!unlockedSkin && lockedSkins.length === 0) {
       bonusCoins += chest.id === 'chest_royal' ? 400 : 180;
+    }
+    if (unlockedArtifact && unlockedArtifact.shardCoins > 0) {
+      bonusCoins += unlockedArtifact.shardCoins;
     }
     this.data.coins += bonusCoins;
     this.data.totalCoinsEarned = (this.data.totalCoinsEarned || 0) + bonusCoins;
@@ -740,10 +774,95 @@ class StorageManager {
       ok: true,
       chest,
       unlockedSkin,
+      unlockedArtifact,
       bonusCoins,
       xpGained: chest.xp,
       xpRes,
     };
+  }
+
+  isArtifactUnlocked(artifactId) {
+    return Boolean(this.data.artifacts && this.data.artifacts[artifactId]?.count > 0);
+  }
+
+  getArtifactEntry(artifactId) {
+    return (this.data.artifacts && this.data.artifacts[artifactId]) || null;
+  }
+
+  getUnlockedArtifactsForMode(modeId) {
+    const list = getArtifactsForMode(modeId);
+    const owned = list.filter((a) => this.isArtifactUnlocked(a.id));
+    return {
+      unlockedCount: owned.length,
+      totalCount: list.length,
+      list,
+      owned,
+    };
+  }
+
+  getTotalUniqueArtifactsCount() {
+    let count = 0;
+    for (const a of WORLD_ARTIFACTS) {
+      if (this.isArtifactUnlocked(a.id)) count++;
+    }
+    return { count, total: WORLD_ARTIFACTS.length };
+  }
+
+  getArtifactBonuses() {
+    let coinBonusPct = 0;
+    let xpBonusPct = 0;
+    for (const a of WORLD_ARTIFACTS) {
+      const entry = this.getArtifactEntry(a.id);
+      if (entry && entry.count > 0) {
+        const extraRefines = Math.min(3, Math.max(0, entry.count - 1));
+        coinBonusPct += (a.coinBonusPct || 0) + extraRefines;
+        xpBonusPct += (a.xpBonusPct || 0) + extraRefines;
+      }
+    }
+    return {
+      coinBonusPct,
+      xpBonusPct,
+      coinMult: 1 + coinBonusPct / 100,
+      xpMult: 1 + xpBonusPct / 100,
+    };
+  }
+
+  rollOrUnlockWorldArtifact(modeId, stars = 3, isDailyChallenge = false, guaranteedNew = false) {
+    const list = getArtifactsForMode(modeId);
+    if (!list.length) return null;
+    if (!this.data.artifacts || typeof this.data.artifacts !== 'object') {
+      this.data.artifacts = {};
+    }
+    const locked = list.filter((a) => !this.isArtifactUnlocked(a.id));
+    if (locked.length > 0) {
+      const firstWorldClear = locked.length === list.length;
+      const dropChance = guaranteedNew || firstWorldClear || isDailyChallenge ? 1.0 : stars >= 3 ? 0.78 : 0.52;
+      if (Math.random() <= dropChance) {
+        const picked = locked[0];
+        this.data.artifacts[picked.id] = {
+          count: 1,
+          unlockedAt: Date.now(),
+        };
+        this.persist();
+        return { artifact: picked, isNew: true, count: 1, shardCoins: 0 };
+      }
+      return null;
+    }
+
+    // All 3 relics for this world already discovered -> chance to refine a shard for bonus coins!
+    if (guaranteedNew || isDailyChallenge || Math.random() < (stars >= 3 ? 0.45 : 0.25)) {
+      const picked = list[Math.floor(Math.random() * list.length)];
+      const cur = this.data.artifacts[picked.id] || { count: 1, unlockedAt: Date.now() };
+      const nextCount = Math.min(99, (cur.count || 1) + 1);
+      this.data.artifacts[picked.id] = {
+        count: nextCount,
+        unlockedAt: cur.unlockedAt || Date.now(),
+      };
+      const shardCoins = 12 + picked.slot * 8;
+      this.persist();
+      return { artifact: picked, isNew: false, count: nextCount, shardCoins };
+    }
+    return null;
   }
 
   getClaimableTrophyCount() {
@@ -861,9 +980,16 @@ class StorageManager {
     const boosterXpMult = this.activeRunBoosters?.doubleXp ? 2 : 1;
     this.activeRunBoosters = { doubleXp: false, coinMult: false, dmgBoost: false };
 
-    let finalCoins = Math.round(coinsEarned * magnetMult * streakMult * boosterCoinMult);
+    const artifactBonuses = this.getArtifactBonuses();
+    let finalCoins = Math.round(
+      coinsEarned * magnetMult * streakMult * boosterCoinMult * artifactBonuses.coinMult
+    );
     if (isDailyChallenge) {
       finalCoins += this.completeDailyChallenge(modeId);
+    }
+    const artifactDrop = this.rollOrUnlockWorldArtifact(modeId, starsEarned, isDailyChallenge, false);
+    if (artifactDrop && artifactDrop.shardCoins > 0) {
+      finalCoins += artifactDrop.shardCoins;
     }
 
     this.data.coins += finalCoins;
@@ -884,7 +1010,11 @@ class StorageManager {
     }
     this.data.lastMode = modeId;
 
-    const xpEarned = (28 + starsEarned * 14 + Math.min(30, this.data.winStreak * 4)) * boosterXpMult;
+    const xpEarned = Math.round(
+      (28 + starsEarned * 14 + Math.min(30, this.data.winStreak * 4)) *
+        boosterXpMult *
+        artifactBonuses.xpMult
+    );
     const xpRes = this.addXp(xpEarned);
     this.persist();
     return {
@@ -893,6 +1023,8 @@ class StorageManager {
       winStreak: this.data.winStreak,
       streakMult,
       magnetMult,
+      artifactBonuses,
+      artifactDrop,
       xpRes,
     };
   }

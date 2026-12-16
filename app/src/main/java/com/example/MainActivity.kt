@@ -361,7 +361,7 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
                     WebResourceResponse(
                       "image/jpeg",
                       "UTF-8",
-                      ctx.resources.openRawResource(R.drawable.img_game_logo_1797071335177),
+                      ctx.resources.openRawResource(R.drawable.cubemaster_logo_1797382803812),
                     )
                   } catch (_: Exception) {
                     null
@@ -372,7 +372,18 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
                     WebResourceResponse(
                       "image/jpeg",
                       "UTF-8",
-                      ctx.resources.openRawResource(R.drawable.img_home_hero_1797071335457),
+                      ctx.resources.openRawResource(R.drawable.cubemaster_hero_1797382807869),
+                    )
+                  } catch (_: Exception) {
+                    null
+                  }
+                }
+                if (rawPath == "img/artifacts-emblem.jpg") {
+                  return try {
+                    WebResourceResponse(
+                      "image/jpeg",
+                      "UTF-8",
+                      ctx.resources.openRawResource(R.drawable.artifacts_emblem_1797382806767),
                     )
                   } catch (_: Exception) {
                     null

@@ -91,6 +91,8 @@ export const MILESTONE_QUESTS = [
   { id: 'q_statewar_win', title: 'Map Conqueror', desc: 'Win 1 State War battle', type: 'stateWarWins', target: 1, reward: 130 },
   { id: 'q_cleared_25', title: 'Cube Legend', desc: 'Clear 25 total levels', type: 'cleared', target: 25, reward: 260 },
   { id: 'q_skins_13', title: 'Style Collector', desc: 'Unlock 15 total skins', type: 'skins', target: 15, reward: 240 },
+  { id: 'q_artifacts_10', title: 'Relic Seeker', desc: 'Collect 10 unique World Artifacts', type: 'artifacts', target: 10, reward: 250 },
+  { id: 'q_artifacts_28', title: 'Vault Sovereign', desc: 'Collect 28 unique World Artifacts', type: 'artifacts', target: 28, reward: 550 },
 ];
 
 export const PLAYER_RANKS = [
@@ -1709,4 +1711,86 @@ export function getSkinPrice(skin) {
   if (!skin || skin.free) return 0;
   return Number.isFinite(skin.price) ? skin.price : COIN_PRICES.skinUnlock;
 }
+
+// 42 Collectible World Artifacts (3 per each of the 14 Worlds)
+export const WORLD_ARTIFACTS = [
+  // 1. classic (Colour Slot)
+  { id: 'art_classic_1', modeId: 'classic', slot: 0, tier: 'COMMON', name: 'Prism Shard', desc: 'Refracted crystal core found in Colour Slot', shape: 'prism', hex: '#00F5E9', secondary: '#2962FF', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_classic_2', modeId: 'classic', slot: 1, tier: 'RARE', name: 'Aurora Cube', desc: 'Harmonic lattice stabilizing sorted marble stacks', shape: 'crystal', hex: '#00FF9D', secondary: '#00CCFF', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_classic_3', modeId: 'classic', slot: 2, tier: 'MYTHIC', name: 'Sovereign Octahedron', desc: 'Royal 8-faceted relic pulsing with pure neon light', shape: 'crown', hex: '#FFE600', secondary: '#00F5E9', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 2. water (Water Sort)
+  { id: 'art_water_1', modeId: 'water', slot: 0, tier: 'COMMON', name: 'Alchemist Vial', desc: 'Luminous condenser vial from Neon Lab', shape: 'flask', hex: '#00CCFF', secondary: '#7A5CFF', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_water_2', modeId: 'water', slot: 1, tier: 'RARE', name: 'Tidal Pearl', desc: 'Suspended hydro-orb resonating with wave crests', shape: 'orb', hex: '#00F5E9', secondary: '#00FF9D', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_water_3', modeId: 'water', slot: 2, tier: 'MYTHIC', name: 'Abyssal Elixir', desc: 'Mythic plasma flask distilling liquid starlight', shape: 'flask', hex: '#D438FF', secondary: '#00CCFF', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 3. mystery (Mystery Sort)
+  { id: 'art_mystery_1', modeId: 'mystery', slot: 0, tier: 'COMMON', name: 'Velvet Sigil', desc: 'Encrypted cipher etched on ultraviolet slate', shape: 'rune', hex: '#D438FF', secondary: '#7A5CFF', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_mystery_2', modeId: 'mystery', slot: 1, tier: 'RARE', name: 'Astrolabe Ring', desc: 'Celestial ring revealing hidden holographic gems', shape: 'orb', hex: '#FF2EA6', secondary: '#7A5CFF', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_mystery_3', modeId: 'mystery', slot: 2, tier: 'MYTHIC', name: 'Oracle Relic', desc: 'All-seeing prism key from the deepest vault', shape: 'prism', hex: '#FFE600', secondary: '#D438FF', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 4. timerush (Time Rush)
+  { id: 'art_timerush_1', modeId: 'timerush', slot: 0, tier: 'COMMON', name: 'Chrono Cog', desc: 'Precision escapement gear tuned for speed runs', shape: 'gear', hex: '#FFE600', secondary: '#FF6B00', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_timerush_2', modeId: 'timerush', slot: 1, tier: 'RARE', name: 'Warp Capacitor', desc: 'Overclocked arc cell storing combo momentum', shape: 'bolt', hex: '#00F5E9', secondary: '#FFE600', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_timerush_3', modeId: 'timerush', slot: 2, tier: 'MYTHIC', name: 'Sundial Sovereign', desc: 'Golden chronometer bending seconds into victory', shape: 'compass', hex: '#FFE600', secondary: '#FF1E56', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 5. screw (Screw Cube)
+  { id: 'art_screw_1', modeId: 'screw', slot: 0, tier: 'COMMON', name: 'Titanium Nut', desc: 'Machined aerospace fastener from Workshop Steel', shape: 'gear', hex: '#FF6B00', secondary: '#FFA200', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_screw_2', modeId: 'screw', slot: 1, tier: 'RARE', name: 'Gyro Bearing', desc: 'Frictionless alloy ring unlocking jammed plates', shape: 'compass', hex: '#38BDF8', secondary: '#FF6B00', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_screw_3', modeId: 'screw', slot: 2, tier: 'MYTHIC', name: 'Forge Blueprint Crest', desc: 'Master engineer emblem forged in molten gold', shape: 'shield', hex: '#FFE600', secondary: '#FF6B00', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 6. candy (Candy Crush)
+  { id: 'art_candy_1', modeId: 'candy', slot: 0, tier: 'COMMON', name: 'Sugar Star', desc: 'Crystallized caramel star dusted with neon glaze', shape: 'star', hex: '#FF2EA6', secondary: '#FFE600', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_candy_2', modeId: 'candy', slot: 1, tier: 'RARE', name: 'Cocoa Medallion', desc: 'Golden truffle crest from Choco Factory', shape: 'prism', hex: '#FFA200', secondary: '#FF2EA6', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_candy_3', modeId: 'candy', slot: 2, tier: 'MYTHIC', name: 'Rainbow Bomb Core', desc: 'Hyper-sweet spectrum orb crackling with cascades', shape: 'orb', hex: '#00F5E9', secondary: '#FF2EA6', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 7. blocks (Cube Blast)
+  { id: 'art_blocks_1', modeId: 'blocks', slot: 0, tier: 'COMMON', name: 'Holo Brick', desc: 'Glowing cyber voxel mined from the 8x8 matrix', shape: 'crystal', hex: '#00CCFF', secondary: '#2962FF', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_blocks_2', modeId: 'blocks', slot: 1, tier: 'RARE', name: 'Line Matrix Seal', desc: 'Laser-etched rune amplifying multi-line clears', shape: 'rune', hex: '#00FF9D', secondary: '#00CCFF', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_blocks_3', modeId: 'blocks', slot: 2, tier: 'MYTHIC', name: 'Tesseract Crown', desc: 'Four-dimensional cube crest pulsing with raw energy', shape: 'crown', hex: '#FFE600', secondary: '#00CCFF', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 8. flow (Colour Link)
+  { id: 'art_flow_1', modeId: 'flow', slot: 0, tier: 'COMMON', name: 'Fiber Node', desc: 'Photonic junction node carrying lossless plasma', shape: 'orb', hex: '#00F5E9', secondary: '#00FF9D', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_flow_2', modeId: 'flow', slot: 1, tier: 'RARE', name: 'Flux Capacitor', desc: 'Twin-coil neon conduit bridging circuit paths', shape: 'bolt', hex: '#7A5CFF', secondary: '#00F5E9', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_flow_3', modeId: 'flow', slot: 2, tier: 'MYTHIC', name: 'Quantum Relay', desc: 'Sovereign circuit core powering full-board grids', shape: 'prism', hex: '#00FF9D', secondary: '#FFE600', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 9. ludo (Ludo Master)
+  { id: 'art_ludo_1', modeId: 'ludo', slot: 0, tier: 'COMMON', name: 'Gilded Die', desc: 'Weighted golden championship die with neon pips', shape: 'crystal', hex: '#FF2EA6', secondary: '#FFE600', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_ludo_2', modeId: 'ludo', slot: 1, tier: 'RARE', name: 'Arena Shield', desc: 'Safe-star bastion crest guarding championship pawns', shape: 'shield', hex: '#00F5E9', secondary: '#FF2EA6', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_ludo_3', modeId: 'ludo', slot: 2, tier: 'MYTHIC', name: 'Grandmaster Crown', desc: 'Champion diadem awarded to rulers of the 4-way board', shape: 'crown', hex: '#FFE600', secondary: '#FF6B00', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 10. cube2048 (Cube 2048)
+  { id: 'art_cube2048_1', modeId: 'cube2048', slot: 0, tier: 'COMMON', name: 'Binary Shard', desc: 'Power-of-two crystal forged by early merges', shape: 'prism', hex: '#00FF9D', secondary: '#00CCFF', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_cube2048_2', modeId: 'cube2048', slot: 1, tier: 'RARE', name: 'Exponent Rune', desc: 'Harmonic seal doubling numeric cube resonance', shape: 'rune', hex: '#7A5CFF', secondary: '#00FF9D', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_cube2048_3', modeId: 'cube2048', slot: 2, tier: 'MYTHIC', name: '2048 Monolith', desc: 'Apex obsidian monolith radiating infinite gold', shape: 'star', hex: '#FFE600', secondary: '#00FF9D', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 11. statewar (State War)
+  { id: 'art_statewar_1', modeId: 'statewar', slot: 0, tier: 'COMMON', name: 'Tactical Compass', desc: 'Sector rangefinder guiding frontline troop marches', shape: 'compass', hex: '#2962FF', secondary: '#00F5E9', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_statewar_2', modeId: 'statewar', slot: 1, tier: 'RARE', name: 'Bastion Aegis', desc: 'Fortified shield crest boosting citadel defense', shape: 'shield', hex: '#00CCFF', secondary: '#2962FF', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_statewar_3', modeId: 'statewar', slot: 2, tier: 'MYTHIC', name: 'Imperial Signet', desc: 'Supreme warlord crown uniting every conquered territory', shape: 'crown', hex: '#FFE600', secondary: '#2962FF', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 12. agario (Snake Arena)
+  { id: 'art_agario_1', modeId: 'agario', slot: 0, tier: 'COMMON', name: 'Bioluminescent Spore', desc: 'Radiant energy pearl drifting in Snake Arena', shape: 'orb', hex: '#00FF9D', secondary: '#84FF00', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_agario_2', modeId: 'agario', slot: 1, tier: 'RARE', name: 'Viper Fang', desc: 'Razor cyber-scale shimmering with dash velocity', shape: 'bolt', hex: '#00F5E9', secondary: '#00FF9D', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_agario_3', modeId: 'agario', slot: 2, tier: 'MYTHIC', name: 'Leviathan Core', desc: 'Apex serpent heart claiming undisputed arena #1', shape: 'crown', hex: '#FFE600', secondary: '#00FF9D', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 13. gunblaster (Shoot the Box)
+  { id: 'art_gunblaster_1', modeId: 'gunblaster', slot: 0, tier: 'COMMON', name: 'Ballistic Dogtag', desc: 'Engraved titanium range badge from Shoot the Box', shape: 'shield', hex: '#FF6B00', secondary: '#FFE600', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_gunblaster_2', modeId: 'gunblaster', slot: 1, tier: 'RARE', name: 'Incendiary Shell', desc: 'Overcharged brass core amplifying crate shatters', shape: 'bolt', hex: '#FF1E56', secondary: '#FF6B00', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_gunblaster_3', modeId: 'gunblaster', slot: 2, tier: 'MYTHIC', name: 'Apex Golden Crate', desc: '24K crowned boss relic forged in heavy gunfire', shape: 'star', hex: '#FFE600', secondary: '#FF1E56', coinBonusPct: 4, xpBonusPct: 4 },
+
+  // 14. arrows (Arrow Escape)
+  { id: 'art_arrows_1', modeId: 'arrows', slot: 0, tier: 'COMMON', name: 'Vector Crest', desc: 'Precision neon pointer calibrated for clean exits', shape: 'arrow', hex: '#00F5E9', secondary: '#38BDF8', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_arrows_2', modeId: 'arrows', slot: 1, tier: 'RARE', name: 'Horizon Gyro', desc: 'Navigational compass aligning multi-lane grids', shape: 'compass', hex: '#D438FF', secondary: '#00F5E9', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_arrows_3', modeId: 'arrows', slot: 2, tier: 'MYTHIC', name: 'Sovereign Arrow', desc: 'Golden directional relic clearing paths at light speed', shape: 'arrow', hex: '#FFE600', secondary: '#00F5E9', coinBonusPct: 4, xpBonusPct: 4 },
+];
+
+export function getArtifactsForMode(modeId) {
+  return WORLD_ARTIFACTS.filter((a) => a.modeId === modeId);
+}
+
+export function getArtifactById(artifactId) {
+  return WORLD_ARTIFACTS.find((a) => a.id === artifactId) || null;
+}
+
 
