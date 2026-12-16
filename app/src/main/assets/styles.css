@@ -3173,4 +3173,79 @@ body.reduced-motion *::after {
   margin-top: 2px;
 }
 
+/* Full-Screen Tactical Arena Layout for State War */
+.game-screen[data-fullscreen-mode="statewar"] .game-shell {
+  position: relative;
+  overflow: hidden;
+}
+
+.game-screen[data-fullscreen-mode="statewar"] .game-board-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.game-screen[data-fullscreen-mode="statewar"] .game-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  max-width: none;
+  z-index: 6;
+  background: linear-gradient(180deg, rgba(4, 10, 30, 0.84) 0%, rgba(4, 10, 30, 0.42) 72%, rgba(4, 10, 30, 0) 100%);
+  padding-bottom: 10px;
+}
+
+.game-screen[data-fullscreen-mode="statewar"] .candy-hud {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 18px);
+  max-width: 600px;
+  z-index: 6;
+  margin: 0;
+  padding: 6px 10px;
+  background: rgba(5, 13, 36, 0.74);
+  border-color: rgba(0, 229, 255, 0.34);
+  backdrop-filter: blur(12px);
+}
+
+.game-screen[data-fullscreen-mode="statewar"] .game-bottom-bar {
+  position: absolute;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  margin: 0;
+  padding: 6px 10px;
+  background: rgba(5, 13, 36, 0.78);
+  border-color: rgba(0, 229, 255, 0.34);
+  backdrop-filter: blur(12px);
+}
+
+.game-screen[data-fullscreen-mode="statewar"] .fps-badge {
+  top: calc(max(10px, env(safe-area-inset-top)) + 106px);
+  bottom: auto;
+  left: 12px;
+}
+
+.sw-hud-pill {
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.sw-faction-bar {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+
+.sw-enemy-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FF5C8A, #FF1E56);
+  transition: width 180ms ease;
+}
 

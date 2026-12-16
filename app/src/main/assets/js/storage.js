@@ -93,7 +93,9 @@ function createDefaultSave() {
       coin_magnet: 0,
       gun_power: 0,
       sw_surge: 0,
+      sw_start: 0,
       ag_boost: 0,
+      ag_start: 0,
     },
     weaponLevels: {},
     boosters: {

@@ -4713,18 +4713,9 @@ export class GameRenderer {
   }
 
   computeStateWarMetrics() {
-    const w = this.width;
-    const h = this.height;
-    const padX = Math.max(10, w * 0.03);
-    const padTop = 6;
-    const padBot = 36;
-    const availW = Math.min(w - padX * 2, 540);
-    const availH = Math.max(230, h - padTop - padBot);
-    const mapW = Math.min(availW, availH * 1.08);
-    const mapH = Math.min(availH, mapW * 1.12);
-    const x = (w - mapW) / 2;
-    const y = padTop + (h - padTop - padBot - mapH) / 2;
-    this.stateWarMetrics = { x, y, w: mapW, h: mapH };
+    const w = Math.max(1, this.width);
+    const h = Math.max(1, this.height);
+    this.stateWarMetrics = { x: 0, y: 0, w, h };
     return this.stateWarMetrics;
   }
 
@@ -4809,9 +4800,9 @@ export class GameRenderer {
       targetCtx.closePath();
     };
 
-    // 1. Cached Static Ocean + Extruded 3D Continents Layer (only rebuilds on capture/zoom/pan/resize!)
+    // 1. Cached Full-Screen Ocean + Tactical Sea Lanes + Extruded 3D Continents Layer
     const ownersSig = state.states.map((s) => s.owner).join('');
-    const swCacheKey = `sw|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
+    const swCacheKey = `sw_fs|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
     if (this.boardCacheKey !== swCacheKey) {
       this.boardCacheKey = swCacheKey;
       const bc = this.boardCacheCanvas;
@@ -4821,33 +4812,31 @@ export class GameRenderer {
       bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       bctx.save();
-      roundedRectPath(bctx, 0, 0, m.w, m.h, 22);
-      const seaGrad = bctx.createLinearGradient(0, 0, 0, m.h);
+      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.45, 20, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.8);
       if (isRoyal) {
-        seaGrad.addColorStop(0, '#0D0C26');
-        seaGrad.addColorStop(0.55, '#17153F');
-        seaGrad.addColorStop(1, '#0C0B22');
+        seaGrad.addColorStop(0, '#1B184E');
+        seaGrad.addColorStop(0.55, '#100E2E');
+        seaGrad.addColorStop(1, '#060517');
       } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#1B071C');
-        seaGrad.addColorStop(0.55, '#360D32');
-        seaGrad.addColorStop(1, '#190619');
+        seaGrad.addColorStop(0, '#42103D');
+        seaGrad.addColorStop(0.55, '#220822');
+        seaGrad.addColorStop(1, '#0D0312');
       } else {
-        seaGrad.addColorStop(0, '#041238');
-        seaGrad.addColorStop(0.5, '#09266B');
-        seaGrad.addColorStop(1, '#051542');
+        seaGrad.addColorStop(0, '#0B3082');
+        seaGrad.addColorStop(0.55, '#051A4D');
+        seaGrad.addColorStop(1, '#020B26');
       }
       bctx.fillStyle = seaGrad;
-      bctx.fill();
-      bctx.clip();
+      bctx.fillRect(0, 0, m.w, m.h);
 
-      const gridStep = 28 * zoom;
+      const gridStep = 34 * zoom;
       const panShiftX = (-panX * m.w * zoom) % gridStep;
       const panShiftY = (-panY * m.h * zoom) % gridStep;
       bctx.strokeStyle = isRoyal
-        ? 'rgba(255, 212, 38, 0.06)'
+        ? 'rgba(255, 212, 38, 0.075)'
         : isCrimson
-        ? 'rgba(255, 36, 102, 0.09)'
-        : 'rgba(112, 199, 255, 0.08)';
+        ? 'rgba(255, 36, 102, 0.095)'
+        : 'rgba(0, 229, 255, 0.085)';
       bctx.lineWidth = 1;
       for (let gx = panShiftX; gx < m.w; gx += gridStep) {
         bctx.beginPath();
@@ -4862,12 +4851,44 @@ export class GameRenderer {
         bctx.stroke();
       }
 
-      const extrudeY = 9 * Math.min(1.4, Math.sqrt(zoom));
+      // Tactical Bathymetric Rings & Sea-Lane Routes between neighbors
+      const centerSeaX = m.w * 0.5 - panX * m.w * zoom;
+      const centerSeaY = m.h * 0.5 - panY * m.h * zoom;
+      bctx.strokeStyle = isRoyal ? 'rgba(255, 212, 38, 0.07)' : 'rgba(0, 245, 233, 0.08)';
+      bctx.lineWidth = 1.4;
+      for (let ringR = 110; ringR <= Math.max(m.w, m.h) * 0.65; ringR += 110) {
+        bctx.beginPath();
+        bctx.arc(centerSeaX, centerSeaY, ringR * zoom, 0, Math.PI * 2);
+        bctx.stroke();
+      }
+
+      bctx.save();
+      bctx.setLineDash([4, 7]);
+      bctx.lineWidth = 1.5;
+      bctx.strokeStyle = 'rgba(180, 230, 255, 0.16)';
+      for (const s of state.states) {
+        const ax = m.w * 0.5 + (s.cx - 0.5 - panX) * m.w * zoom;
+        const ay = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
+        for (const nbId of s.neighbors) {
+          if (nbId <= s.id) continue;
+          const nb = state.states[nbId];
+          if (!nb) continue;
+          const bx = m.w * 0.5 + (nb.cx - 0.5 - panX) * m.w * zoom;
+          const by = m.h * 0.5 + (nb.cy - 0.5 - panY) * m.h * zoom;
+          bctx.beginPath();
+          bctx.moveTo(ax, ay);
+          bctx.lineTo(bx, by);
+          bctx.stroke();
+        }
+      }
+      bctx.restore();
+
+      const extrudeY = 11 * Math.min(1.4, Math.sqrt(zoom));
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
-        tracePoly(bctx, s.poly, 2, extrudeY + 5, 0, 0);
-        bctx.fillStyle = 'rgba(2, 6, 22, 0.54)';
+        tracePoly(bctx, s.poly, 2, extrudeY + 6, 0, 0);
+        bctx.fillStyle = 'rgba(1, 4, 18, 0.58)';
         bctx.fill();
 
         tracePoly(bctx, s.poly, 0, extrudeY, 0, 0);
@@ -4875,7 +4896,7 @@ export class GameRenderer {
         bctx.fill();
         bctx.lineWidth = 2;
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        bctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
         bctx.stroke();
       }
 
@@ -4887,12 +4908,12 @@ export class GameRenderer {
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         const polyGrad = bctx.createRadialGradient(
-          cpX - 14 * badgeScale,
-          cpY - 14 * badgeScale,
+          cpX - 16 * badgeScale,
+          cpY - 16 * badgeScale,
           4,
           cpX,
           cpY,
-          54 * zoom
+          68 * zoom
         );
         polyGrad.addColorStop(0, fac.light);
         polyGrad.addColorStop(0.55, fac.hex);
@@ -4902,56 +4923,44 @@ export class GameRenderer {
 
         bctx.save();
         bctx.clip();
-        bctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-        bctx.fillRect(0, cpY - 45 * zoom, m.w, 26 * zoom);
-        // Subtle concentric terrain contour rings inside each territory
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-        bctx.lineWidth = 1.2;
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.17)';
+        bctx.fillRect(0, cpY - 48 * zoom, m.w, 28 * zoom);
+        bctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        bctx.lineWidth = 1.3;
         bctx.beginPath();
-        bctx.arc(cpX, cpY, 24 * zoom, 0, Math.PI * 2);
+        bctx.arc(cpX, cpY, 26 * zoom, 0, Math.PI * 2);
         bctx.stroke();
         bctx.beginPath();
-        bctx.arc(cpX, cpY, 39 * zoom, 0, Math.PI * 2);
+        bctx.arc(cpX, cpY, 44 * zoom, 0, Math.PI * 2);
         bctx.stroke();
         bctx.restore();
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         bctx.lineJoin = 'round';
         bctx.strokeStyle = isRoyal
-          ? 'rgba(255, 230, 120, 0.8)'
+          ? 'rgba(255, 230, 120, 0.85)'
           : isCrimson
-          ? 'rgba(255, 166, 193, 0.85)'
+          ? 'rgba(255, 166, 193, 0.88)'
           : fac.border;
-        bctx.lineWidth = 2.3;
+        bctx.lineWidth = 2.6;
         bctx.stroke();
       }
       bctx.restore();
     }
 
-    // Blit cached atlas & render dynamic highlights + animated sonar + troops on top!
+    // Blit full-screen atlas & render dynamic highlights + sonar + artifacts + troops
     ctx.save();
-    roundedRectPath(ctx, m.x - 3, m.y - 3, m.w + 6, m.h + 6, 24);
-    ctx.strokeStyle = isRoyal
-      ? 'rgba(255, 212, 38, 0.34)'
-      : isCrimson
-      ? 'rgba(255, 36, 102, 0.4)'
-      : 'rgba(0, 229, 255, 0.34)';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-
-    roundedRectPath(ctx, m.x, m.y, m.w, m.h, 22);
-    ctx.clip();
     ctx.drawImage(this.boardCacheCanvas, m.x, m.y, m.w, m.h);
 
     const sonarCenter = this.worldToScreenStateWar(0.5, 0.5, state);
-    const sonarR = ((timeSec * 36) % (m.w * 0.7)) + 16;
+    const sonarR = ((timeSec * 42) % (Math.max(m.w, m.h) * 0.6)) + 18;
     ctx.beginPath();
     ctx.arc(sonarCenter.x, sonarCenter.y, sonarR, 0, Math.PI * 2);
     ctx.strokeStyle = isRoyal
-      ? 'rgba(255, 212, 38, 0.1)'
+      ? 'rgba(255, 212, 38, 0.12)'
       : isCrimson
-      ? 'rgba(255, 36, 102, 0.12)'
-      : 'rgba(0, 229, 255, 0.1)';
+      ? 'rgba(255, 36, 102, 0.14)'
+      : 'rgba(0, 229, 255, 0.12)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -5164,6 +5173,51 @@ export class GameRenderer {
       ctx.restore();
     }
 
+    // 6b. Interactive Map Relic Shrines on Territories
+    for (const art of state.mapArtifacts || []) {
+      if (art.collected) continue;
+      const host = state.states[art.stateId];
+      if (!host) continue;
+      const cp = this.worldToScreenStateWar(host.cx, host.cy, state);
+      const bob = Math.sin(timeSec * 3.2 + (art.pulsePhase || 0)) * 3.5;
+      const rx = cp.x + 21 * badgeScale;
+      const ry = cp.y - 21 * badgeScale + bob;
+      const ar = 11 * badgeScale;
+
+      ctx.save();
+      ctx.translate(rx, ry);
+
+      // Rotating artifact shrine halo
+      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, ar * 2.1);
+      aura.addColorStop(0, `${art.hex}AA`);
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, ar * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(timeSec * 1.4);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = art.hex;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ar * 1.25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, ar, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(5, 10, 28, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = art.hex;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      this.drawCanvasArtifactGlyph(ctx, 0, 0, ar * 0.72, art.shape, art.hex, art.secondary);
+      ctx.restore();
+    }
+
     // 7. Drag Aiming Beam
     if (state.dragFromId !== null && state.dragPos) {
       const fromS = state.states[state.dragFromId];
@@ -5235,38 +5289,26 @@ export class GameRenderer {
       }
     }
 
-    ctx.restore(); // end clipped atlas viewport
+    ctx.restore(); // end full-screen tactical viewport
 
-    // Outer Cobalt / Crimson / Royal Atlas Border
+    // 9. Floating Instruction Pill above bottom dock
     ctx.save();
-    roundedRectPath(ctx, m.x, m.y, m.w, m.h, 22);
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = isRoyal
-      ? 'rgba(255, 212, 38, 0.72)'
-      : isCrimson
-      ? 'rgba(255, 36, 102, 0.78)'
-      : 'rgba(0, 229, 255, 0.68)';
-    ctx.stroke();
-    ctx.restore();
-
-    // 9. Bottom Instruction Pill
-    ctx.save();
-    const pillW = Math.min(300, m.w);
-    const pillY = m.y + m.h + 7;
+    const pillW = Math.min(312, m.w - 32);
+    const pillY = Math.max(120, h - 98);
     roundedRectPath(ctx, w / 2 - pillW / 2, pillY, pillW, 24, 12);
-    ctx.fillStyle = 'rgba(4, 14, 42, 0.65)';
+    ctx.fillStyle = 'rgba(4, 14, 42, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(112, 199, 255, 0.25)';
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.34)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.92)';
-    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.94)';
+    ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const caption =
       state.selectedStateId !== null && state.states[state.selectedStateId]?.owner === 1
-        ? 'Tap glowing neighbor state to send 50% troops!'
-        : 'Tap or drag from your Blue state to capture the map!';
+        ? 'Tap glowing neighbor to deploy troops & claim relics!'
+        : 'Drag from your Blue base to capture states & relics!';
     ctx.fillText(caption, w / 2, pillY + 12);
     ctx.restore();
 
@@ -5358,6 +5400,34 @@ export class GameRenderer {
     ctx.strokeRect(0, 0, state.arenaSize, state.arenaSize);
     ctx.globalAlpha = 1;
 
+    // 1b. Holographic Visual Cyber-Ruins & Energy Rings on Arena Floor
+    ctx.save();
+    const ruinStep = 360;
+    const minRX = Math.max(180, Math.floor((camX - halfViewW) / ruinStep) * ruinStep);
+    const maxRX = Math.min(state.arenaSize - 180, Math.ceil((camX + halfViewW) / ruinStep) * ruinStep);
+    const minRY = Math.max(180, Math.floor((camY - halfViewH) / ruinStep) * ruinStep);
+    const maxRY = Math.min(state.arenaSize - 180, Math.ceil((camY + halfViewH) / ruinStep) * ruinStep);
+    ctx.strokeStyle = isGold ? 'rgba(255, 230, 0, 0.14)' : isInferno ? 'rgba(255, 107, 0, 0.14)' : 'rgba(0, 245, 233, 0.14)';
+    ctx.lineWidth = 1.6 / zoom;
+    for (let rx = minRX; rx <= maxRX; rx += ruinStep) {
+      for (let ry = minRY; ry <= maxRY; ry += ruinStep) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 + timeSec * 0.2;
+          const hx = rx + Math.cos(a) * 26;
+          const hy = ry + Math.sin(a) * 26;
+          if (k === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
     // 2. Shining Food Pellets
     for (const f of state.foods) {
       if (
@@ -5386,6 +5456,63 @@ export class GameRenderer {
       ctx.beginPath();
       ctx.arc(f.x - fr * 0.26, f.y - fr * 0.26, fr * 0.34, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // 2b. Collectible Glowing Snake Arena Artifacts!
+    for (const art of state.arenaArtifacts || []) {
+      if (
+        art.x < camX - halfViewW ||
+        art.x > camX + halfViewW ||
+        art.y < camY - halfViewH ||
+        art.y > camY + halfViewH
+      ) {
+        continue;
+      }
+      const bob = Math.sin(timeSec * 3.4 + (art.phase || 0)) * 3.5;
+      const ay = art.y + bob;
+      const ar = art.r || 17;
+
+      ctx.save();
+      ctx.translate(art.x, ay);
+
+      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, ar * 2.2);
+      aura.addColorStop(0, `${art.hex}AA`);
+      aura.addColorStop(0.55, `${art.secondary}44`);
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, ar * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(timeSec * 1.6);
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = art.hex;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, ar * 1.28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, ar, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(4, 10, 28, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = art.hex;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      this.drawCanvasArtifactGlyph(ctx, 0, 0, ar * 0.74, art.shape, art.hex, art.secondary);
+
+      ctx.font = '900 9.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(4, 6, 20, 0.92)';
+      ctx.strokeText(art.label, 0, -ar - 10);
+      ctx.fillStyle = art.hex;
+      ctx.fillText(art.label, 0, -ar - 10);
+      ctx.restore();
     }
 
     // 3. Fallen Snake Loot Coin / Plasma Orbs
@@ -5677,6 +5804,20 @@ export class GameRenderer {
         ctx.fillText(`${i + 1}. ${row.name}`, 18, ry);
         ctx.textAlign = 'right';
         ctx.fillText(String(row.mass), 10 + lbW - 9, ry);
+      }
+
+      if ((state.artifactSpeedTimer || 0) > 0) {
+        const by = 8 + lbH + 6;
+        roundedRectPath(ctx, 10, by, lbW, 22, 10);
+        ctx.fillStyle = 'rgba(0, 42, 48, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = '#00F5E9';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#00F5E9';
+        ctx.font = '900 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`RELIC SPEED ${Math.ceil(state.artifactSpeedTimer)}s`, 10 + lbW / 2, by + 11.5);
       }
       ctx.restore();
     }

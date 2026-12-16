@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Debug APK
@@ -59,9 +62,20 @@ jobs:
           echo "Found APK: $APK_FILE"
           cp "$APK_FILE" release-apk/CubeMaster.apk
 
-      - name: Upload CubeMaster APK
+      - name: Upload CubeMaster APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CubeMaster-APK
           path: release-apk/CubeMaster.apk
           retention-days: 30
+          compression-level: 0
+
+      - name: Publish Direct APK Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Cube Master Latest APK
+          body: Direct 1-tap CubeMaster.apk download (no ZIP required).
+          files: release-apk/CubeMaster.apk
+          overwrite_files: true
+          make_latest: true

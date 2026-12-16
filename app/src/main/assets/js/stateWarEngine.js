@@ -88,18 +88,18 @@ function clipHalfPlane(poly, ax, ay, bx, by) {
 }
 
 function buildWorldHull(rng) {
-  // Organic chamfered continent bounds inside [0.06..0.94] x [0.06..0.94]
+  // Full-screen continent bounds inside [0.045..0.955] x [0.11..0.88] avoiding floating top/bottom HUD
   const pts = [
-    { x: 0.14 + rng() * 0.04, y: 0.07 + rng() * 0.03 },
-    { x: 0.50 + (rng() - 0.5) * 0.06, y: 0.055 + rng() * 0.025 },
-    { x: 0.85 - rng() * 0.04, y: 0.08 + rng() * 0.04 },
-    { x: 0.94 - rng() * 0.03, y: 0.34 + (rng() - 0.5) * 0.05 },
-    { x: 0.93 - rng() * 0.03, y: 0.68 + (rng() - 0.5) * 0.05 },
-    { x: 0.84 - rng() * 0.04, y: 0.92 - rng() * 0.03 },
-    { x: 0.50 + (rng() - 0.5) * 0.06, y: 0.945 - rng() * 0.025 },
-    { x: 0.15 + rng() * 0.04, y: 0.91 - rng() * 0.03 },
-    { x: 0.06 + rng() * 0.03, y: 0.67 + (rng() - 0.5) * 0.05 },
-    { x: 0.065 + rng() * 0.03, y: 0.33 + (rng() - 0.5) * 0.05 },
+    { x: 0.13 + rng() * 0.04, y: 0.12 + rng() * 0.025 },
+    { x: 0.50 + (rng() - 0.5) * 0.06, y: 0.105 + rng() * 0.02 },
+    { x: 0.87 - rng() * 0.04, y: 0.12 + rng() * 0.025 },
+    { x: 0.955 - rng() * 0.025, y: 0.36 + (rng() - 0.5) * 0.05 },
+    { x: 0.95 - rng() * 0.025, y: 0.66 + (rng() - 0.5) * 0.05 },
+    { x: 0.86 - rng() * 0.04, y: 0.87 - rng() * 0.025 },
+    { x: 0.50 + (rng() - 0.5) * 0.06, y: 0.885 - rng() * 0.02 },
+    { x: 0.14 + rng() * 0.04, y: 0.87 - rng() * 0.025 },
+    { x: 0.045 + rng() * 0.025, y: 0.66 + (rng() - 0.5) * 0.05 },
+    { x: 0.05 + rng() * 0.025, y: 0.35 + (rng() - 0.5) * 0.05 },
   ];
   return pts;
 }
@@ -171,67 +171,74 @@ export function pointInPolygon(px, py, poly) {
   return inside;
 }
 
+export const STATE_WAR_RELIC_TYPES = [
+  { kind: 'compass', name: 'Tactical Compass', effectLabel: '+28% Speed Surge', shape: 'compass', hex: '#00F5E9', secondary: '#2962FF', troopBonus: 8, speedSec: 12, coinBonus: 12 },
+  { kind: 'shield', name: 'Bastion Aegis', effectLabel: '+12 Shield Troops', shape: 'shield', hex: '#00CCFF', secondary: '#38BDF8', troopBonus: 12, regenSec: 12, coinBonus: 15 },
+  { kind: 'crown', name: 'Imperial Signet', effectLabel: '+25 Coins & Surge', shape: 'crown', hex: '#FFE600', secondary: '#FF6B00', troopBonus: 10, coinBonus: 25 },
+  { kind: 'crystal', name: 'Chrono Prism', effectLabel: '+6 Troops All Bases', shape: 'prism', hex: '#D438FF', secondary: '#00F5E9', allTroopBonus: 6, coinBonus: 15 },
+];
+
 export function getStateWarConfig(level) {
   const lvl = Math.max(1, level);
   if (lvl === 1) {
     return {
-      numStates: 8,
+      numStates: 6,
       numEnemies: 1,
-      aiInterval: 3.1,
-      playerRegenMult: 1.18,
-      enemyRegenMult: 0.85,
-      playerStart: 16,
-      enemyStart: 10,
-      neutralMin: 3,
-      neutralMax: 6,
+      aiInterval: 4.5,
+      playerRegenMult: 1.38,
+      enemyRegenMult: 0.62,
+      playerStart: 24,
+      enemyStart: 8,
+      neutralMin: 2,
+      neutralMax: 5,
       maxTroops: 99,
       difficultyLabel: 'Easy',
     };
   }
   if (lvl === 2) {
     return {
-      numStates: 12,
-      numEnemies: 2,
-      aiInterval: 2.5,
-      playerRegenMult: 1.08,
-      enemyRegenMult: 0.95,
-      playerStart: 16,
-      enemyStart: 11,
-      neutralMin: 4,
-      neutralMax: 8,
+      numStates: 8,
+      numEnemies: 1,
+      aiInterval: 4.1,
+      playerRegenMult: 1.32,
+      enemyRegenMult: 0.68,
+      playerStart: 25,
+      enemyStart: 9,
+      neutralMin: 3,
+      neutralMax: 6,
       maxTroops: 110,
-      difficultyLabel: 'Medium',
+      difficultyLabel: 'Easy',
     };
   }
   if (lvl === 3) {
     return {
-      numStates: 16,
-      numEnemies: 3,
-      aiInterval: 2.05,
-      playerRegenMult: 1.0,
-      enemyRegenMult: 1.0,
-      playerStart: 16,
-      enemyStart: 12,
-      neutralMin: 4,
-      neutralMax: 10,
+      numStates: 10,
+      numEnemies: 2,
+      aiInterval: 3.7,
+      playerRegenMult: 1.28,
+      enemyRegenMult: 0.74,
+      playerStart: 26,
+      enemyStart: 10,
+      neutralMin: 3,
+      neutralMax: 7,
       maxTroops: 120,
-      difficultyLabel: 'Hard',
+      difficultyLabel: 'Easy',
     };
   }
-  const extra = Math.min(4, Math.floor((lvl - 3) / 6));
-  const numEnemies = lvl >= 6 ? 4 : 3;
+  const extra = Math.min(5, Math.floor((lvl - 3) / 6));
+  const numEnemies = lvl >= 12 ? 3 : 2;
   return {
-    numStates: Math.min(20, 16 + extra),
+    numStates: Math.min(15, 10 + extra),
     numEnemies,
-    aiInterval: Math.max(1.38, 2.0 - Math.min(0.55, (lvl - 3) * 0.03)),
-    playerRegenMult: 1.0,
-    enemyRegenMult: Math.min(1.16, 1.0 + (lvl - 3) * 0.01),
-    playerStart: 16,
-    enemyStart: Math.min(20, 12 + Math.floor((lvl - 3) / 4)),
-    neutralMin: 5,
-    neutralMax: Math.min(16, 10 + Math.floor((lvl - 3) / 3)),
+    aiInterval: Math.max(2.2, 3.5 - Math.min(1.2, (lvl - 3) * 0.04)),
+    playerRegenMult: 1.24,
+    enemyRegenMult: Math.min(0.95, 0.76 + (lvl - 3) * 0.008),
+    playerStart: 26 + Math.min(12, Math.floor(lvl / 3)),
+    enemyStart: Math.min(15, 10 + Math.floor((lvl - 3) / 5)),
+    neutralMin: 3,
+    neutralMax: Math.min(10, 7 + Math.floor((lvl - 3) / 4)),
     maxTroops: 140,
-    difficultyLabel: lvl >= 6 ? 'Extreme' : 'Hard',
+    difficultyLabel: lvl >= 15 ? 'Medium' : 'Easy',
   };
 }
 
@@ -240,8 +247,8 @@ export function generateStateWarLevel(level) {
   const rng = mulberry32(918273 + level * 7919);
   const boundsPoly = buildWorldHull(rng);
 
-  // Stratified grid seed placement for well-proportioned states
-  const cols = Math.ceil(Math.sqrt(cfg.numStates * 1.1));
+  // Stratified grid seed placement for well-proportioned full-screen states
+  const cols = Math.ceil(Math.sqrt(cfg.numStates * 0.92));
   const rows = Math.ceil(cfg.numStates / cols);
   const slots = [];
   for (let r = 0; r < rows; r++) {
@@ -257,8 +264,8 @@ export function generateStateWarLevel(level) {
   let sites = [];
   for (let i = 0; i < cfg.numStates; i++) {
     const sl = slots[i];
-    const x = 0.12 + ((sl.c + 0.2 + rng() * 0.6) / cols) * 0.76;
-    const y = 0.12 + ((sl.r + 0.2 + rng() * 0.6) / rows) * 0.76;
+    const x = 0.09 + ((sl.c + 0.2 + rng() * 0.6) / cols) * 0.82;
+    const y = 0.14 + ((sl.r + 0.2 + rng() * 0.6) / rows) * 0.72;
     sites.push({ x, y });
   }
 
@@ -394,10 +401,30 @@ export function generateStateWarLevel(level) {
     delete s.rawPoly;
   }
 
+  // Spawn 3-4 glowing Tactical Artifacts across neutral & contested states
+  const candidates = states
+    .filter((s) => s.owner !== 1)
+    .sort((a, b) => (a.owner === 0 ? 0 : 1) - (b.owner === 0 ? 0 : 1));
+  const relicGoal = Math.min(candidates.length, states.length >= 9 ? 4 : 3);
+  const mapArtifacts = [];
+  for (let i = 0; i < relicGoal; i++) {
+    const target = candidates[Math.floor((i * candidates.length) / Math.max(1, relicGoal))];
+    if (!target || mapArtifacts.some((a) => a.stateId === target.id)) continue;
+    const tpl = STATE_WAR_RELIC_TYPES[(level + i) % STATE_WAR_RELIC_TYPES.length];
+    mapArtifacts.push({
+      id: `sw_art_${level}_${i}`,
+      stateId: target.id,
+      ...tpl,
+      collected: false,
+      pulsePhase: rng() * Math.PI * 2,
+    });
+  }
+
   return {
     states,
     config: cfg,
     boundsPoly,
+    mapArtifacts,
   };
 }
 
@@ -466,12 +493,12 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
         .reduce((acc, m) => acc + m.amount, 0);
       const effectiveSend = sendAmt + incomingFriendly;
       const margin = effectiveSend - dst.troops;
-      if (margin < (level <= 2 ? 2 : 0.5)) continue;
+      if (margin < (level <= 6 ? 3.0 : 1.5)) continue;
 
-      let score = margin * 2.2;
-      if (dst.owner === 0) score += 14; // Prefer grabbing cheap neutral land
-      else if (dst.owner === 1) score += level >= 3 ? 11 : 4; // Aggressive vs player on harder levels
-      else score += 8;
+      let score = margin * 2.1;
+      if (dst.owner === 0) score += 14;
+      else if (dst.owner === 1) score += level >= 8 ? 8 : 3;
+      else score += 9;
 
       if (score > bestScore) {
         bestScore = score;
@@ -480,11 +507,11 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
     }
   }
 
-  // If no immediate favorable capture, launch pressure attack once troops exceed 22
+  // If no immediate favorable capture, launch pressure attack once troops exceed 28
   if (!bestMove) {
     let fallbackScore = -Infinity;
     for (const src of owned) {
-      if (src.troops < 22) continue;
+      if (src.troops < 28) continue;
       const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
       for (const nbId of src.neighbors) {
         const dst = states[nbId];

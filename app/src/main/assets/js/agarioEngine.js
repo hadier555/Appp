@@ -43,53 +43,60 @@ function normalizeAngle(ang) {
   return a;
 }
 
+export const SNAKE_ARENA_ARTIFACTS = [
+  { kind: 'spore', name: 'Bioluminescent Spore', label: '+16 LENGTH', shape: 'orb', hex: '#00FF9D', secondary: '#84FF00', massGain: 16, speedSec: 0, shieldSec: 0, coinGain: 6 },
+  { kind: 'fang', name: 'Viper Fang', label: '+SPEED SURGE', shape: 'bolt', hex: '#00F5E9', secondary: '#00CCFF', massGain: 12, speedSec: 7.5, shieldSec: 0, coinGain: 8 },
+  { kind: 'core', name: 'Leviathan Core', label: '+24 LEN & SHIELD', shape: 'crown', hex: '#FFE600', secondary: '#FF6B00', massGain: 24, speedSec: 0, shieldSec: 5.5, coinGain: 14 },
+  { kind: 'prism', name: 'Prism Shard', label: '+18 LEN & COINS', shape: 'prism', hex: '#D438FF', secondary: '#00F5E9', massGain: 18, speedSec: 4.5, shieldSec: 0, coinGain: 18 },
+];
+
 export function getAgarioConfig(level) {
   const lvl = Math.max(1, Math.floor(level));
   if (lvl === 1) {
     return {
       arenaSize: 1650,
-      targetMass: 170,
+      targetMass: 150,
       botCount: 6,
-      foodCount: 140,
-      botMinMass: 24,
-      botMaxMass: 52,
-      botAggression: 0.65,
+      foodCount: 150,
+      botMinMass: 22,
+      botMaxMass: 46,
+      botAggression: 0.58,
       difficultyLabel: 'Easy',
     };
   }
   if (lvl === 2) {
     return {
       arenaSize: 1950,
-      targetMass: 260,
+      targetMass: 220,
       botCount: 8,
-      foodCount: 165,
-      botMinMass: 28,
-      botMaxMass: 72,
-      botAggression: 0.82,
-      difficultyLabel: 'Medium',
+      foodCount: 175,
+      botMinMass: 26,
+      botMaxMass: 64,
+      botAggression: 0.72,
+      difficultyLabel: 'Easy',
     };
   }
   if (lvl === 3) {
     return {
-      arenaSize: 2250,
-      targetMass: 360,
-      botCount: 10,
-      foodCount: 190,
-      botMinMass: 32,
-      botMaxMass: 96,
-      botAggression: 0.96,
-      difficultyLabel: 'Hard',
+      arenaSize: 2200,
+      targetMass: 310,
+      botCount: 9,
+      foodCount: 195,
+      botMinMass: 30,
+      botMaxMass: 84,
+      botAggression: 0.85,
+      difficultyLabel: 'Medium',
     };
   }
   return {
-    arenaSize: Math.min(2750, 2250 + Math.floor((lvl - 3) * 28)),
-    targetMass: Math.min(1150, 380 + (lvl - 3) * 28),
-    botCount: Math.min(14, 10 + Math.floor((lvl - 3) / 3)),
-    foodCount: Math.min(230, 190 + Math.floor((lvl - 3) * 3)),
-    botMinMass: Math.min(60, 32 + Math.floor((lvl - 3) * 1.4)),
-    botMaxMass: Math.min(170, 96 + Math.floor((lvl - 3) * 5)),
-    botAggression: Math.min(1.22, 0.96 + (lvl - 3) * 0.015),
-    difficultyLabel: lvl >= 6 ? 'Extreme' : 'Hard',
+    arenaSize: Math.min(2750, 2200 + Math.floor((lvl - 3) * 28)),
+    targetMass: Math.min(1050, 330 + (lvl - 3) * 24),
+    botCount: Math.min(13, 9 + Math.floor((lvl - 3) / 3)),
+    foodCount: Math.min(235, 195 + Math.floor((lvl - 3) * 3)),
+    botMinMass: Math.min(54, 30 + Math.floor((lvl - 3) * 1.2)),
+    botMaxMass: Math.min(155, 84 + Math.floor((lvl - 3) * 4.5)),
+    botAggression: Math.min(1.12, 0.85 + (lvl - 3) * 0.014),
+    difficultyLabel: lvl >= 10 ? 'Hard' : 'Medium',
   };
 }
 
@@ -194,12 +201,28 @@ function makeEdgeBotSnake(state, idxSeed = 0) {
   );
 }
 
-export function generateAgarioLevel(level) {
+function makeArenaArtifact(id, arenaSize, randFn, idxOffset = 0) {
+  const pad = 140;
+  const tpl = SNAKE_ARENA_ARTIFACTS[(Math.floor(randFn() * 100) + idxOffset) % SNAKE_ARENA_ARTIFACTS.length];
+  return {
+    id,
+    x: pad + randFn() * Math.max(120, arenaSize - pad * 2),
+    y: pad + randFn() * Math.max(120, arenaSize - pad * 2),
+    r: 17,
+    phase: randFn() * Math.PI * 2,
+    ...tpl,
+  };
+}
+
+export function generateAgarioLevel(level, upgrades = {}) {
   const cfg = getAgarioConfig(level);
   const rng = mulberry32(417293 + level * 6131);
   let nextId = 1;
   const center = cfg.arenaSize * 0.5;
-  const startMass = 36;
+  const startBonus = Math.max(0, Number(upgrades.startBonus) || 0);
+  const speedMult = Math.max(1, Number(upgrades.speedMult) || 1);
+  const boostEfficiency = Math.max(1, Number(upgrades.boostEfficiency) || 1);
+  const startMass = 36 + startBonus;
 
   const playerSnake = createSnake(nextId++, 'player', true, 'YOU', center, center, 0, startMass, 0, 0);
   const snakes = [playerSnake];
@@ -236,13 +259,23 @@ export function generateAgarioLevel(level) {
     foods.push(makeFoodPellet(nextId++, cfg.arenaSize, rng));
   }
 
+  const arenaArtifacts = [];
+  for (let i = 0; i < 6; i++) {
+    arenaArtifacts.push(makeArenaArtifact(nextId++, cfg.arenaSize, rng, i));
+  }
+
   return {
     level,
     config: cfg,
     arenaSize: cfg.arenaSize,
     targetMass: cfg.targetMass,
+    playerSpeedMult: speedMult,
+    boostEfficiency,
+    artifactSpeedTimer: 0,
+    artifactRespawnTimer: 0,
     snakes,
     foods,
+    arenaArtifacts,
     loot: [],
     dissolveEffects: [],
     pendingBotRespawns: [],
@@ -260,6 +293,7 @@ export function generateAgarioLevel(level) {
     rank: 1,
     totalCompetitors: cfg.botCount + 1,
     kills: 0,
+    artifactsCollected: 0,
     won: false,
     lost: false,
   };
@@ -491,6 +525,10 @@ export function stepAgarioSimulation(state, dt, input = {}) {
 
   if (state.won || state.lost) return events;
 
+  if ((state.artifactSpeedTimer || 0) > 0) {
+    state.artifactSpeedTimer = Math.max(0, state.artifactSpeedTimer - safeDt);
+  }
+
   const dirX = Number.isFinite(input.dirX) ? input.dirX : state.aimDirX;
   const dirY = Number.isFinite(input.dirY) ? input.dirY : state.aimDirY;
   const power = Math.max(0, Math.min(1, Number.isFinite(input.power) ? input.power : state.aimPower));
@@ -519,8 +557,10 @@ export function stepAgarioSimulation(state, dt, input = {}) {
       if (snake.mass < 26) snake.boosting = false;
     }
 
-    // Smooth angular turn rate
-    const turnRate = snake.boosting ? 5.6 : 4.7;
+    // Smooth angular turn rate (scales with player speed upgrade for crisp steering)
+    const upSpeedMult = snake.isPlayer ? (state.playerSpeedMult || 1) : 1;
+    const baseTurn = snake.boosting ? 5.3 : 4.5;
+    const turnRate = baseTurn * Math.min(1.55, 0.94 + (upSpeedMult - 1) * 0.35);
     const diff = normalizeAngle(snake.targetAngle - snake.angle);
     const maxStep = turnRate * safeDt;
     if (Math.abs(diff) <= maxStep) snake.angle = snake.targetAngle;
@@ -529,13 +569,16 @@ export function stepAgarioSimulation(state, dt, input = {}) {
     snake.dirX = Math.cos(snake.angle);
     snake.dirY = Math.sin(snake.angle);
 
-    // Speed & Boost Dash mass trail
-    const sizeSlowdown = Math.max(0.76, 1 - Math.sqrt(Math.max(0, snake.mass - 30)) * 0.012);
-    const baseSpeed = 205 * sizeSlowdown;
-    const speed = snake.boosting ? baseSpeed * 1.72 : baseSpeed;
+    // Calm base speed (slower by default), faster ONLY for player via upgrades & Viper Fang artifact
+    const sizeSlowdown = Math.max(0.76, 1 - Math.sqrt(Math.max(0, snake.mass - 30)) * 0.011);
+    const artifactSpeedMult = snake.isPlayer && (state.artifactSpeedTimer || 0) > 0 ? 1.28 : 1.0;
+    const rawBase = snake.isPlayer ? 138 : 130;
+    const baseSpeed = rawBase * sizeSlowdown * upSpeedMult * artifactSpeedMult;
+    const boostFactor = snake.isPlayer ? 1.58 : 1.46;
+    const speed = snake.boosting ? baseSpeed * boostFactor : baseSpeed;
 
     if (snake.boosting) {
-      const drain = 5.5 * safeDt;
+      const drain = (5.2 / (snake.isPlayer ? (state.boostEfficiency || 1) : 1)) * safeDt;
       snake.mass = Math.max(20, snake.mass - drain);
       snake.boostDrainAccum += drain;
       if (snake.boostDrainAccum >= 2.6 && snake.segments.length > 0) {
@@ -654,6 +697,36 @@ export function stepAgarioSimulation(state, dt, input = {}) {
         break;
       }
     }
+  }
+
+  // 3b. Player Collects Glowing Arena Artifacts!
+  if (!state.arenaArtifacts) state.arenaArtifacts = [];
+  const pCollector = state.snakes.find((s) => s.isPlayer);
+  if (pCollector) {
+    for (let i = state.arenaArtifacts.length - 1; i >= 0; i--) {
+      const art = state.arenaArtifacts[i];
+      const reach = pCollector.r + art.r + 14;
+      const dx = pCollector.x - art.x;
+      const dy = pCollector.y - art.y;
+      if (dx * dx + dy * dy <= reach * reach) {
+        pCollector.mass += art.massGain || 14;
+        pCollector.r = massToRadius(pCollector.mass);
+        pCollector.eatFlash = 1.0;
+        if (art.speedSec > 0) {
+          state.artifactSpeedTimer = Math.max(state.artifactSpeedTimer || 0, art.speedSec);
+        }
+        if (art.shieldSec > 0) {
+          pCollector.invulnTimer = Math.max(pCollector.invulnTimer || 0, art.shieldSec);
+        }
+        state.artifactsCollected = (state.artifactsCollected || 0) + 1;
+        events.ateArtifact = art;
+        events.ateLoot += 2;
+        state.arenaArtifacts.splice(i, 1);
+      }
+    }
+  }
+  while (state.arenaArtifacts.length < 6) {
+    state.arenaArtifacts.push(makeArenaArtifact(state.nextId++, state.arenaSize, () => fastRand(state), state.nextId));
   }
 
   // 4. Head-to-Body / Tail Crash Detection!

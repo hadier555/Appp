@@ -1388,10 +1388,15 @@ class ColorSortManiaApp {
     } else if (modeId === 'statewar') {
       const sw = generateStateWarLevel(level);
       const swSurgeLv = storage.getUpgradeLevel('sw_surge');
+      const swStartLv = storage.getUpgradeLevel('sw_start');
+      const playerSpeedMult = 1 + swSurgeLv * 0.18;
       if (swSurgeLv > 0) {
-        sw.config.playerRegenMult *= 1 + swSurgeLv * 0.12;
+        sw.config.playerRegenMult *= 1 + swSurgeLv * 0.18;
+      }
+      const startBonus = swSurgeLv * 10 + swStartLv * 14;
+      if (startBonus > 0) {
         for (const s of sw.states) {
-          if (s.owner === 1) s.troops += swSurgeLv * 4;
+          if (s.owner === 1) s.troops += startBonus;
         }
       }
       this.gameState = {
@@ -1400,6 +1405,12 @@ class ColorSortManiaApp {
         level,
         states: sw.states,
         config: sw.config,
+        boundsPoly: sw.boundsPoly,
+        mapArtifacts: sw.mapArtifacts || [],
+        playerSpeedMult,
+        artifactSpeedTimer: 0,
+        artifactRegenTimer: 0,
+        artifactsClaimed: 0,
         marches: [],
         streams: [],
         selectedStateId: null,
@@ -1411,7 +1422,7 @@ class ColorSortManiaApp {
         panY: 0,
         elapsedSec: 0,
         hudSyncAccum: 0,
-        aiTimer: 1.4,
+        aiTimer: 1.8,
         aiTurnCursor: 0,
         speedMult: 1,
         captureStreak: 0,
@@ -1427,17 +1438,13 @@ class ColorSortManiaApp {
         revealed: [],
       };
     } else if (modeId === 'agario') {
-      const ag = generateAgarioLevel(level);
       const agBoostLv = storage.getUpgradeLevel('ag_boost');
-      if (agBoostLv > 0) {
-        const pSnake = ag.snakes.find((s) => s.isPlayer);
-        if (pSnake) {
-          pSnake.mass += agBoostLv * 8;
-          pSnake.r = massToRadius(pSnake.mass);
-        }
-        ag.playerTotalMass = (ag.playerTotalMass || 36) + agBoostLv * 8;
-        ag.maxMassReached = Math.max(ag.maxMassReached || 36, ag.playerTotalMass);
-      }
+      const agStartLv = storage.getUpgradeLevel('ag_start');
+      const ag = generateAgarioLevel(level, {
+        speedMult: 1 + agBoostLv * 0.15,
+        startBonus: agBoostLv * 10 + agStartLv * 16,
+        boostEfficiency: 1 + agBoostLv * 0.12,
+      });
       this.gameState = {
         ...ag,
         modeId: 'agario',
@@ -1538,6 +1545,7 @@ class ColorSortManiaApp {
 
     const gameScreen = $('screen-game');
     gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
+    gameScreen.setAttribute('data-fullscreen-mode', modeId === 'statewar' ? 'statewar' : 'default');
     $('game-level-title').textContent = isDailyChallenge ? 'Daily Challenge' : `Level ${level}`;
     $('game-mode-label').textContent = mode.name;
 
@@ -1596,6 +1604,7 @@ class ColorSortManiaApp {
     this.syncCoinsUI();
     this.updateActionButtons();
     this.navigateTo('game');
+    window.requestAnimationFrame(() => this.renderer.resize());
   }
 
   startLudoMatch(seatsOverride = null, matchLevel = null) {
@@ -1743,17 +1752,25 @@ class ColorSortManiaApp {
       const mins = Math.floor(totalSec / 60);
       const secs = String(totalSec % 60).padStart(2, '0');
       const timeStr = `${mins}:${secs}`;
+      const enemyPct = Math.round((stats.enemyCount / Math.max(1, stats.total)) * 100);
+      const relicActive = (st.artifactSpeedTimer || 0) > 0 || (st.artifactRegenTimer || 0) > 0;
+      const relicTotal = (st.mapArtifacts || []).length;
+      const relicGot = st.artifactsClaimed || 0;
 
       if (!hud.querySelector('[data-sw-hud]')) {
         hud.innerHTML = `
-          <div data-sw-hud="1" class="arcade-pill-stat" style="color:#00E5FF;border-color:rgba(0,229,255,0.45);">
+          <div data-sw-hud="1" class="arcade-pill-stat sw-hud-pill" style="color:#00E5FF;border-color:rgba(0,229,255,0.45);">
             <span id="sw-hud-time">${timeStr}</span>
           </div>
-          <div class="arcade-bar-wrap" style="min-width:52px;">
-            <div id="sw-hud-bar" class="arcade-bar-fill" style="width:${stats.pct}%;background:linear-gradient(90deg,#2979FF,#00E5FF);"></div>
+          <div class="arcade-bar-wrap sw-faction-bar" style="min-width:54px;">
+            <div id="sw-hud-bar" class="arcade-bar-fill" style="width:${stats.pct}%;background:linear-gradient(90deg,#00A8FF,#00F5E9);"></div>
+            <div id="sw-hud-enemy-bar" class="sw-enemy-bar-fill" style="width:${enemyPct}%;"></div>
           </div>
-          <div class="arcade-pill-stat" style="color:#FFD426;">
+          <div class="arcade-pill-stat sw-hud-pill" style="color:#FFD426;">
             <span id="sw-hud-cap">${stats.playerCount}/${stats.total}</span>
+          </div>
+          <div class="arcade-pill-stat sw-hud-pill" id="sw-hud-relic-pill" style="color:${relicActive ? '#00FF9D' : '#D438FF'};border-color:${relicActive ? 'rgba(0,255,157,0.55)' : 'rgba(212,56,255,0.42)'};">
+            <span id="sw-hud-relic">${relicActive ? 'SURGE' : `${relicGot}/${relicTotal}`}</span>
           </div>
           <div class="sw-zoom-group">
             <button id="btn-sw-speed" type="button" class="sw-zoom-btn" aria-label="Toggle Game Speed">${st.speedMult === 2 ? '2x' : '1x'}</button>
@@ -1789,12 +1806,21 @@ class ColorSortManiaApp {
       } else {
         const tEl = $('sw-hud-time');
         const bEl = $('sw-hud-bar');
+        const ebEl = $('sw-hud-enemy-bar');
         const cEl = $('sw-hud-cap');
+        const rEl = $('sw-hud-relic');
+        const rpEl = $('sw-hud-relic-pill');
         const zEl = $('btn-sw-zoom-reset');
         const sEl = $('btn-sw-speed');
         if (tEl) tEl.textContent = timeStr;
         if (bEl) bEl.style.width = `${Math.max(4, stats.pct)}%`;
+        if (ebEl) ebEl.style.width = `${Math.max(0, Math.min(96, enemyPct))}%`;
         if (cEl) cEl.textContent = `${stats.playerCount}/${stats.total}`;
+        if (rEl) rEl.textContent = relicActive ? 'SURGE' : `${relicGot}/${relicTotal}`;
+        if (rpEl) {
+          rpEl.style.color = relicActive ? '#00FF9D' : '#D438FF';
+          rpEl.style.borderColor = relicActive ? 'rgba(0,255,157,0.55)' : 'rgba(212,56,255,0.42)';
+        }
         if (zEl) zEl.textContent = `${(st.zoom || 1).toFixed(1)}x`;
         if (sEl) {
           const is2x = st.speedMult === 2;
@@ -3937,13 +3963,16 @@ class ColorSortManiaApp {
     }
 
     // Player sends ALL troops except 1 (e.g. 100 -> 99, 200 -> 199) in a calm continuous stream
+    // ONLY player gets speed boost from sw_surge upgrade + Compass Relic!
     if (expectedOwner === 1) {
       if (!st.streams) st.streams = [];
       st.streams = st.streams.filter((s) => !(s.owner === 1 && s.fromId === fromId));
       const totalToSend = Math.max(1, available - 1);
       const waveCount = totalToSend <= 10 ? Math.min(totalToSend, 5) : 16;
       const waveSize = Math.max(1, Math.ceil(totalToSend / waveCount));
-      const interval = totalToSend <= 10 ? 0.11 : 0.085;
+      const pSpeedMult = (st.playerSpeedMult || 1) * ((st.artifactSpeedTimer || 0) > 0 ? 1.28 : 1);
+      const baseInterval = totalToSend <= 10 ? 0.11 : 0.085;
+      const interval = Math.max(0.038, baseInterval / pSpeedMult);
 
       st.streams.push({
         owner: 1,
@@ -3967,7 +3996,7 @@ class ColorSortManiaApp {
     fromS.pulseAnim = 0.65;
 
     const dist = Math.hypot(toS.cx - fromS.cx, toS.cy - fromS.cy);
-    const duration = Math.max(0.45, dist / 0.28);
+    const duration = Math.max(0.55, dist / 0.25);
 
     st.marches.push({
       owner: expectedOwner,
@@ -3986,24 +4015,32 @@ class ColorSortManiaApp {
 
     const simDt = dt * (st.speedMult || 1);
     st.elapsedSec += dt;
+    if ((st.artifactSpeedTimer || 0) > 0) {
+      st.artifactSpeedTimer = Math.max(0, st.artifactSpeedTimer - simDt);
+    }
+    if ((st.artifactRegenTimer || 0) > 0) {
+      st.artifactRegenTimer = Math.max(0, st.artifactRegenTimer - simDt);
+    }
     if (st.captureStreakTimer > 0) {
       st.captureStreakTimer = Math.max(0, st.captureStreakTimer - simDt);
       if (st.captureStreakTimer === 0) st.captureStreak = 0;
     }
 
-    // 1. Troop Growth & Visual Flash Decay
+    // 1. Troop Growth & Visual Flash Decay (ONLY player gets upgrade & relic growth surge)
+    const pRegenBonus = (st.artifactRegenTimer || 0) > 0 ? 1.28 : 1;
     for (const s of st.states) {
       if (s.captureFlash > 0) s.captureFlash = Math.max(0, s.captureFlash - simDt * 2.6);
       if (s.pulseAnim > 0) s.pulseAnim = Math.max(0, s.pulseAnim - simDt * 3.2);
       if (s.owner > 0) {
-        const mult = s.owner === 1 ? st.config.playerRegenMult : st.config.enemyRegenMult;
+        const mult = s.owner === 1 ? st.config.playerRegenMult * pRegenBonus : st.config.enemyRegenMult;
         if (s.troops < s.maxTroops) {
           s.troops = Math.min(s.maxTroops, s.troops + s.regenBase * mult * simDt);
         }
       }
     }
 
-    // 1b. Emit Calm Troop Stream Waves (always leaving >= 1 troop behind)
+    // 1b. Emit Calm Troop Stream Waves (always leaving >= 1 troop behind; player speed boosted ONLY)
+    const playerMoveSpeed = 0.36 * (st.playerSpeedMult || 1) * ((st.artifactSpeedTimer || 0) > 0 ? 1.28 : 1);
     if (st.streams && st.streams.length > 0) {
       for (let i = st.streams.length - 1; i >= 0; i--) {
         const stream = st.streams[i];
@@ -4027,7 +4064,7 @@ class ColorSortManiaApp {
           stream.remaining -= chunk;
 
           const dist = Math.hypot(toS.cx - fromS.cx, toS.cy - fromS.cy);
-          const duration = Math.max(0.45, dist / 0.34);
+          const duration = Math.max(0.22, dist / (stream.owner === 1 ? playerMoveSpeed : 0.25));
           st.marches.push({
             owner: stream.owner,
             fromId: stream.fromId,
@@ -4077,6 +4114,34 @@ class ColorSortManiaApp {
                 this.renderer.spawnPopup(scr.x, scr.y - 20, `STREAK x${st.captureStreak}!`, '#FFD426');
               } else {
                 this.renderer.spawnPopup(scr.x, scr.y - 18, 'CAPTURED!', '#00E5FF');
+              }
+
+              // Check & claim any Map Artifact placed on this captured state!
+              const relic = (st.mapArtifacts || []).find((a) => !a.collected && a.stateId === dst.id);
+              if (relic) {
+                relic.collected = true;
+                st.artifactsClaimed = (st.artifactsClaimed || 0) + 1;
+                if (relic.troopBonus) dst.troops += relic.troopBonus;
+                if (relic.allTroopBonus) {
+                  for (const ps of st.states) {
+                    if (ps.owner === 1) ps.troops += relic.allTroopBonus;
+                  }
+                }
+                if (relic.speedSec) {
+                  st.artifactSpeedTimer = Math.max(st.artifactSpeedTimer || 0, relic.speedSec);
+                }
+                if (relic.regenSec) {
+                  st.artifactRegenTimer = Math.max(st.artifactRegenTimer || 0, relic.regenSec);
+                }
+                if (relic.coinBonus) {
+                  storage.addCoins(relic.coinBonus);
+                  this.syncCoinsUI();
+                }
+                audio.playCoin();
+                this.renderer.spawnShockwave(scr.x, scr.y, relic.hex, 62);
+                this.renderer.spawnSparkles(scr.x, scr.y, relic.hex, 18);
+                this.renderer.spawnPopup(scr.x, scr.y - 38, `${relic.name.toUpperCase()}! ${relic.effectLabel}`, relic.hex);
+                this.showToast(`Artifact Claimed: ${relic.name} (${relic.effectLabel})`);
               }
             }
             if (st.selectedStateId === dst.id && m.owner !== 1) {
@@ -4282,7 +4347,24 @@ class ColorSortManiaApp {
       st.snakeDashAudioCooldown = 0.45;
       audio.playSnakeDash();
     }
-    if (events.ateLoot > 0 && st.agarioEatAudioCooldown <= 0) {
+    if (events.ateArtifact) {
+      const art = events.ateArtifact;
+      if (art.coinGain) {
+        storage.addCoins(art.coinGain);
+        this.syncCoinsUI();
+      }
+      audio.playCoin();
+      const pSnake = st.snakes.find((s) => s.isPlayer);
+      const sx = pSnake
+        ? (pSnake.x - st.camX) * st.camZoom + this.renderer.width * 0.5
+        : this.renderer.width * 0.5;
+      const sy = pSnake
+        ? (pSnake.y - st.camY) * st.camZoom + this.renderer.height * 0.5
+        : this.renderer.height * 0.5;
+      this.renderer.spawnShockwave(sx, sy, art.hex || '#00FF9D', 54);
+      this.renderer.spawnSparkles(sx, sy, art.hex || '#FFE600', 18);
+      this.renderer.spawnPopup(sx, sy - 30, `${art.name.toUpperCase()}! ${art.label}`, art.hex || '#FFE600');
+    } else if (events.ateLoot > 0 && st.agarioEatAudioCooldown <= 0) {
       st.agarioEatAudioCooldown = 0.1;
       audio.playCoin();
     } else if (events.ateFood > 0 && st.agarioEatAudioCooldown <= 0) {
@@ -6844,17 +6926,21 @@ class ColorSortManiaApp {
             <button id="btn-save-github" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>
           </div>
           <div class="github-actions-row">
-            <button id="btn-open-actions" type="button" class="github-mini-btn accent">
+            <button id="btn-open-releases" type="button" class="github-mini-btn accent">
+              <span class="icon">${ICONS.download}</span>
+              <span>Direct APK</span>
+            </button>
+            <button id="btn-open-actions" type="button" class="github-mini-btn">
               <span class="icon">${ICONS.external}</span>
-              <span>APK Actions</span>
+              <span>Actions</span>
             </button>
             <button id="btn-copy-save" type="button" class="github-mini-btn">
               <span class="icon">${ICONS.upload}</span>
-              <span>Export Save</span>
+              <span>Export</span>
             </button>
             <button id="btn-import-save" type="button" class="github-mini-btn">
               <span class="icon">${ICONS.download}</span>
-              <span>Import Save</span>
+              <span>Import</span>
             </button>
           </div>
         </div>
@@ -6915,6 +7001,12 @@ class ColorSortManiaApp {
         audio.playInvalid();
         this.showToast('Use valid URL: https://github.com/user/repo');
       }
+    });
+
+    $('btn-open-releases').addEventListener('click', () => {
+      audio.playTap();
+      const currentUrl = storage.data.githubRepo || 'https://github.com/hadier555/Appp';
+      window.open(`${currentUrl}/releases/latest`, '_blank', 'noopener,noreferrer');
     });
 
     $('btn-open-actions').addEventListener('click', () => {
