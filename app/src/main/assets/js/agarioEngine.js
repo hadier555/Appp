@@ -33,7 +33,7 @@ export function massToRadius(mass) {
 }
 
 function massToSegmentCount(mass) {
-  return Math.max(9, Math.min(115, Math.round(7 + mass * 0.24)));
+  return Math.max(10, Math.min(155, Math.round(8 + mass * 0.28)));
 }
 
 function normalizeAngle(ang) {
@@ -222,6 +222,7 @@ export function generateAgarioLevel(level, upgrades = {}) {
   const startBonus = Math.max(0, Number(upgrades.startBonus) || 0);
   const speedMult = Math.max(1, Number(upgrades.speedMult) || 1);
   const boostEfficiency = Math.max(1, Number(upgrades.boostEfficiency) || 1);
+  const growthMult = Math.max(1, Number(upgrades.growthMult) || 1);
   const startMass = 36 + startBonus;
 
   const playerSnake = createSnake(nextId++, 'player', true, 'YOU', center, center, 0, startMass, 0, 0);
@@ -271,6 +272,7 @@ export function generateAgarioLevel(level, upgrades = {}) {
     targetMass: cfg.targetMass,
     playerSpeedMult: speedMult,
     boostEfficiency,
+    growthMult,
     artifactSpeedTimer: 0,
     artifactRespawnTimer: 0,
     snakes,
@@ -662,7 +664,8 @@ export function stepAgarioSimulation(state, dt, input = {}) {
       const dx = s.x - f.x;
       const dy = s.y - f.y;
       if (dx * dx + dy * dy <= reach * reach) {
-        s.mass += f.mass;
+        const gain = s.isPlayer ? f.mass * (state.growthMult || 1) : f.mass;
+        s.mass += gain;
         s.r = massToRadius(s.mass);
         s.eatFlash = Math.max(s.eatFlash, 0.3);
         if (s.isPlayer) events.ateFood++;
@@ -686,7 +689,8 @@ export function stepAgarioSimulation(state, dt, input = {}) {
       const dx = s.x - lt.x;
       const dy = s.y - lt.y;
       if (dx * dx + dy * dy <= reach * reach) {
-        s.mass += lt.mass;
+        const gain = s.isPlayer ? lt.mass * (state.growthMult || 1) : lt.mass;
+        s.mass += gain;
         s.r = massToRadius(s.mass);
         s.eatFlash = Math.max(s.eatFlash, 0.55);
         if (s.isPlayer) {
@@ -709,7 +713,7 @@ export function stepAgarioSimulation(state, dt, input = {}) {
       const dx = pCollector.x - art.x;
       const dy = pCollector.y - art.y;
       if (dx * dx + dy * dy <= reach * reach) {
-        pCollector.mass += art.massGain || 14;
+        pCollector.mass += (art.massGain || 14) * (state.growthMult || 1);
         pCollector.r = massToRadius(pCollector.mass);
         pCollector.eatFlash = 1.0;
         if (art.speedSec > 0) {

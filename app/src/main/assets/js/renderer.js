@@ -27,6 +27,7 @@ import { pointInPolygon, STATE_FACTIONS } from './stateWarEngine.js';
 import { AGARIO_CELL_COLORS } from './agarioEngine.js';
 import { GUN_CRATE_TYPES } from './gunBlasterEngine.js';
 import { ARROW_DIRS } from './arrowEngine.js';
+import { GERM_MONSTER_TYPES } from './monsterBeatEngine.js';
 
 const BLOCK_COLOR_IDS = [0, 1, 2, 4, 6, 7, 9]; // Red, Orange, Yellow, Green, Cyan, Blue, Purple
 
@@ -2292,6 +2293,10 @@ export class GameRenderer {
     }
     if (state.modeId === 'arrows') {
       this.renderArrowEscapeMode(state, dt, timeSec);
+      return;
+    }
+    if (state.modeId === 'musicmonster') {
+      this.renderBeatMonstersMode(state, dt, timeSec);
       return;
     }
 
@@ -4814,17 +4819,17 @@ export class GameRenderer {
       bctx.save();
       const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.45, 20, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.8);
       if (isRoyal) {
-        seaGrad.addColorStop(0, '#1B184E');
-        seaGrad.addColorStop(0.55, '#100E2E');
-        seaGrad.addColorStop(1, '#060517');
+        seaGrad.addColorStop(0, '#27216B');
+        seaGrad.addColorStop(0.55, '#151242');
+        seaGrad.addColorStop(1, '#080621');
       } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#42103D');
-        seaGrad.addColorStop(0.55, '#220822');
-        seaGrad.addColorStop(1, '#0D0312');
+        seaGrad.addColorStop(0, '#591652');
+        seaGrad.addColorStop(0.55, '#2E0A2E');
+        seaGrad.addColorStop(1, '#120317');
       } else {
-        seaGrad.addColorStop(0, '#0B3082');
-        seaGrad.addColorStop(0.55, '#051A4D');
-        seaGrad.addColorStop(1, '#020B26');
+        seaGrad.addColorStop(0, '#0F4EA8');
+        seaGrad.addColorStop(0.55, '#072A6E');
+        seaGrad.addColorStop(1, '#021138');
       }
       bctx.fillStyle = seaGrad;
       bctx.fillRect(0, 0, m.w, m.h);
@@ -4833,10 +4838,10 @@ export class GameRenderer {
       const panShiftX = (-panX * m.w * zoom) % gridStep;
       const panShiftY = (-panY * m.h * zoom) % gridStep;
       bctx.strokeStyle = isRoyal
-        ? 'rgba(255, 212, 38, 0.075)'
+        ? 'rgba(255, 212, 38, 0.085)'
         : isCrimson
-        ? 'rgba(255, 36, 102, 0.095)'
-        : 'rgba(0, 229, 255, 0.085)';
+        ? 'rgba(255, 64, 129, 0.1)'
+        : 'rgba(120, 232, 255, 0.095)';
       bctx.lineWidth = 1;
       for (let gx = panShiftX; gx < m.w; gx += gridStep) {
         bctx.beginPath();
@@ -4854,7 +4859,7 @@ export class GameRenderer {
       // Tactical Bathymetric Rings & Sea-Lane Routes between neighbors
       const centerSeaX = m.w * 0.5 - panX * m.w * zoom;
       const centerSeaY = m.h * 0.5 - panY * m.h * zoom;
-      bctx.strokeStyle = isRoyal ? 'rgba(255, 212, 38, 0.07)' : 'rgba(0, 245, 233, 0.08)';
+      bctx.strokeStyle = isRoyal ? 'rgba(255, 212, 38, 0.08)' : 'rgba(110, 248, 255, 0.09)';
       bctx.lineWidth = 1.4;
       for (let ringR = 110; ringR <= Math.max(m.w, m.h) * 0.65; ringR += 110) {
         bctx.beginPath();
@@ -4864,8 +4869,8 @@ export class GameRenderer {
 
       bctx.save();
       bctx.setLineDash([4, 7]);
-      bctx.lineWidth = 1.5;
-      bctx.strokeStyle = 'rgba(180, 230, 255, 0.16)';
+      bctx.lineWidth = 1.7;
+      bctx.strokeStyle = 'rgba(205, 240, 255, 0.22)';
       for (const s of state.states) {
         const ax = m.w * 0.5 + (s.cx - 0.5 - panX) * m.w * zoom;
         const ay = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
@@ -4883,20 +4888,20 @@ export class GameRenderer {
       }
       bctx.restore();
 
-      const extrudeY = 11 * Math.min(1.4, Math.sqrt(zoom));
+      const extrudeY = 14 * Math.min(1.4, Math.sqrt(zoom));
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
-        tracePoly(bctx, s.poly, 2, extrudeY + 6, 0, 0);
-        bctx.fillStyle = 'rgba(1, 4, 18, 0.58)';
+        tracePoly(bctx, s.poly, 2, extrudeY + 7, 0, 0);
+        bctx.fillStyle = 'rgba(1, 5, 22, 0.62)';
         bctx.fill();
 
         tracePoly(bctx, s.poly, 0, extrudeY, 0, 0);
         bctx.fillStyle = fac.dark;
         bctx.fill();
-        bctx.lineWidth = 2;
+        bctx.lineWidth = 2.2;
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
+        bctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
         bctx.stroke();
       }
 
@@ -4908,25 +4913,25 @@ export class GameRenderer {
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         const polyGrad = bctx.createRadialGradient(
-          cpX - 16 * badgeScale,
-          cpY - 16 * badgeScale,
+          cpX - 18 * badgeScale,
+          cpY - 18 * badgeScale,
           4,
           cpX,
           cpY,
-          68 * zoom
+          74 * zoom
         );
         polyGrad.addColorStop(0, fac.light);
-        polyGrad.addColorStop(0.55, fac.hex);
+        polyGrad.addColorStop(0.52, fac.hex);
         polyGrad.addColorStop(1, fac.dark);
         bctx.fillStyle = polyGrad;
         bctx.fill();
 
         bctx.save();
         bctx.clip();
-        bctx.fillStyle = 'rgba(255, 255, 255, 0.17)';
-        bctx.fillRect(0, cpY - 48 * zoom, m.w, 28 * zoom);
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-        bctx.lineWidth = 1.3;
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        bctx.fillRect(0, cpY - 52 * zoom, m.w, 30 * zoom);
+        bctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        bctx.lineWidth = 1.4;
         bctx.beginPath();
         bctx.arc(cpX, cpY, 26 * zoom, 0, Math.PI * 2);
         bctx.stroke();
@@ -4938,11 +4943,11 @@ export class GameRenderer {
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         bctx.lineJoin = 'round';
         bctx.strokeStyle = isRoyal
-          ? 'rgba(255, 230, 120, 0.85)'
+          ? 'rgba(255, 236, 140, 0.92)'
           : isCrimson
-          ? 'rgba(255, 166, 193, 0.88)'
-          : fac.border;
-        bctx.lineWidth = 2.6;
+          ? 'rgba(255, 180, 204, 0.92)'
+          : 'rgba(255, 255, 255, 0.72)';
+        bctx.lineWidth = 2.8;
         bctx.stroke();
       }
       bctx.restore();
@@ -5605,10 +5610,17 @@ export class GameRenderer {
 
         // Boost flame glow aura around segments when dashing
         if (snake.boosting && i % 2 === 0) {
-          ctx.fillStyle = isInferno ? 'rgba(255, 110, 0, 0.35)' : `${col.hex}44`;
+          ctx.fillStyle = isInferno ? 'rgba(255, 110, 0, 0.44)' : `${col.hex}55`;
           ctx.beginPath();
-          ctx.arc(seg.x, seg.y, sr * 1.45, 0, Math.PI * 2);
+          ctx.arc(seg.x, seg.y, sr * 1.55, 0, Math.PI * 2);
           ctx.fill();
+        }
+        if (snake.isPlayer && (state.growthMult || 1) > 1.05 && i % 5 === 0) {
+          ctx.strokeStyle = 'rgba(255, 230, 0, 0.45)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(seg.x, seg.y, sr * 1.18, 0, Math.PI * 2);
+          ctx.stroke();
         }
 
         const sg = ctx.createRadialGradient(seg.x - sr * 0.25, seg.y - sr * 0.3, sr * 0.08, seg.x, seg.y, sr);
@@ -7241,6 +7253,327 @@ export class GameRenderer {
 
     this.drawParticlesAndPopups(ctx);
   }
+
+  // -------------------------
+  // BEAT MONSTERS (MUSIC GERMS & BOSS STAGE — ZERO BOXES)
+  // -------------------------
+  computeBeatMonsterMetrics() {
+    const w = Math.max(1, this.width);
+    const h = Math.max(1, this.height);
+    const padX = Math.max(10, w * 0.025);
+    const topY = 8;
+    const availH = Math.max(240, h - topY - 12);
+    return {
+      x: padX,
+      y: topY,
+      w: Math.max(220, w - padX * 2),
+      h: availH,
+      cx: w * 0.5,
+      cy: topY + availH * 0.48,
+    };
+  }
+
+  drawGermCreature(ctx, x, y, r, m, timeSec, isBoss = false) {
+    const hitFlash = m.hitFlash || 0;
+    const popScale = 1 + (m.scalePop || 0);
+    const wobble = 1 + Math.sin(timeSec * (isBoss ? 5.5 : 7.5) + (m.phase || 0)) * 0.045;
+    const drawR = r * popScale * wobble;
+    const spikes = m.spikes || 8;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Outer bioluminescent aura
+    const aura = ctx.createRadialGradient(0, 0, drawR * 0.3, 0, 0, drawR * (isBoss ? 1.85 : 1.55));
+    aura.addColorStop(0, `${m.aura || m.hex}88`);
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, drawR * (isBoss ? 1.85 : 1.55), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating germ tentacles / spikes (organic wavy silhouette, zero boxes!)
+    ctx.save();
+    ctx.rotate(timeSec * (isBoss ? 0.8 : 1.2) + (m.phase || 0));
+    ctx.beginPath();
+    const steps = spikes * 2;
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      const isTip = i % 2 === 0;
+      const wave = Math.sin(timeSec * 8 + i * 1.3) * drawR * 0.06;
+      const rad = isTip ? drawR * 1.26 + wave : drawR * 0.86;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    const spikeGrad = ctx.createRadialGradient(0, 0, drawR * 0.2, 0, 0, drawR * 1.3);
+    spikeGrad.addColorStop(0, hitFlash > 0.2 ? '#FFFFFF' : m.light);
+    spikeGrad.addColorStop(0.55, hitFlash > 0.2 ? '#FFE600' : m.hex);
+    spikeGrad.addColorStop(1, m.dark);
+    ctx.fillStyle = spikeGrad;
+    ctx.fill();
+    ctx.lineWidth = isBoss ? 3 : 2;
+    ctx.strokeStyle = hitFlash > 0.2 ? '#FFFFFF' : 'rgba(255,255,255,0.75)';
+    ctx.stroke();
+    ctx.restore();
+
+    // 3D Spherical Germ Core
+    const bodyGrad = ctx.createRadialGradient(-drawR * 0.28, -drawR * 0.3, drawR * 0.08, 0, 0, drawR);
+    bodyGrad.addColorStop(0, '#FFFFFF');
+    bodyGrad.addColorStop(0.24, hitFlash > 0.2 ? '#FFF59D' : m.light);
+    bodyGrad.addColorStop(0.66, hitFlash > 0.2 ? '#FF9500' : m.hex);
+    bodyGrad.addColorStop(1, m.dark);
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, drawR * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boss Golden Horns & Crown
+    if (isBoss) {
+      ctx.fillStyle = '#FFE600';
+      ctx.beginPath();
+      ctx.moveTo(-drawR * 0.5, -drawR * 0.72);
+      ctx.lineTo(-drawR * 0.56, -drawR * 1.28);
+      ctx.lineTo(-drawR * 0.22, -drawR * 0.96);
+      ctx.lineTo(0, -drawR * 1.38);
+      ctx.lineTo(drawR * 0.22, -drawR * 0.96);
+      ctx.lineTo(drawR * 0.56, -drawR * 1.28);
+      ctx.lineTo(drawR * 0.5, -drawR * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+    }
+
+    // Angry Germ Eyes & Scowl
+    const eyeY = -drawR * 0.1;
+    const eyeXOff = drawR * 0.32;
+    const eyeR = drawR * (isBoss ? 0.22 : 0.24);
+    for (const sign of [-1, 1]) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(sign * eyeXOff, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0B0F26';
+      ctx.beginPath();
+      ctx.arc(sign * (eyeXOff - drawR * 0.04), eyeY + drawR * 0.03, eyeR * 0.54, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = m.eye || '#FFE600';
+      ctx.beginPath();
+      ctx.arc(sign * (eyeXOff + drawR * 0.05), eyeY - drawR * 0.06, eyeR * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Zig-zag Tooth Grin
+    ctx.strokeStyle = '#070B1E';
+    ctx.lineWidth = Math.max(2, drawR * 0.085);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    const mw = drawR * 0.42;
+    const my = drawR * 0.34;
+    ctx.moveTo(-mw, my);
+    ctx.lineTo(-mw * 0.4, my + drawR * 0.11);
+    ctx.lineTo(0, my - drawR * 0.04);
+    ctx.lineTo(mw * 0.4, my + drawR * 0.11);
+    ctx.lineTo(mw, my);
+    ctx.stroke();
+
+    // Small Monster HP Pill above head
+    if (!isBoss) {
+      const hpPct = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
+      const bw = Math.max(28, drawR * 1.45);
+      const bh = 6;
+      const by = -drawR - 14;
+      roundedRectPath(ctx, -bw / 2, by, bw, bh, 3);
+      ctx.fillStyle = 'rgba(4, 8, 22, 0.85)';
+      ctx.fill();
+      if (hpPct > 0) {
+        roundedRectPath(ctx, -bw / 2 + 1, by + 1, (bw - 2) * hpPct, bh - 2, 2);
+        ctx.fillStyle = hpPct > 0.5 ? '#00FF9D' : '#FFE600';
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  renderBeatMonstersMode(state, dt, timeSec) {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const skin = getSkinById('musicmonster', state.skinId);
+
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'musicmonster');
+    const m = this.computeBeatMonsterMetrics();
+    this.updateParticlesAndPopups(dt);
+
+    const beatPulse = 0.5 + 0.5 * Math.sin((state.beatPhase || timeSec * 2.4) * Math.PI * 2);
+
+    // 1. Pulsing Club Equalizer Stage Rings & Spectrum Bars (Zero Boxes!)
+    ctx.save();
+    const stageR = Math.min(m.w, m.h) * (0.34 + beatPulse * 0.028);
+    const stageAura = ctx.createRadialGradient(m.cx, m.cy, 12, m.cx, m.cy, stageR * 1.35);
+    stageAura.addColorStop(0, `${skin.accent || '#FF2EA6'}38`);
+    stageAura.addColorStop(0.6, 'rgba(41, 98, 255, 0.14)');
+    stageAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = stageAura;
+    ctx.beginPath();
+    ctx.arc(m.cx, m.cy, stageR * 1.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Circular Soundwave Equalizer Bars around stage perimeter
+    const barCount = 36;
+    for (let i = 0; i < barCount; i++) {
+      const ang = (i / barCount) * Math.PI * 2 + timeSec * 0.35;
+      const amp = 8 + (0.5 + 0.5 * Math.sin(timeSec * 9 + i * 0.9)) * 22 * (0.6 + beatPulse * 0.6);
+      const rIn = stageR * 0.88;
+      const rOut = rIn + amp;
+      ctx.strokeStyle = i % 2 === 0 ? (skin.accent || '#FF2EA6') : '#00F5E9';
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(m.cx + Math.cos(ang) * rIn, m.cy + Math.sin(ang) * rIn);
+      ctx.lineTo(m.cx + Math.cos(ang) * rOut, m.cy + Math.sin(ang) * rOut);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // 2. Germ Splat Decals
+    for (const sp of state.splats || []) {
+      const sx = m.x + sp.x * m.w;
+      const sy = m.y + sp.y * m.h;
+      const sr = sp.r * Math.min(m.w, m.h);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, sp.alpha * 0.42);
+      ctx.fillStyle = sp.hex;
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.25;
+        ctx.beginPath();
+        ctx.arc(sx + Math.cos(a) * sr * 0.45, sy + Math.sin(a) * sr * 0.45, sr * (k === 0 ? 0.65 : 0.32), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 3. Overdrive Rim Glow when Power 2X is active
+    if ((state.overdriveTimer || 0) > 0) {
+      roundedRectPath(ctx, 4, 4, w - 8, h - 8, 22);
+      ctx.strokeStyle = '#FFE600';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    // 4. Render Active Small Germs or Big Boss Monster
+    const dim = Math.min(m.w, m.h);
+    if (state.phase === 'small_wave') {
+      for (const mon of state.monsters) {
+        if (!mon.alive) continue;
+        const gx = m.x + mon.x * m.w;
+        const gy = m.y + mon.y * m.h;
+        const gr = mon.r * dim;
+        this.drawGermCreature(ctx, gx, gy, gr, mon, timeSec, false);
+      }
+    } else if (state.phase === 'boss_countdown') {
+      const secLeft = Math.max(1, Math.ceil(state.bossCountdown || 0));
+      const frac = (state.bossCountdown || 0) % 1;
+      const pop = 1 + frac * 0.35;
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+      ctx.fillText('WAVE CLEARED! BIG BOSS INCOMING', m.cx, m.cy - 54);
+
+      ctx.beginPath();
+      ctx.arc(m.cx, m.cy + 12, 46 * pop, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 30, 86, 0.25)';
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#FF1E56';
+      ctx.stroke();
+
+      ctx.font = '900 52px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(String(secLeft), m.cx, m.cy + 14);
+      ctx.restore();
+    } else if (state.phase === 'boss' && state.boss && state.boss.alive) {
+      const b = state.boss;
+      const bx = m.x + b.x * m.w;
+      const by = m.y + b.y * m.h;
+      const br = b.r * dim;
+      this.drawGermCreature(ctx, bx, by, br, b, timeSec, true);
+
+      // Boss Health Bar at Top of Stage
+      const barW = Math.min(300, m.w - 36);
+      const barX = m.cx - barW / 2;
+      const barY = m.y + 12;
+      const hpPct = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
+
+      ctx.save();
+      roundedRectPath(ctx, barX - 6, barY - 6, barW + 12, 42, 14);
+      ctx.fillStyle = 'rgba(8, 10, 30, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = '#FF1E56';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.name, barX + 4, barY + 6);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`${Math.ceil(b.hp)} / ${b.maxHp} HP`, barX + barW - 4, barY + 6);
+
+      roundedRectPath(ctx, barX + 2, barY + 16, barW - 4, 12, 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fill();
+      if (hpPct > 0) {
+        const hpGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        hpGrad.addColorStop(0, '#FF1E56');
+        hpGrad.addColorStop(1, '#FFE600');
+        roundedRectPath(ctx, barX + 3, barY + 17, (barW - 6) * hpPct, 10, 5);
+        ctx.fillStyle = hpGrad;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 5. Bottom Tip Pill
+    ctx.save();
+    const footW = Math.min(300, w - 32);
+    const footY = h - 32;
+    roundedRectPath(ctx, w / 2 - footW / 2, footY, footW, 24, 12);
+    ctx.fillStyle = 'rgba(6, 10, 30, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = `${skin.accent || '#FF2EA6'}55`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#E2EEFF';
+    ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const footMsg =
+      state.phase === 'boss'
+        ? 'TAP THE BOSS MONSTER TO WIN BIG REWARDS!'
+        : state.phase === 'boss_countdown'
+        ? 'GET READY! BIG BOSS MONSTER ARRIVES IN 3s!'
+        : 'TAP GERMS ON THE BEAT TO EARN COINS & POINTS!';
+    ctx.fillText(footMsg, w / 2, footY + 12);
+    ctx.restore();
+
+    this.drawParticlesAndPopups(ctx);
+  }
 }
 
 function fpCheck(revealed, flipProgress) {
@@ -7698,6 +8031,36 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
       GameRenderer.prototype.drawGunWeaponSilhouette(ctx, gunModel, bodyMain, '#FFFFFF', '#0B173D', dummyFlash);
     }
     ctx.restore();
+    return;
+  }
+
+  if (modeId === 'musicmonster') {
+    const pal = GERM_MONSTER_TYPES;
+    const cx = w * 0.5;
+    const cy = h * 0.52;
+    const eqCount = 18;
+    const eqR = Math.min(w, h) * 0.36;
+    for (let i = 0; i < eqCount; i++) {
+      const ang = (i / eqCount) * Math.PI * 2 + timeSec * 0.8;
+      const amp = 4 + (0.5 + 0.5 * Math.sin(timeSec * 8 + i)) * 7;
+      ctx.strokeStyle = i % 2 === 0 ? '#FF2EA6' : '#00F5E9';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * eqR, cy + Math.sin(ang) * eqR);
+      ctx.lineTo(cx + Math.cos(ang) * (eqR + amp), cy + Math.sin(ang) * (eqR + amp));
+      ctx.stroke();
+    }
+    const gr = Math.min(w, h) * 0.27;
+    if (GameRenderer.prototype && GameRenderer.prototype.drawGermCreature) {
+      GameRenderer.prototype.drawGermCreature(ctx, cx, cy, gr, {
+        ...pal[1],
+        spikes: 10,
+        hp: 10,
+        maxHp: 10,
+        aura: '#FF2EA6',
+      }, timeSec, true);
+    }
     return;
   }
 

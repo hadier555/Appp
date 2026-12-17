@@ -3249,3 +3249,40 @@ body.reduced-motion *::after {
   transition: width 180ms ease;
 }
 
+.mode-upg-btn {
+  min-width: 84px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.mode-skin-row {
+  gap: 10px;
+}
+
+.mode-skin-row.equipped {
+  border-color: rgba(0, 255, 157, 0.55);
+  background: linear-gradient(135deg, rgba(0, 255, 157, 0.12), rgba(0, 204, 255, 0.08));
+}
+
+.mode-skin-swatch {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.mode-skin-tier {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #00F5E9;
+  background: rgba(0, 245, 233, 0.14);
+  padding: 2px 6px;
+  border-radius: 999px;
+  margin-left: 4px;
+}
+
+

@@ -81,6 +81,7 @@ function createDefaultSave() {
     gunWins: 0,
     arrowsWins: 0,
     blocksWins: 0,
+    musicMonsterWins: 0,
     totalGamesPlayed: 0,
     totalWins: 0,
     totalBoxesDestroyed: 0,
@@ -96,6 +97,9 @@ function createDefaultSave() {
       sw_start: 0,
       ag_boost: 0,
       ag_start: 0,
+      ag_growth: 0,
+      mm_power: 0,
+      mm_reward: 0,
     },
     weaponLevels: {},
     boosters: {
@@ -175,7 +179,7 @@ export function sanitizeSave(raw) {
 
   const nonNegIntFields = [
     'dailyStreak', 'totalSpins', 'ludoWins', 'stateWarWins', 'agarioWins',
-    'gunWins', 'arrowsWins', 'blocksWins', 'totalGamesPlayed', 'totalWins',
+    'gunWins', 'arrowsWins', 'blocksWins', 'musicMonsterWins', 'totalGamesPlayed', 'totalWins',
     'totalBoxesDestroyed', 'maxCombo', 'totalCoinsEarned', 'xp', 'winStreak',
   ];
   for (const field of nonNegIntFields) {
@@ -465,6 +469,7 @@ class StorageManager {
     if (quest.type === 'stateWarWins') return this.data.stateWarWins || 0;
     if (quest.type === 'agarioWins') return this.data.agarioWins || 0;
     if (quest.type === 'gunWins') return this.data.gunWins || 0;
+    if (quest.type === 'musicMonsterWins') return this.data.musicMonsterWins || 0;
     if (quest.type === 'skins') {
       return Object.values(this.data.unlockedSkins || {}).filter(Boolean).length;
     }
@@ -1002,6 +1007,7 @@ class StorageManager {
     if (modeId === 'statewar') this.data.stateWarWins = (this.data.stateWarWins || 0) + 1;
     if (modeId === 'agario') this.data.agarioWins = (this.data.agarioWins || 0) + 1;
     if (modeId === 'gunblaster') this.data.gunWins = (this.data.gunWins || 0) + 1;
+    if (modeId === 'musicmonster') this.data.musicMonsterWins = (this.data.musicMonsterWins || 0) + 1;
     if (modeId === 'arrows') {
       this.data.arrowsWins = (this.data.arrowsWins || 0) + 1;
       this.data.dailyProgress.arrows = (this.data.dailyProgress.arrows || 0) + 1;

@@ -1,12 +1,12 @@
 // Procedural Voronoi World Map & Tactical AI Engine for State War (State.io)
 
 export const STATE_FACTIONS = [
-  { id: 0, name: 'Neutral', hex: '#4B5E80', light: '#8BA2CC', dark: '#212C42', border: '#A7BFE6', text: '#F8FAFC' },
-  { id: 1, name: 'You', hex: '#00A8FF', light: '#80E5FF', dark: '#00429E', border: '#00F5E9', text: '#FFFFFF' },
-  { id: 2, name: 'Ruby', hex: '#FF1E56', light: '#FF96B2', dark: '#940029', border: '#FF7096', text: '#FFFFFF' },
-  { id: 3, name: 'Solar', hex: '#FF9500', light: '#FFD685', dark: '#944300', border: '#FFE57F', text: '#1C0D00' },
-  { id: 4, name: 'Emerald', hex: '#00FF9D', light: '#9EFFD6', dark: '#006E42', border: '#69FFBE', text: '#002414' },
-  { id: 5, name: 'Violet', hex: '#D438FF', light: '#F2AEFF', dark: '#65069E', border: '#EA80FC', text: '#FFFFFF' },
+  { id: 0, name: 'Neutral', hex: '#6E85A8', light: '#CBD9EE', dark: '#31415C', border: '#E2EEFF', text: '#FFFFFF' },
+  { id: 1, name: 'You', hex: '#1685FF', light: '#8CE2FF', dark: '#063B9E', border: '#00F5FF', text: '#FFFFFF' },
+  { id: 2, name: 'Ruby', hex: '#FF245B', light: '#FF9BB7', dark: '#99062E', border: '#FF85A6', text: '#FFFFFF' },
+  { id: 3, name: 'Solar', hex: '#FF9E00', light: '#FFE08A', dark: '#9E4D00', border: '#FFF08A', text: '#1C0D00' },
+  { id: 4, name: 'Emerald', hex: '#00E676', light: '#9EFFC9', dark: '#00733B', border: '#80FFBF', text: '#002612' },
+  { id: 5, name: 'Violet', hex: '#C438FF', light: '#EFB3FF', dark: '#5E0899', border: '#EA99FF', text: '#FFFFFF' },
 ];
 
 function mulberry32(seed) {
@@ -184,14 +184,14 @@ export function getStateWarConfig(level) {
     return {
       numStates: 6,
       numEnemies: 1,
-      aiInterval: 4.5,
-      playerRegenMult: 1.38,
-      enemyRegenMult: 0.62,
-      playerStart: 24,
-      enemyStart: 8,
-      neutralMin: 2,
-      neutralMax: 5,
-      maxTroops: 99,
+      aiInterval: 5.2,
+      playerRegenMult: 1.55,
+      enemyRegenMult: 0.5,
+      playerStart: 28,
+      enemyStart: 6,
+      neutralMin: 1,
+      neutralMax: 3,
+      maxTroops: 120,
       difficultyLabel: 'Easy',
     };
   }
@@ -199,46 +199,46 @@ export function getStateWarConfig(level) {
     return {
       numStates: 8,
       numEnemies: 1,
-      aiInterval: 4.1,
-      playerRegenMult: 1.32,
-      enemyRegenMult: 0.68,
-      playerStart: 25,
-      enemyStart: 9,
-      neutralMin: 3,
-      neutralMax: 6,
-      maxTroops: 110,
+      aiInterval: 4.8,
+      playerRegenMult: 1.48,
+      enemyRegenMult: 0.56,
+      playerStart: 30,
+      enemyStart: 7,
+      neutralMin: 2,
+      neutralMax: 4,
+      maxTroops: 125,
       difficultyLabel: 'Easy',
     };
   }
   if (lvl === 3) {
     return {
-      numStates: 10,
+      numStates: 9,
       numEnemies: 2,
-      aiInterval: 3.7,
-      playerRegenMult: 1.28,
-      enemyRegenMult: 0.74,
-      playerStart: 26,
-      enemyStart: 10,
-      neutralMin: 3,
-      neutralMax: 7,
-      maxTroops: 120,
+      aiInterval: 4.3,
+      playerRegenMult: 1.42,
+      enemyRegenMult: 0.62,
+      playerStart: 30,
+      enemyStart: 8,
+      neutralMin: 2,
+      neutralMax: 5,
+      maxTroops: 130,
       difficultyLabel: 'Easy',
     };
   }
   const extra = Math.min(5, Math.floor((lvl - 3) / 6));
-  const numEnemies = lvl >= 12 ? 3 : 2;
+  const numEnemies = lvl >= 14 ? 3 : 2;
   return {
-    numStates: Math.min(15, 10 + extra),
+    numStates: Math.min(14, 9 + extra),
     numEnemies,
-    aiInterval: Math.max(2.2, 3.5 - Math.min(1.2, (lvl - 3) * 0.04)),
-    playerRegenMult: 1.24,
-    enemyRegenMult: Math.min(0.95, 0.76 + (lvl - 3) * 0.008),
-    playerStart: 26 + Math.min(12, Math.floor(lvl / 3)),
-    enemyStart: Math.min(15, 10 + Math.floor((lvl - 3) / 5)),
-    neutralMin: 3,
-    neutralMax: Math.min(10, 7 + Math.floor((lvl - 3) / 4)),
-    maxTroops: 140,
-    difficultyLabel: lvl >= 15 ? 'Medium' : 'Easy',
+    aiInterval: Math.max(2.6, 4.1 - Math.min(1.4, (lvl - 3) * 0.04)),
+    playerRegenMult: 1.38,
+    enemyRegenMult: Math.min(0.88, 0.64 + (lvl - 3) * 0.007),
+    playerStart: 30 + Math.min(16, Math.floor(lvl / 3)),
+    enemyStart: Math.min(13, 8 + Math.floor((lvl - 3) / 6)),
+    neutralMin: 2,
+    neutralMax: Math.min(8, 5 + Math.floor((lvl - 3) / 5)),
+    maxTroops: 150,
+    difficultyLabel: lvl >= 18 ? 'Medium' : 'Easy',
   };
 }
 

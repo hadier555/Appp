@@ -10,6 +10,7 @@ class AudioController {
     this.noiseBuffer = null;
     this.musicTimer = null;
     this.musicStep = 0;
+    this.musicMode = 'arcade';
     this.unlocked = false;
     this.paused = false;
   }
@@ -105,15 +106,34 @@ class AudioController {
     }
   }
 
+  setMusicMode(mode) {
+    const next = mode === 'beatmonsters' ? 'beatmonsters' : 'arcade';
+    if (this.musicMode === next) return;
+    this.musicMode = next;
+    this.musicStep = 0;
+    if (this.musicTimer) {
+      this.stopMusicLoop();
+      this.syncMusic();
+    }
+  }
+
   startMusicLoop() {
     if (this.musicTimer || !this.ctx) return;
-    // Energetic 16-step arcade groove: kick + crisp hi-hat/snare + synth bass + uplifting lead
-    const bars = [
-      { bass: [130.81, 130.81, 164.81, 196.0], lead: [523.25, 0, 659.25, 587.33, 523.25, 0, 783.99, 659.25] },
-      { bass: [110.0, 110.0, 130.81, 164.81], lead: [440.0, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25] },
-      { bass: [87.31, 87.31, 110.0, 130.81], lead: [349.23, 0, 440.0, 523.25, 587.33, 0, 523.25, 440.0] },
-      { bass: [98.0, 98.0, 123.47, 146.83], lead: [392.0, 0, 493.88, 587.33, 659.25, 0, 783.99, 587.33] },
-    ];
+    const isBeatClub = this.musicMode === 'beatmonsters';
+    // Energetic 16-step arcade or Beat Club synth groove
+    const bars = isBeatClub
+      ? [
+          { bass: [65.41, 65.41, 77.78, 98.0], lead: [523.25, 659.25, 783.99, 659.25, 1046.5, 783.99, 659.25, 587.33] },
+          { bass: [58.27, 58.27, 65.41, 87.31], lead: [466.16, 587.33, 698.46, 587.33, 932.33, 698.46, 587.33, 523.25] },
+          { bass: [55.0, 55.0, 65.41, 82.41], lead: [440.0, 523.25, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25] },
+          { bass: [49.0, 61.74, 73.42, 98.0], lead: [392.0, 493.88, 587.33, 783.99, 987.77, 783.99, 659.25, 587.33] },
+        ]
+      : [
+          { bass: [130.81, 130.81, 164.81, 196.0], lead: [523.25, 0, 659.25, 587.33, 523.25, 0, 783.99, 659.25] },
+          { bass: [110.0, 110.0, 130.81, 164.81], lead: [440.0, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25] },
+          { bass: [87.31, 87.31, 110.0, 130.81], lead: [349.23, 0, 440.0, 523.25, 587.33, 0, 523.25, 440.0] },
+          { bass: [98.0, 98.0, 123.47, 146.83], lead: [392.0, 0, 493.88, 587.33, 659.25, 0, 783.99, 587.33] },
+        ];
 
     const playStep = () => {
       if (!this.ctx || this.paused || !storage.data.settings.music) return;
@@ -215,7 +235,7 @@ class AudioController {
     };
 
     playStep();
-    this.musicTimer = window.setInterval(playStep, 220);
+    this.musicTimer = window.setInterval(playStep, isBeatClub ? 185 : 220);
   }
 
   stopMusicLoop() {
@@ -710,6 +730,45 @@ class AudioController {
   playCritHit() {
     this.playSynthPluck(1174.66, 0.12, 0.17, 0, 5600, true);
     this.playTone(880, 1480, 0.07, 'triangle', 0.14, 0, false);
+  }
+
+  playMonsterHit(combo = 1) {
+    const pitch = 340 + Math.min(10, combo) * 26;
+    this.playTone(pitch * 1.4, pitch * 0.72, 0.08, 'triangle', 0.22, 0, false);
+    this.playSynthPluck(pitch * 1.8, 0.11, 0.16, 0, 5200, true);
+    this.vibrate(14);
+  }
+
+  playMonsterKill() {
+    this.playNoiseBurst(0.11, 1400, 1.5, 0.14, 0, 'bandpass');
+    this.playTone(280, 620, 0.12, 'triangle', 0.2, 0, true);
+    this.playSynthPluck(987.77, 0.18, 0.18, 0.025, 5800, true);
+    this.vibrate(20);
+  }
+
+  playBossWarningTick(secLeft = 3) {
+    const freq = secLeft === 1 ? 880 : secLeft === 2 ? 660 : 523.25;
+    this.playTone(freq, freq * 0.88, 0.15, 'sawtooth', 0.16, 0, true);
+    this.playTone(130, 80, 0.16, 'sine', 0.22, 0, false);
+    this.vibrate(22);
+  }
+
+  playBossSpawn() {
+    this.playNoiseBurst(0.28, 420, 1.2, 0.22, 0, 'lowpass');
+    this.playTone(160, 62, 0.42, 'sawtooth', 0.24, 0, true);
+    [220, 277.18, 329.63, 440].forEach((n, i) => {
+      this.playSynthPluck(n, 0.28, 0.18, i * 0.055, 4200, true);
+    });
+    this.vibrate(30);
+  }
+
+  playBossKill() {
+    this.playNoiseBurst(0.32, 1600, 1.2, 0.22, 0, 'bandpass');
+    this.playTone(240, 58, 0.45, 'triangle', 0.25, 0, false);
+    [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((n, i) => {
+      this.playSynthPluck(n, 0.42, 0.22, i * 0.05, 6200, true);
+    });
+    this.vibrate(30);
   }
 
   vibrate(ms) {

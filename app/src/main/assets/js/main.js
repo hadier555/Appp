@@ -133,6 +133,12 @@ import {
   stepGunSimulation,
   triggerGunAirStrike,
 } from './gunBlasterEngine.js';
+import {
+  generateBeatMonsterLevel,
+  stepBeatMonsterSimulation,
+  tapBeatMonster,
+  triggerSonicBoomWave,
+} from './monsterBeatEngine.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -301,7 +307,7 @@ class ColorSortManiaApp {
     }
     const artBtn = $('btn-open-artifacts');
     if (artBtn) {
-      artBtn.innerHTML = `<span class="icon">${ICONS.relic}</span><span>Relics</span><span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/42</span>`;
+      artBtn.innerHTML = `<span class="icon">${ICONS.relic}</span><span>Relics</span><span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/45</span>`;
     }
     const roadBtn = $('btn-open-trophy-road');
     if (roadBtn) {
@@ -426,6 +432,10 @@ class ColorSortManiaApp {
     if (gameShopBtn) {
       gameShopBtn.addEventListener('click', () => {
         audio.playTap();
+        if (this.gameState && ['statewar', 'agario', 'musicmonster'].includes(this.gameState.modeId)) {
+          this.openModeUpgradeModal(this.gameState.modeId, 'upgrades');
+          return;
+        }
         this.skinsReturnTo = 'game';
         this.renderSkinPicker(this.activeModeId);
         this.navigateTo('skins');
@@ -663,6 +673,9 @@ class ColorSortManiaApp {
       fpsBadge.style.display =
         screenName === 'game' && storage.data.settings.showFps !== false ? 'block' : 'none';
     }
+    audio.setMusicMode(
+      screenName === 'game' && this.gameState?.modeId === 'musicmonster' ? 'beatmonsters' : 'arcade'
+    );
   }
 
   syncCoinsUI() {
@@ -1217,7 +1230,11 @@ class ColorSortManiaApp {
     const gameShopBtn = $('btn-game-shop');
     if (gameShopBtn) {
       const isGun = st.modeId === 'gunblaster';
-      gameShopBtn.innerHTML = `<span class="icon">${isGun ? ICONS.gun : ICONS.shop}</span><span>${isGun ? 'Guns' : 'Shop'}</span>`;
+      const isUpgradeMode =
+        st.modeId === 'statewar' || st.modeId === 'agario' || st.modeId === 'musicmonster';
+      const iconHtml = isGun ? ICONS.gun : isUpgradeMode ? ICONS.bolt : ICONS.shop;
+      const labelText = isGun ? 'Guns' : isUpgradeMode ? 'Upgrade' : 'Shop';
+      gameShopBtn.innerHTML = `<span class="icon">${iconHtml}</span><span>${labelText}</span>`;
     }
     this.updateActionButtons();
   }
@@ -1389,11 +1406,11 @@ class ColorSortManiaApp {
       const sw = generateStateWarLevel(level);
       const swSurgeLv = storage.getUpgradeLevel('sw_surge');
       const swStartLv = storage.getUpgradeLevel('sw_start');
-      const playerSpeedMult = 1 + swSurgeLv * 0.18;
+      const playerSpeedMult = 1 + swSurgeLv * 0.30;
       if (swSurgeLv > 0) {
-        sw.config.playerRegenMult *= 1 + swSurgeLv * 0.18;
+        sw.config.playerRegenMult *= 1 + swSurgeLv * 0.32;
       }
-      const startBonus = swSurgeLv * 10 + swStartLv * 14;
+      const startBonus = swStartLv * 20 + swSurgeLv * 12;
       if (startBonus > 0) {
         for (const s of sw.states) {
           if (s.owner === 1) s.troops += startBonus;
@@ -1408,6 +1425,8 @@ class ColorSortManiaApp {
         boundsPoly: sw.boundsPoly,
         mapArtifacts: sw.mapArtifacts || [],
         playerSpeedMult,
+        swSurgeLv,
+        playerTickAccum: 0,
         artifactSpeedTimer: 0,
         artifactRegenTimer: 0,
         artifactsClaimed: 0,
@@ -1422,7 +1441,7 @@ class ColorSortManiaApp {
         panY: 0,
         elapsedSec: 0,
         hudSyncAccum: 0,
-        aiTimer: 1.8,
+        aiTimer: 2.4,
         aiTurnCursor: 0,
         speedMult: 1,
         captureStreak: 0,
@@ -1440,10 +1459,12 @@ class ColorSortManiaApp {
     } else if (modeId === 'agario') {
       const agBoostLv = storage.getUpgradeLevel('ag_boost');
       const agStartLv = storage.getUpgradeLevel('ag_start');
+      const agGrowthLv = storage.getUpgradeLevel('ag_growth');
       const ag = generateAgarioLevel(level, {
-        speedMult: 1 + agBoostLv * 0.15,
-        startBonus: agBoostLv * 10 + agStartLv * 16,
-        boostEfficiency: 1 + agBoostLv * 0.12,
+        speedMult: 1 + agBoostLv * 0.18,
+        startBonus: agBoostLv * 14 + agStartLv * 24,
+        boostEfficiency: 1 + agBoostLv * 0.15,
+        growthMult: 1 + agGrowthLv * 0.22,
       });
       this.gameState = {
         ...ag,
@@ -1500,6 +1521,29 @@ class ColorSortManiaApp {
         isDailyChallenge: Boolean(isDailyChallenge),
         elapsedSec: 0,
         hudSyncAccum: 0,
+        extraTubeUsed: false,
+        winModalShown: false,
+        loseModalShown: false,
+        colorBlind: storage.data.settings.colorBlind,
+        revealed: [],
+      };
+    } else if (modeId === 'musicmonster') {
+      const mmPowerLv = storage.getUpgradeLevel('mm_power');
+      const mmRewardLv = storage.getUpgradeLevel('mm_reward');
+      const mm = generateBeatMonsterLevel(level, {
+        tapDamage: 1 + mmPowerLv,
+        coinMult: 1 + mmRewardLv * 0.25,
+      });
+      this.gameState = {
+        ...mm,
+        modeId: 'musicmonster',
+        skinId,
+        isDailyChallenge: Boolean(isDailyChallenge),
+        elapsedSec: 0,
+        hudSyncAccum: 0,
+        movesCount: 0,
+        undoStack: [],
+        undosLeft: 0,
         extraTubeUsed: false,
         winModalShown: false,
         loseModalShown: false,
@@ -1567,7 +1611,8 @@ class ColorSortManiaApp {
       modeId === 'statewar' ||
       modeId === 'agario' ||
       modeId === 'gunblaster' ||
-      modeId === 'arrows'
+      modeId === 'arrows' ||
+      modeId === 'musicmonster'
     ) {
       candyHud.classList.add('visible');
       candyHud.innerHTML = '';
@@ -1583,7 +1628,8 @@ class ColorSortManiaApp {
       modeId === 'ludo' ||
       modeId === 'statewar' ||
       modeId === 'agario' ||
-      modeId === 'gunblaster'
+      modeId === 'gunblaster' ||
+      modeId === 'musicmonster'
         ? 'none'
         : 'flex';
     $('btn-candy-hammer').style.display =
@@ -1598,7 +1644,11 @@ class ColorSortManiaApp {
     const gameShopBtn = $('btn-game-shop');
     if (gameShopBtn) {
       const isGun = modeId === 'gunblaster';
-      gameShopBtn.innerHTML = `<span class="icon">${isGun ? ICONS.gun : ICONS.shop}</span><span>${isGun ? 'Guns' : 'Shop'}</span>`;
+      const isUpgradeMode =
+        modeId === 'statewar' || modeId === 'agario' || modeId === 'musicmonster';
+      const iconHtml = isGun ? ICONS.gun : isUpgradeMode ? ICONS.bolt : ICONS.shop;
+      const labelText = isGun ? 'Guns' : isUpgradeMode ? 'Upgrade' : 'Shop';
+      gameShopBtn.innerHTML = `<span class="icon">${iconHtml}</span><span>${labelText}</span>`;
     }
 
     this.syncCoinsUI();
@@ -1935,6 +1985,62 @@ class ColorSortManiaApp {
       return;
     }
 
+    if (st.modeId === 'musicmonster') {
+      let leftText = `Germs ${st.smallKilled}/${st.totalSmallMonsters}`;
+      let barPct = Math.round((st.smallKilled / Math.max(1, st.totalSmallMonsters)) * 100);
+      let barGradient = 'linear-gradient(90deg,#00FF9D,#00F5E9)';
+      let leftCol = '#00FF9D';
+
+      if (st.phase === 'boss_countdown') {
+        const sec = Math.max(1, Math.ceil(st.bossCountdown || 0));
+        leftText = `BOSS IN ${sec}s`;
+        barPct = 100;
+        barGradient = 'linear-gradient(90deg,#FF1E56,#FFE600)';
+        leftCol = '#FFE600';
+      } else if (st.phase === 'boss' && st.boss) {
+        leftText = `BOSS ${Math.ceil(st.boss.hp)}/${st.boss.maxHp}`;
+        barPct = Math.round((st.boss.hp / Math.max(1, st.boss.maxHp)) * 100);
+        barGradient = 'linear-gradient(90deg,#FF1E56,#FF6B00)';
+        leftCol = '#FF2EA6';
+      } else if (st.phase === 'won') {
+        leftText = 'BOSS SLAIN!';
+        barPct = 100;
+        barGradient = 'linear-gradient(90deg,#FFE600,#00FF9D)';
+        leftCol = '#FFE600';
+      }
+      barPct = Math.max(4, Math.min(100, barPct));
+      const rightText = `${st.score} • +${st.coinsCollected}C`;
+
+      if (!hud.querySelector('[data-mm-hud]')) {
+        hud.innerHTML = `
+          <div data-mm-hud="1" class="arcade-pill-stat" style="color:${leftCol};border-color:${leftCol}88;">
+            <span id="mm-hud-phase">${leftText}</span>
+          </div>
+          <div class="arcade-bar-wrap" style="min-width:60px;">
+            <div id="mm-hud-bar" class="arcade-bar-fill" style="width:${barPct}%;background:${barGradient};"></div>
+          </div>
+          <div class="arcade-pill-stat" style="color:#FFE600;border-color:rgba(255,230,0,0.45);">
+            <span id="mm-hud-score">${rightText}</span>
+          </div>
+        `;
+      } else {
+        const pEl = $('mm-hud-phase');
+        const bEl = $('mm-hud-bar');
+        const sEl = $('mm-hud-score');
+        if (pEl) {
+          pEl.textContent = leftText;
+          pEl.parentElement.style.color = leftCol;
+          pEl.parentElement.style.borderColor = `${leftCol}88`;
+        }
+        if (bEl) {
+          bEl.style.width = `${barPct}%`;
+          bEl.style.background = barGradient;
+        }
+        if (sEl) sEl.textContent = rightText;
+      }
+      return;
+    }
+
     if (st.modeId !== 'candy') return;
     const isLow = st.movesLeft <= 5;
 
@@ -2040,7 +2146,8 @@ class ColorSortManiaApp {
       ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span></span>`
       : `<span class="action-badge">${COIN_PRICES.hint}</span>`;
     const isGun = st.modeId === 'gunblaster';
-    $('btn-hint').innerHTML = `<span class="icon">${isGun ? ICONS.bolt : ICONS.bulb}</span><span class="action-label">${isGun ? 'Power 3X' : 'Hint'}</span>${hintBadge}`;
+    const isBeat = st.modeId === 'musicmonster';
+    $('btn-hint').innerHTML = `<span class="icon">${isGun || isBeat ? ICONS.bolt : ICONS.bulb}</span><span class="action-label">${isGun ? 'Power 3X' : isBeat ? 'Power 2X' : 'Hint'}</span>${hintBadge}`;
 
     // Reveal All (Mystery mode)
     const revBtn = $('btn-reveal-all');
@@ -2051,7 +2158,7 @@ class ColorSortManiaApp {
       : `<span class="action-badge">${COIN_PRICES.revealAll}</span>`;
     revBtn.innerHTML = `<span class="icon">${ICONS.eye}</span><span class="action-label">Reveal</span>${revBadge}`;
 
-    // Extra Tube / Extra Buffer Hole / +5 Moves / Refresh Tray / Shuffle 2048 / +Troops / +45 Mass / Air Strike
+    // Extra Tube / Extra Buffer Hole / +5 Moves / Refresh Tray / Shuffle 2048 / +Troops / +45 Mass / Air Strike / Sonic Boom
     const tubeBtn = $('btn-extra-tube');
     tubeBtn.disabled = st.extraTubeUsed || st.won || st.lost;
     const tubeBadge = st.extraTubeUsed
@@ -2076,6 +2183,8 @@ class ColorSortManiaApp {
         ? 'Air Strike'
         : st.modeId === 'arrows'
         ? '+2 Lives'
+        : st.modeId === 'musicmonster'
+        ? 'Sonic Boom'
         : '+Tube';
     const extraIcon =
       st.modeId === 'blocks' || st.modeId === 'cube2048'
@@ -2084,7 +2193,7 @@ class ColorSortManiaApp {
         ? ICONS.troopPlus
         : st.modeId === 'agario'
         ? ICONS.bolt
-        : st.modeId === 'gunblaster'
+        : st.modeId === 'gunblaster' || st.modeId === 'musicmonster'
         ? ICONS.bomb
         : st.modeId === 'arrows'
         ? ICONS.shield
@@ -2164,6 +2273,11 @@ class ColorSortManiaApp {
 
     if (st.modeId === 'arrows') {
       this.handleArrowTap(px, py);
+      return;
+    }
+
+    if (st.modeId === 'musicmonster') {
+      this.handleBeatMonsterTap(px, py);
       return;
     }
 
@@ -4039,6 +4153,24 @@ class ColorSortManiaApp {
       }
     }
 
+    // 1a. Fast 1-second Troop Point Surge for Player bases (scales with sw_surge upgrade)
+    st.playerTickAccum = (st.playerTickAccum || 0) + simDt;
+    if (st.playerTickAccum >= 1.0) {
+      st.playerTickAccum -= 1.0;
+      const surgeLv = storage.getUpgradeLevel('sw_surge');
+      const tickBonus = 2 + surgeLv * 2;
+      for (const s of st.states) {
+        if (s.owner === 1) {
+          s.troops = Math.min(s.maxTroops + 80, s.troops + tickBonus);
+          s.pulseAnim = Math.max(s.pulseAnim, 0.45);
+          if (surgeLv > 0) {
+            const scr = this.renderer.worldToScreenStateWar(s.cx, s.cy, st);
+            this.renderer.spawnPopup(scr.x, scr.y - 22, `+${tickBonus}/s`, '#00FF9D');
+          }
+        }
+      }
+    }
+
     // 1b. Emit Calm Troop Stream Waves (always leaving >= 1 troop behind; player speed boosted ONLY)
     const playerMoveSpeed = 0.36 * (st.playerSpeedMult || 1) * ((st.artifactSpeedTimer || 0) > 0 ? 1.28 : 1);
     if (st.streams && st.streams.length > 0) {
@@ -4496,6 +4628,87 @@ class ColorSortManiaApp {
     st.firing = false;
   }
 
+  // -------------------------
+  // BEAT MONSTERS (MUSIC GERMS & BOSSES)
+  // -------------------------
+  handleBeatMonsterTap(px, py) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'musicmonster' || st.won || st.lost) return;
+    const m = this.renderer.computeBeatMonsterMetrics();
+    const normX = (px - m.x) / Math.max(1, m.w);
+    const normY = (py - m.y) / Math.max(1, m.h);
+
+    const ev = tapBeatMonster(st, normX, normY, { damageMult: 1 });
+    if (!ev.hit) {
+      this.renderer.spawnShockwave(px, py, 'rgba(255,255,255,0.45)', 24);
+      audio.playTap();
+      return;
+    }
+
+    const hx = m.x + ev.hitX * m.w;
+    const hy = m.y + ev.hitY * m.h;
+    if (ev.coinsEarned > 0) {
+      storage.addCoins(ev.coinsEarned);
+      this.syncCoinsUI();
+    }
+
+    this.renderer.spawnShockwave(hx, hy, ev.hitColor || '#00FF9D', ev.bossKilled ? 115 : ev.killed ? 74 : 46);
+    this.renderer.spawnSparkles(hx, hy, ev.hitColor || '#00FF9D', ev.bossKilled ? 28 : ev.killed ? 18 : 9);
+    this.renderer.spawnPopup(
+      hx,
+      hy - 18,
+      `+${ev.pointsEarned}  +${ev.coinsEarned}C`,
+      ev.bossKilled ? '#FFE600' : '#00FF9D'
+    );
+
+    if (ev.bossKilled) {
+      audio.playBossKill();
+      this.updateArcadeHud();
+      if (!st.winModalShown) {
+        this.handleLevelWin();
+      }
+      return;
+    }
+
+    if (ev.killed) {
+      audio.playMonsterKill();
+    } else {
+      audio.playMonsterHit(st.combo);
+    }
+
+    if (ev.waveCleared) {
+      this.showToast('Wave Cleared! Big Boss incoming in 3s!');
+    }
+    this.updateArcadeHud();
+  }
+
+  updateBeatMonsterSimulation(dt) {
+    const st = this.gameState;
+    if (!st || st.modeId !== 'musicmonster' || st.won || st.lost || this.modalOpen || this.paused) return;
+
+    st.elapsedSec += dt;
+    const ev = stepBeatMonsterSimulation(st, dt);
+
+    if (ev.countdownTick > 0) {
+      audio.playBossWarningTick(ev.countdownTick);
+      this.updateArcadeHud();
+    }
+    if (ev.bossSpawned) {
+      audio.playBossSpawn();
+      const m = this.renderer.computeBeatMonsterMetrics();
+      this.renderer.spawnShockwave(m.cx, m.cy, '#FF1E56', 110);
+      this.renderer.spawnSparkles(m.cx, m.cy, '#FFE600', 24);
+      this.showToast('BIG BOSS MONSTER APPEARED!');
+      this.updateArcadeHud();
+    }
+
+    st.hudSyncAccum = (st.hudSyncAccum || 0) + dt;
+    if (st.hudSyncAccum >= 0.22) {
+      st.hudSyncAccum = 0;
+      this.updateArcadeHud();
+    }
+  }
+
   updateGunSimulation(dt) {
     const st = this.gameState;
     if (!st || st.modeId !== 'gunblaster' || st.won || st.lost || this.modalOpen) return;
@@ -4760,6 +4973,9 @@ class ColorSortManiaApp {
     } else if (st.modeId === 'arrows') {
       if ((st.mistakes || 0) === 0) stars = 3;
       else if ((st.mistakes || 0) === 1) stars = 2;
+    } else if (st.modeId === 'musicmonster') {
+      if ((st.maxCombo || 0) >= 8) stars = 3;
+      else if ((st.maxCombo || 0) >= 4) stars = 2;
     } else {
       if (st.movesCount <= Math.ceil(st.parMoves * 1.3)) stars = 3;
       else if (st.movesCount <= Math.ceil(st.parMoves * 1.8)) stars = 2;
@@ -5010,6 +5226,20 @@ class ColorSortManiaApp {
       audio.playPowerUp();
       this.updateActionButtons();
       this.showToast('Power 3X Spread Shot active!');
+      return;
+    }
+
+    if (st.modeId === 'musicmonster') {
+      const paid = await this.resolveCoinOrAd(
+        COIN_PRICES.hint,
+        'Sonic Beat Power 2X',
+        'Deal 2X smash damage to Germs and Boss Monsters for 10 seconds!'
+      );
+      if (!paid) return;
+      st.overdriveTimer = 10;
+      audio.playPowerUp();
+      this.updateActionButtons();
+      this.showToast('Power 2X Overdrive active for 10s!');
       return;
     }
 
@@ -5264,6 +5494,8 @@ class ColorSortManiaApp {
     const boosterTitle =
       st.modeId === 'gunblaster'
         ? 'Call Air Strike?'
+        : st.modeId === 'musicmonster'
+        ? 'Release Sonic Boom?'
         : st.modeId === 'arrows'
         ? 'Restore +2 Lives?'
         : st.modeId === 'statewar'
@@ -5365,6 +5597,29 @@ class ColorSortManiaApp {
       st.loseModalShown = false;
       this.updateArcadeHud();
       this.showToast('+2 Lives restored!');
+    } else if (st.modeId === 'musicmonster') {
+      const ev = triggerSonicBoomWave(st);
+      const m = this.renderer.computeBeatMonsterMetrics();
+      if (ev.coinsEarned > 0) {
+        storage.addCoins(ev.coinsEarned);
+        this.syncCoinsUI();
+      }
+      for (const h of ev.hits) {
+        const fx = m.x + h.x * m.w;
+        const fy = m.y + h.y * m.h;
+        this.renderer.spawnSparkles(fx, fy, h.color || '#FF2EA6', 14);
+      }
+      this.renderer.spawnShockwave(m.cx, m.cy, '#FF2EA6', 120);
+      if (ev.bossKilled) {
+        audio.playBossKill();
+        this.updateArcadeHud();
+        this.updateActionButtons();
+        if (!st.winModalShown) this.handleLevelWin();
+        return;
+      }
+      audio.playMonsterKill();
+      this.updateArcadeHud();
+      this.showToast(ev.waveCleared ? 'Sonic Boom cleared wave! Boss in 3s!' : 'Sonic Boom hit all monsters!');
     } else {
       st.tubes.push([]);
       st.revealed.push([]);
@@ -6352,7 +6607,7 @@ class ColorSortManiaApp {
         `
         <button id="btn-quests-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
         <h2 class="modal-title">Missions &amp; Quests</h2>
-        <p class="modal-sub">Complete daily goals and career milestones across all 14 worlds.</p>
+        <p class="modal-sub">Complete daily goals and career milestones across all 15 worlds.</p>
         <div class="modal-tabs">
           <button type="button" class="modal-tab-btn${tab === 'daily' ? ' active' : ''}" data-qtab="daily">Daily Missions</button>
           <button type="button" class="modal-tab-btn${tab === 'milestones' ? ' active' : ''}" data-qtab="milestones">Milestones</button>
@@ -6617,6 +6872,203 @@ class ColorSortManiaApp {
     renderShop(activeTab);
   }
 
+  applyLiveUpgradeToGame(upId) {
+    const st = this.gameState;
+    if (!st) return;
+    if (st.modeId === 'statewar') {
+      const surgeLv = storage.getUpgradeLevel('sw_surge');
+      const startLv = storage.getUpgradeLevel('sw_start');
+      st.swSurgeLv = surgeLv;
+      st.playerSpeedMult = 1 + surgeLv * 0.30;
+      if (upId === 'sw_surge') {
+        st.config.playerRegenMult *= 1.24;
+      }
+      const addTroops = upId === 'sw_start' ? 20 : 12;
+      for (const s of st.states) {
+        if (s.owner === 1) {
+          s.troops += addTroops;
+          s.pulseAnim = 1;
+          const scr = this.renderer.worldToScreenStateWar(s.cx, s.cy, st);
+          this.renderer.spawnShockwave(scr.x, scr.y, '#00FF9D', 46);
+          this.renderer.spawnPopup(scr.x, scr.y - 16, `+${addTroops}`, '#00FF9D');
+        }
+      }
+      this.updateArcadeHud();
+    } else if (st.modeId === 'agario') {
+      const boostLv = storage.getUpgradeLevel('ag_boost');
+      const growthLv = storage.getUpgradeLevel('ag_growth');
+      st.speedMult = 1 + boostLv * 0.18;
+      st.boostEfficiency = 1 + boostLv * 0.15;
+      st.growthMult = 1 + growthLv * 0.22;
+      const pSnake = st.snakes.find((s) => s.isPlayer);
+      if (pSnake) {
+        const bonusMass = upId === 'ag_start' ? 24 : upId === 'ag_boost' ? 14 : 16;
+        pSnake.mass += bonusMass;
+        pSnake.r = massToRadius(pSnake.mass);
+        pSnake.eatFlash = 1;
+      }
+      const agStats = getAgarioStats(st);
+      st.agarioLeaderboard = agStats.leaderboard;
+      st.playerTotalMass = agStats.playerMass;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+    } else if (st.modeId === 'musicmonster') {
+      const powerLv = storage.getUpgradeLevel('mm_power');
+      const rewardLv = storage.getUpgradeLevel('mm_reward');
+      st.tapDamage = 1 + powerLv;
+      st.coinMult = 1 + rewardLv * 0.25;
+      this.updateArcadeHud();
+    }
+  }
+
+  openModeUpgradeModal(modeId, activeTab = 'upgrades') {
+    const mode = getModeById(modeId);
+    const modeUpgrades = SHOP_UPGRADES.filter((u) => u.modeId === modeId);
+
+    const renderModeModal = (tab) => {
+      const upHtml = modeUpgrades
+        .map((u) => {
+          const lv = storage.getUpgradeLevel(u.id);
+          const isMax = lv >= u.maxLevel;
+          const nextCost = isMax ? 0 : u.costs[lv];
+          const canAfford = !isMax && storage.data.coins >= nextCost;
+          const pipsHtml = Array.from({ length: u.maxLevel }, (_, idx) =>
+            `<div class="upgrade-pip${idx < lv ? ' filled' : ''}"></div>`
+          ).join('');
+          return `
+            <div class="upgrade-card">
+              <div class="upgrade-info">
+                <div class="upgrade-name" style="color:${u.accent};">${u.name} <span style="color:#FFF;font-size:11px;">Lv.${lv}/${u.maxLevel}</span></div>
+                <div class="upgrade-desc">${u.desc}</div>
+                <div class="upgrade-pips">${pipsHtml}</div>
+              </div>
+              <button
+                type="button"
+                class="quest-claim-btn mode-upg-btn"
+                data-mode-upgrade="${u.id}"
+                ${isMax || !canAfford ? 'disabled' : ''}
+              >
+                ${isMax ? '<span>MAX</span>' : `<span class="icon">${ICONS.coin}</span><span>${nextCost}</span>`}
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      const selectedSkinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
+      const skinsHtml = mode.skins
+        .map((sk) => {
+          const unlocked = storage.isSkinUnlocked(sk.id);
+          const isEquipped = selectedSkinId === sk.id;
+          const price = getSkinPrice(sk);
+          const canAfford = storage.data.coins >= price;
+          return `
+            <div class="upgrade-card mode-skin-row${isEquipped ? ' equipped' : ''}">
+              <span class="mode-skin-swatch" style="background:linear-gradient(135deg,${sk.accent || '#00F5E9'},${sk.bgBottom || '#0D214A'});"></span>
+              <div class="upgrade-info">
+                <div class="upgrade-name">${sk.name} <span class="mode-skin-tier">${sk.tier || 'STARTER'}</span></div>
+                <div class="upgrade-desc">${sk.desc}</div>
+              </div>
+              <button
+                type="button"
+                class="quest-claim-btn mode-upg-btn"
+                data-mode-skin="${sk.id}"
+                ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+              >
+                ${isEquipped ? '<span>Equipped</span>' : unlocked ? '<span>Equip</span>' : `<span class="icon">${ICONS.coin}</span><span>${price}</span>`}
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      this.openModal(
+        'mode-upgrade',
+        `
+        <button id="btn-mupg-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+        <h2 class="modal-title">${mode.shortName} Upgrades</h2>
+        <p class="modal-sub">Spend earned coins to boost speed, power &amp; skins live in battle!</p>
+        <div class="win-xp-pill" style="margin-bottom:10px;">
+          <span class="icon" style="width:14px;height:14px;">${ICONS.coin}</span>
+          <span>Balance: ${storage.data.coins} Coins</span>
+        </div>
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn${tab === 'upgrades' ? ' active' : ''}" data-mupg-tab="upgrades">Upgrade Power</button>
+          <button type="button" class="modal-tab-btn${tab === 'skins' ? ' active' : ''}" data-mupg-tab="skins">Skins</button>
+        </div>
+        <div class="shop-scroll">
+          <div class="upgrade-list">${tab === 'upgrades' ? upHtml : skinsHtml}</div>
+        </div>
+        <button id="btn-mupg-done" type="button" class="btn-primary">Back to Match</button>
+        `
+      );
+
+      $('btn-mupg-close').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+      });
+      $('btn-mupg-done').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+      });
+
+      document.querySelectorAll('[data-mupg-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          renderModeModal(btn.getAttribute('data-mupg-tab'));
+        });
+      });
+
+      document.querySelectorAll('[data-mode-upgrade]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const upId = btn.getAttribute('data-mode-upgrade');
+          const res = storage.buyUpgrade(upId);
+          if (res.ok) {
+            audio.playPowerUp();
+            this.syncCoinsUI();
+            this.applyLiveUpgradeToGame(upId);
+            this.showToast(`Upgraded to Lv.${res.newLevel}! Applied live!`);
+            renderModeModal('upgrades');
+          } else {
+            audio.playInvalid();
+            this.showToast(res.reason === 'max' ? 'Max Level reached!' : 'Not enough coins!');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-mode-skin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const skId = btn.getAttribute('data-mode-skin');
+          const sk = getSkinById(modeId, skId);
+          const unlocked = storage.isSkinUnlocked(skId);
+          if (unlocked) {
+            storage.selectSkin(modeId, skId);
+            this.applySkinToActiveGame();
+            audio.playCoin();
+            this.showToast(`${sk.name} equipped!`);
+            renderModeModal('skins');
+          } else {
+            const price = getSkinPrice(sk);
+            if (storage.spendCoins(price)) {
+              storage.unlockSkin(skId);
+              storage.selectSkin(modeId, skId);
+              this.applySkinToActiveGame();
+              this.syncCoinsUI();
+              audio.playCoin();
+              this.showToast(`${sk.name} unlocked & equipped!`);
+              renderModeModal('skins');
+            } else {
+              audio.playInvalid();
+              this.showToast(`Need ${price} coins!`);
+            }
+          }
+        });
+      });
+    };
+
+    renderModeModal(activeTab);
+  }
+
   openChestResultModal(res) {
     const rankColor = res.xpRes?.rank?.hex || '#FFE600';
     const artDrop = res.unlockedArtifact;
@@ -6725,7 +7177,7 @@ class ColorSortManiaApp {
           <img class="vault-hero-img" src="img/artifacts-emblem.jpg" alt="Artifact Vault" />
           <div style="min-width:0;">
             <div style="font-size:13.5px;font-weight:900;color:#FFFFFF;">${summary.count} / ${summary.total} World Relics Collected</div>
-            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 14 games.</div>
+            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 15 games.</div>
             <div class="vault-bonus-pills">
               <span class="vault-bonus-chip">+${bonuses.coinBonusPct}% Win Coins</span>
               <span class="vault-bonus-chip">+${bonuses.xpBonusPct}% Rank XP</span>
@@ -7286,6 +7738,8 @@ class ColorSortManiaApp {
           this.updateAgarioSimulation(dt);
         } else if (st.modeId === 'gunblaster') {
           this.updateGunSimulation(dt);
+        } else if (st.modeId === 'musicmonster') {
+          this.updateBeatMonsterSimulation(dt);
         } else if (st.modeId === 'arrows') {
           if (!st.lost && !this.modalOpen && !this.paused) {
             const ev = stepArrowAnimations(st, dt);
