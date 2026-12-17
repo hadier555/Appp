@@ -432,7 +432,7 @@ class ColorSortManiaApp {
     if (gameShopBtn) {
       gameShopBtn.addEventListener('click', () => {
         audio.playTap();
-        if (this.gameState && ['statewar', 'agario', 'musicmonster'].includes(this.gameState.modeId)) {
+        if (this.gameState && this.gameState.modeId !== 'gunblaster') {
           this.openModeUpgradeModal(this.gameState.modeId, 'upgrades');
           return;
         }
@@ -919,6 +919,17 @@ class ColorSortManiaApp {
 
     const artSlot = $('levels-artifacts-slot');
     if (artSlot) {
+      const diffLabel =
+        current <= 5
+          ? 'Easy'
+          : current <= 20
+          ? 'Medium'
+          : current <= 50
+          ? 'Hard'
+          : current <= 120
+          ? 'Expert'
+          : 'Master';
+      const estWinCoins = COIN_PRICES.winBase + 3 * COIN_PRICES.winPerStar;
       const artInfo = storage.getUnlockedArtifactsForMode(modeId);
       const iconsHtml = artInfo.list
         .map((a) => {
@@ -927,6 +938,16 @@ class ColorSortManiaApp {
         })
         .join('');
       artSlot.innerHTML = `
+        <div class="levels-summary-strip">
+          <div class="levels-summary-left">
+            <span class="levels-diff-badge">${diffLabel}</span>
+            <span class="levels-reward-text">Lv.${current}/${modeMax} &bull; Win up to +${estWinCoins} Coins</span>
+          </div>
+          <button id="btn-levels-upgrade" type="button" class="levels-upgrade-btn">
+            <span class="icon">${ICONS.bolt}</span>
+            <span>Upgrades</span>
+          </button>
+        </div>
         <button id="btn-levels-artifacts" type="button" class="levels-artifacts-bar">
           <div class="levels-artifacts-meta">
             <div class="levels-artifacts-title">${mode.name} Relics (${artInfo.unlockedCount}/${artInfo.totalCount})</div>
@@ -939,6 +960,10 @@ class ColorSortManiaApp {
           <div class="levels-artifacts-icons">${iconsHtml}</div>
         </button>
       `;
+      $('btn-levels-upgrade').addEventListener('click', () => {
+        audio.playTap();
+        this.openModeUpgradeModal(modeId, 'upgrades');
+      });
       $('btn-levels-artifacts').addEventListener('click', () => {
         audio.playTap();
         this.openArtifactsModal(modeId);
@@ -1039,6 +1064,53 @@ class ColorSortManiaApp {
     const list = $('skins-list');
     list.innerHTML = '';
     this.previewCanvases = [];
+
+    if (isGunMode) {
+      const gunCore = SHOP_UPGRADES.find((u) => u.id === 'gun_power');
+      if (gunCore) {
+        const lv = storage.getUpgradeLevel(gunCore.id);
+        const isMax = lv >= gunCore.maxLevel;
+        const nextCost = isMax ? 0 : gunCore.costs[lv];
+        const canAfford = !isMax && storage.data.coins >= nextCost;
+        const pipsHtml = Array.from({ length: gunCore.maxLevel }, (_, idx) =>
+          `<div class="upgrade-pip${idx < lv ? ' filled' : ''}"></div>`
+        ).join('');
+        const coreBox = document.createElement('div');
+        coreBox.className = 'upgrade-card';
+        coreBox.innerHTML = `
+          <div class="upgrade-info">
+            <div class="upgrade-name" style="color:${gunCore.accent};">${gunCore.name} <span style="color:#FFF;font-size:11px;">Lv.${lv}/${gunCore.maxLevel}</span></div>
+            <div class="upgrade-desc">${gunCore.desc}</div>
+            <div class="upgrade-pips">${pipsHtml}</div>
+          </div>
+          <button
+            id="btn-armory-gun-core"
+            type="button"
+            class="quest-claim-btn mode-upg-btn"
+            ${isMax || !canAfford ? 'disabled' : ''}
+          >
+            ${isMax ? '<span>MAX</span>' : `<span class="icon">${ICONS.coin}</span><span>${nextCost}</span>`}
+          </button>
+        `;
+        list.appendChild(coreBox);
+        const coreBtn = coreBox.querySelector('#btn-armory-gun-core');
+        if (coreBtn) {
+          coreBtn.addEventListener('click', () => {
+            const res = storage.buyUpgrade('gun_power');
+            if (res.ok) {
+              audio.playPowerUp();
+              this.syncCoinsUI();
+              this.applyLiveUpgradeToGame('gun_power');
+              this.showToast(`Gun Core Lv.${res.newLevel}!`);
+              this.renderSkinPicker(modeId);
+            } else {
+              audio.playInvalid();
+              this.showToast(res.reason === 'max' ? 'Max Level reached!' : 'Not enough coins!');
+            }
+          });
+        }
+      }
+    }
 
     const selectedSkinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
     const adsOn = adsBridge.isAdsEnabled();
@@ -1230,10 +1302,8 @@ class ColorSortManiaApp {
     const gameShopBtn = $('btn-game-shop');
     if (gameShopBtn) {
       const isGun = st.modeId === 'gunblaster';
-      const isUpgradeMode =
-        st.modeId === 'statewar' || st.modeId === 'agario' || st.modeId === 'musicmonster';
-      const iconHtml = isGun ? ICONS.gun : isUpgradeMode ? ICONS.bolt : ICONS.shop;
-      const labelText = isGun ? 'Guns' : isUpgradeMode ? 'Upgrade' : 'Shop';
+      const iconHtml = isGun ? ICONS.gun : ICONS.bolt;
+      const labelText = isGun ? 'Guns' : 'Upgrade';
       gameShopBtn.innerHTML = `<span class="icon">${iconHtml}</span><span>${labelText}</span>`;
     }
     this.updateActionButtons();
@@ -1269,8 +1339,11 @@ class ColorSortManiaApp {
     const skinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
     const skin = getSkinById(modeId, skinId);
 
+    const sortUndoLv = storage.getUpgradeLevel('sort_undo');
+
     if (modeId === 'screw') {
       const sc = generateScrewLevel(level);
+      const screwSlotLv = storage.getUpgradeLevel('screw_slot');
       this.gameState = {
         modeId: 'screw',
         skinId,
@@ -1280,11 +1353,11 @@ class ColorSortManiaApp {
         activeBoxes: sc.activeBoxes,
         boxQueue: sc.boxQueue,
         buffer: [],
-        bufferMax: SCREW_BUFFER_BASE,
+        bufferMax: SCREW_BUFFER_BASE + screwSlotLv,
         parMoves: sc.parMoves,
         movesCount: 0,
         undoStack: [],
-        undosLeft: 5,
+        undosLeft: 5 + sortUndoLv * 2,
         extraTubeUsed: false,
         activeScrewAnims: [],
         visualScrewAnims: [],
@@ -1300,15 +1373,41 @@ class ColorSortManiaApp {
       };
     } else if (modeId === 'candy') {
       const cg = generateCandyLevel(level);
+      const candyMovesLv = storage.getUpgradeLevel('candy_moves');
+      const candyPowerLv = storage.getUpgradeLevel('candy_power');
+      const startMoves = cg.movesLeft + candyMovesLv * 2;
+      if (candyPowerLv > 0) {
+        const normalCells = [];
+        for (let r = 0; r < CANDY_SIZE; r++) {
+          for (let c = 0; c < CANDY_SIZE; c++) {
+            if (cg.board[r][c] && cg.board[r][c].special === 'none') {
+              normalCells.push(cg.board[r][c]);
+            }
+          }
+        }
+        const specials =
+          candyPowerLv >= 5
+            ? ['color_bomb', 'striped_h']
+            : candyPowerLv >= 3
+            ? ['striped_h', 'striped_v']
+            : ['striped_h'];
+        for (const sp of specials) {
+          if (normalCells.length === 0) break;
+          const idx = Math.floor(Math.random() * normalCells.length);
+          const picked = normalCells.splice(idx, 1)[0];
+          picked.special = sp;
+        }
+      }
       this.gameState = {
         modeId: 'candy',
         skinId,
         level,
         board: cg.board,
         numColors: cg.numColors,
-        movesLeft: cg.movesLeft,
-        maxMoves: cg.maxMoves,
+        movesLeft: startMoves,
+        maxMoves: startMoves,
         score: 0,
+        scoreMult: 1 + candyMovesLv * 0.15,
         targetScore: cg.targetScore,
         collectGoals: cg.collectGoals,
         jellyLeft: cg.jellyLeft,
@@ -1330,6 +1429,7 @@ class ColorSortManiaApp {
       };
     } else if (modeId === 'blocks') {
       const bg = generateBlockLevel(level);
+      const blockComboLv = storage.getUpgradeLevel('block_combo');
       this.gameState = {
         modeId: 'blocks',
         skinId,
@@ -1339,12 +1439,14 @@ class ColorSortManiaApp {
         tray: bg.tray,
         rng: bg.rng,
         score: 0,
+        scoreMult: 1 + blockComboLv * 0.2,
+        lineClearCoins: blockComboLv * 3,
         targetScore: bg.targetScore,
         streak: 0,
         maxCombo: 0,
         movesCount: 0,
         undoStack: [],
-        undosLeft: 5,
+        undosLeft: 5 + sortUndoLv * 2,
         selectedPieceIdx: -1,
         hoverAnchor: null,
         dragState: null,
@@ -1358,6 +1460,7 @@ class ColorSortManiaApp {
       };
     } else if (modeId === 'flow') {
       const fg = generateFlowLevel(level);
+      const flowCoinsLv = storage.getUpgradeLevel('flow_coins');
       const paths = {};
       for (const p of fg.pairs) paths[p.colorId] = [];
       this.gameState = {
@@ -1367,10 +1470,12 @@ class ColorSortManiaApp {
         size: fg.size,
         pairs: fg.pairs,
         paths,
+        pairCoins: flowCoinsLv * 2,
+        rewardedPairs: {},
         parMoves: fg.parMoves,
         movesCount: 0,
         undoStack: [],
-        undosLeft: 5,
+        undosLeft: 5 + sortUndoLv * 2,
         activeFlowColor: null,
         flowHint: null,
         extraTubeUsed: false,
@@ -1381,6 +1486,20 @@ class ColorSortManiaApp {
       };
     } else if (modeId === 'cube2048') {
       const g2 = generate2048Level(level);
+      const c2048Lv = storage.getUpgradeLevel('c2048_start');
+      if (c2048Lv > 0) {
+        const empty = [];
+        for (let r = 0; r < g2.board.length; r++) {
+          for (let c = 0; c < g2.board[r].length; c++) {
+            if (!g2.board[r][c]) empty.push([r, c]);
+          }
+        }
+        if (empty.length > 0) {
+          const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+          const bonusVal = c2048Lv >= 4 ? 32 : c2048Lv >= 2 ? 16 : 8;
+          g2.board[r][c] = { val: bonusVal, spawnScale: 1, popScale: 1 };
+        }
+      }
       this.gameState = {
         modeId: 'cube2048',
         skinId,
@@ -1389,10 +1508,11 @@ class ColorSortManiaApp {
         targetTile: g2.targetTile,
         targetScore: g2.targetScore,
         score: 0,
+        scoreMult: 1 + c2048Lv * 0.18,
         maxTile: getMaxTile2048(g2.board),
         movesCount: 0,
         undoStack: [],
-        undosLeft: 5,
+        undosLeft: 5 + sortUndoLv * 2,
         slideAnim: null,
         hammerArmed: false,
         hint2048: null,
@@ -1514,6 +1634,13 @@ class ColorSortManiaApp {
       };
     } else if (modeId === 'arrows') {
       const ar = generateArrowLevel(level, isDailyChallenge);
+      const arrowShieldLv = storage.getUpgradeLevel('arrow_shield');
+      ar.maxMistakes = (ar.maxMistakes || 3) + arrowShieldLv;
+      ar.undosLeft = (ar.undosLeft || 5) + sortUndoLv * 2;
+      if (ar.timeLeft > 0 && arrowShieldLv > 0) {
+        ar.timeLeft += arrowShieldLv * 10;
+        ar.maxTime = (ar.maxTime || ar.timeLeft) + arrowShieldLv * 10;
+      }
       this.gameState = {
         ...ar,
         modeId: 'arrows',
@@ -1555,7 +1682,8 @@ class ColorSortManiaApp {
       const revealed = generated.tubes.map((t) =>
         t.map((_, idx) => modeId !== 'mystery' || idx === t.length - 1)
       );
-      const maxTime = modeId === 'timerush' ? getTimeRushDuration(generated.numColors) : 0;
+      const sortTimerLv = storage.getUpgradeLevel('sort_timer');
+      const maxTime = modeId === 'timerush' ? getTimeRushDuration(generated.numColors) + sortTimerLv * 12 : 0;
 
       this.gameState = {
         modeId,
@@ -1569,7 +1697,8 @@ class ColorSortManiaApp {
         selectedTube: -1,
         selectAnim: 0,
         undoStack: [],
-        undosLeft: 5,
+        undosLeft: 5 + sortUndoLv * 2,
+        winCoinMult: 1 + sortTimerLv * 0.12,
         extraTubeUsed: false,
         activeAnim: null,
         shakes: {},
@@ -1644,10 +1773,8 @@ class ColorSortManiaApp {
     const gameShopBtn = $('btn-game-shop');
     if (gameShopBtn) {
       const isGun = modeId === 'gunblaster';
-      const isUpgradeMode =
-        modeId === 'statewar' || modeId === 'agario' || modeId === 'musicmonster';
-      const iconHtml = isGun ? ICONS.gun : isUpgradeMode ? ICONS.bolt : ICONS.shop;
-      const labelText = isGun ? 'Guns' : isUpgradeMode ? 'Upgrade' : 'Shop';
+      const iconHtml = isGun ? ICONS.gun : ICONS.bolt;
+      const labelText = isGun ? 'Guns' : 'Upgrade';
       gameShopBtn.innerHTML = `<span class="icon">${iconHtml}</span><span>${labelText}</span>`;
     }
 
@@ -1714,6 +1841,10 @@ class ColorSortManiaApp {
     $('btn-ludo-roll').style.display = 'flex';
     $('btn-hint').style.display = 'none';
     $('btn-extra-tube').style.display = 'none';
+    const gameShopBtn = $('btn-game-shop');
+    if (gameShopBtn) {
+      gameShopBtn.innerHTML = `<span class="icon">${ICONS.bolt}</span><span>Upgrade</span>`;
+    }
 
     this.syncCoinsUI();
     this.updateArcadeHud();
@@ -2848,7 +2979,8 @@ class ColorSortManiaApp {
       );
     }
 
-    st.score += res.clearedCount * 40 * st.cascadeCombo + res.jellyCleared * 75;
+    const rawGain = res.clearedCount * 40 * st.cascadeCombo + res.jellyCleared * 75;
+    st.score += Math.round(rawGain * (st.scoreMult || 1));
     st.jellyLeft = countRemainingJelly(st.board);
     audio.playMatch(st.cascadeCombo);
 
@@ -3081,7 +3213,8 @@ class ColorSortManiaApp {
     });
 
     const res = placePieceAndClear(st.board, piece, r0, c0, st.streak);
-    st.score += res.points;
+    const ptsEarned = Math.round(res.points * (st.scoreMult || 1));
+    st.score += ptsEarned;
     st.streak = res.nextStreak;
     st.movesCount += 1;
     st.selectedPieceIdx = -1;
@@ -3098,11 +3231,16 @@ class ColorSortManiaApp {
         this.renderer.spawnCellFlash(bx + 2, by + 2, m.cellSize - 4, col.light);
         this.renderer.spawnSparkles(bx + m.cellSize / 2, by + m.cellSize / 2, col.light, 3);
       }
+      const lineCoins = (st.lineClearCoins || 0) * res.linesCleared;
+      if (lineCoins > 0) {
+        storage.addCoins(lineCoins);
+        this.syncCoinsUI();
+      }
       const cIdx = Math.min(BLOCK_CALLOUTS.length - 1, Math.max(0, res.linesCleared + (st.streak > 1 ? 1 : 0) - 1));
       this.renderer.spawnPopup(
         m.x + m.side / 2,
         m.y + m.side * 0.45,
-        `${BLOCK_CALLOUTS[cIdx]} +${res.points}`,
+        `${BLOCK_CALLOUTS[cIdx]} +${ptsEarned}${lineCoins > 0 ? ` (+${lineCoins}c)` : ''}`,
         '#FFC83D'
       );
     } else {
@@ -3275,12 +3413,16 @@ class ColorSortManiaApp {
         audio.playFlowConnect();
         const m = this.renderer.computeFlowMetrics(st.size);
         const col = ITEM_COLORS[cid] || ITEM_COLORS[0];
-        this.renderer.spawnSparkles(
-          m.x + (nc + 0.5) * m.cellSize,
-          m.y + (nr + 0.5) * m.cellSize,
-          col.light,
-          14
-        );
+        const px = m.x + (nc + 0.5) * m.cellSize;
+        const py = m.y + (nr + 0.5) * m.cellSize;
+        this.renderer.spawnSparkles(px, py, col.light, 14);
+        if (st.pairCoins > 0 && !st.rewardedPairs?.[cid]) {
+          st.rewardedPairs = st.rewardedPairs || {};
+          st.rewardedPairs[cid] = true;
+          storage.addCoins(st.pairCoins);
+          this.syncCoinsUI();
+          this.renderer.spawnPopup(px, py - 14, `+${st.pairCoins} COINS`, '#FFE600');
+        }
         return 'done';
       }
       audio.playFlowSnap();
@@ -3402,7 +3544,10 @@ class ColorSortManiaApp {
     if (!ap) return;
     if (fromHuman && ap.type !== 'human') return;
 
-    const targetVal = 1 + Math.floor(Math.random() * 6);
+    const ludoLuckLv = ap.type === 'human' ? storage.getUpgradeLevel('ludo_luck') : 0;
+    const sixProb = Math.min(0.46, 1 / 6 + ludoLuckLv * 0.055);
+    const targetVal =
+      ludoLuckLv > 0 && Math.random() < sixProb ? 6 : 1 + Math.floor(Math.random() * 6);
     st.phase = 'rolling';
     st.legalMoves = [];
     st.diceRollAnim = {
@@ -3522,7 +3667,13 @@ class ColorSortManiaApp {
       reachedHome = true;
       audio.playLudoHome();
       this.renderer.spawnSparkles(fx, fy, '#FFD426', 24);
-      this.renderer.spawnPopup(fx, fy - 12, 'HOME!', '#FFD426');
+      const ludoBoostLv = player.type === 'human' ? storage.getUpgradeLevel('ludo_boost') : 0;
+      const homeCoins = ludoBoostLv * 10;
+      if (homeCoins > 0) {
+        storage.addCoins(homeCoins);
+        this.syncCoinsUI();
+      }
+      this.renderer.spawnPopup(fx, fy - 12, homeCoins > 0 ? `HOME! +${homeCoins}c` : 'HOME!', '#FFD426');
     }
 
     let captures = [];
@@ -3536,7 +3687,18 @@ class ColorSortManiaApp {
         audio.playLudoCapture();
         this.renderer.spawnShockwave(fx, fy, player.hex, m.cellSize * 2.2);
         this.renderer.spawnSparkles(fx, fy, '#FFFFFF', 20);
-        this.renderer.spawnPopup(fx, fy - 14, 'CUT! +1 ROLL', '#FF2E93');
+        const ludoLuckLv = player.type === 'human' ? storage.getUpgradeLevel('ludo_luck') : 0;
+        const cutCoins = captures.length * ludoLuckLv * 12;
+        if (cutCoins > 0) {
+          storage.addCoins(cutCoins);
+          this.syncCoinsUI();
+        }
+        this.renderer.spawnPopup(
+          fx,
+          fy - 14,
+          cutCoins > 0 ? `CUT! +${cutCoins}c` : 'CUT! +1 ROLL',
+          '#FF2E93'
+        );
       }
     }
 
@@ -3582,7 +3744,9 @@ class ColorSortManiaApp {
     let coinsEarned = 0;
     let ludoWinMeta = null;
     if (isHumanWinner) {
-      const baseCoins = COIN_PRICES.winBase + 3 * COIN_PRICES.winPerStar;
+      const ludoBoostLv = storage.getUpgradeLevel('ludo_boost');
+      const rawCoins = COIN_PRICES.winBase + 3 * COIN_PRICES.winPerStar;
+      const baseCoins = Math.round(rawCoins * (1 + ludoBoostLv * 0.15));
       ludoWinMeta = storage.recordWin('ludo', this.gameState.level, 3, baseCoins);
       coinsEarned = ludoWinMeta.finalCoins || baseCoins;
       this.syncCoinsUI();
@@ -3837,7 +4001,7 @@ class ColorSortManiaApp {
     const res = anim.result;
 
     st.board = res.newBoard;
-    st.score += res.scoreGained;
+    st.score += Math.round(res.scoreGained * (st.scoreMult || 1));
     st.movesCount += 1;
     spawn2048Tile(st.board, st.level <= 2 && st.movesCount < 4);
     st.maxTile = getMaxTile2048(st.board);
@@ -4987,7 +5151,8 @@ class ColorSortManiaApp {
       boxesDestroyed: st.modeId === 'gunblaster' ? st.cratesDestroyed || 0 : 0,
       combo: st.maxCombo || st.combo || st.streak || 0,
     });
-    const baseCoins = COIN_PRICES.winBase + stars * COIN_PRICES.winPerStar;
+    const rawBaseCoins = COIN_PRICES.winBase + stars * COIN_PRICES.winPerStar;
+    const baseCoins = Math.round(rawBaseCoins * (st.winCoinMult || 1));
     const winMeta = storage.recordWin(
       st.modeId,
       st.level,
@@ -6139,8 +6304,8 @@ class ColorSortManiaApp {
         ctx.font = '900 26px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.shadowColor = 'rgba(0,0,0,0.65)';
-        ctx.shadowBlur = 6;
+        ctx.shadowColor = 'rgba(10, 22, 68, 0.35)';
+        ctx.shadowBlur = 4;
         ctx.fillText(s.label, 0, 0);
         ctx.restore();
       }
@@ -6918,12 +7083,85 @@ class ColorSortManiaApp {
       st.tapDamage = 1 + powerLv;
       st.coinMult = 1 + rewardLv * 0.25;
       this.updateArcadeHud();
+    } else if (st.modeId === 'screw') {
+      if (upId === 'screw_slot') {
+        st.bufferMax = SCREW_BUFFER_BASE + storage.getUpgradeLevel('screw_slot');
+      } else if (upId === 'sort_undo') {
+        st.undosLeft += 2;
+      }
+      this.updateActionButtons();
+    } else if (st.modeId === 'candy') {
+      const candyMovesLv = storage.getUpgradeLevel('candy_moves');
+      st.scoreMult = 1 + candyMovesLv * 0.15;
+      if (upId === 'candy_moves') {
+        st.movesLeft += 2;
+        st.maxMoves += 2;
+      } else if (upId === 'candy_power') {
+        const normalCells = [];
+        for (let r = 0; r < CANDY_SIZE; r++) {
+          for (let c = 0; c < CANDY_SIZE; c++) {
+            if (st.board[r][c] && st.board[r][c].special === 'none') {
+              normalCells.push(st.board[r][c]);
+            }
+          }
+        }
+        if (normalCells.length > 0) {
+          const picked = normalCells[Math.floor(Math.random() * normalCells.length)];
+          picked.special = storage.getUpgradeLevel('candy_power') >= 5 ? 'color_bomb' : 'striped_h';
+        }
+      }
+      this.updateCandyHud();
+      this.updateActionButtons();
+    } else if (st.modeId === 'blocks') {
+      const blockComboLv = storage.getUpgradeLevel('block_combo');
+      st.scoreMult = 1 + blockComboLv * 0.2;
+      st.lineClearCoins = blockComboLv * 3;
+      if (upId === 'sort_undo') st.undosLeft += 2;
+      this.updateArcadeHud();
+      this.updateActionButtons();
+    } else if (st.modeId === 'flow') {
+      st.pairCoins = storage.getUpgradeLevel('flow_coins') * 2;
+      if (upId === 'sort_undo') st.undosLeft += 2;
+      this.updateActionButtons();
+    } else if (st.modeId === 'cube2048') {
+      st.scoreMult = 1 + storage.getUpgradeLevel('c2048_start') * 0.18;
+      if (upId === 'sort_undo') st.undosLeft += 2;
+      this.updateActionButtons();
+    } else if (st.modeId === 'arrows') {
+      if (upId === 'arrow_shield') {
+        st.maxMistakes = (st.maxMistakes || 3) + 1;
+        if (st.timeLeft > 0) {
+          st.timeLeft += 10;
+          st.maxTime = (st.maxTime || st.timeLeft) + 10;
+        }
+      } else if (upId === 'sort_undo') {
+        st.undosLeft = (st.undosLeft || 0) + 2;
+      }
+      this.updateArcadeHud();
+      this.updateActionButtons();
+    } else if (st.modeId === 'gunblaster') {
+      const gunPowerLv = storage.getUpgradeLevel('gun_power');
+      st.gunPowerMult = 1 + gunPowerLv * 0.14;
+      this.updateArcadeHud();
+    } else if (['classic', 'water', 'mystery', 'timerush'].includes(st.modeId)) {
+      const sortTimerLv = storage.getUpgradeLevel('sort_timer');
+      st.winCoinMult = 1 + sortTimerLv * 0.12;
+      if (upId === 'sort_undo') {
+        st.undosLeft += 2;
+      } else if (upId === 'sort_timer' && st.modeId === 'timerush') {
+        st.timeLeft += 12;
+        st.maxTime += 12;
+        this.updateTimerBar();
+      }
+      this.updateActionButtons();
     }
   }
 
   openModeUpgradeModal(modeId, activeTab = 'upgrades') {
     const mode = getModeById(modeId);
-    const modeUpgrades = SHOP_UPGRADES.filter((u) => u.modeId === modeId);
+    const modeUpgrades = SHOP_UPGRADES.filter(
+      (u) => u.modeId === modeId || (Array.isArray(u.modeIds) && u.modeIds.includes(modeId))
+    );
 
     const renderModeModal = (tab) => {
       const upHtml = modeUpgrades
@@ -7372,7 +7610,7 @@ class ColorSortManiaApp {
             <span class="icon">${ICONS.github}</span>
             <span>GitHub &amp; Save Backup Hub</span>
           </div>
-          <div class="github-hub-hint">Link your repository or export/restore your local save JSON.</div>
+          <div class="github-hub-hint">Tap Direct APK to download CubeMaster.apk without ZIP. If you download the Actions ZIP, extract CubeMaster.apk before installing.</div>
           <div class="github-input-row">
             <input id="input-github-repo" type="url" class="github-input" value="${repoUrl}" placeholder="https://github.com/user/repo" aria-label="GitHub Repository URL" />
             <button id="btn-save-github" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>

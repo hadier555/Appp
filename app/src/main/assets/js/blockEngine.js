@@ -150,7 +150,7 @@ export function generateBlockLevel(level) {
   }
 
   const targetScore =
-    lvl === 1 ? 160 : lvl === 2 ? 260 : lvl === 3 ? 380 : 280 + Math.min(2600, (lvl - 1) * 38);
+    lvl === 1 ? 140 : lvl === 2 ? 240 : lvl === 3 ? 350 : 280 + Math.min(2600, (lvl - 1) * 38);
   const tray = dealBlockTray(board, rng, lvl);
 
   return {

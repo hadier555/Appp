@@ -71,9 +71,9 @@ export function generateCandyLevel(level) {
   }
 
   // Balanced objectives: L1 Easy, L2 Medium, L3 Hard
-  const moves = lvl === 1 ? 22 : Math.max(16, Math.min(30, 19 + Math.floor(lvl / 20)));
+  const moves = lvl === 1 ? 24 : Math.max(16, Math.min(30, 19 + Math.floor(lvl / 20)));
   const targetScore =
-    lvl === 1 ? 550 : lvl === 2 ? 900 : lvl === 3 ? 1300 : 1100 + Math.min(4500, lvl * 45);
+    lvl === 1 ? 450 : lvl === 2 ? 850 : lvl === 3 ? 1250 : 1100 + Math.min(4500, lvl * 45);
 
   const colorA = Math.floor(rng() * numColors);
   const colorB = (colorA + 1 + Math.floor(rng() * (numColors - 1))) % numColors;

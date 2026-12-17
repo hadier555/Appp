@@ -23,9 +23,9 @@ export function get2048Style(val) {
 
 export function get2048TargetForLevel(level) {
   const lvl = Math.max(1, level);
-  if (lvl === 1) return { targetTile: 32, targetScore: 180 };
-  if (lvl === 2) return { targetTile: 64, targetScore: 420 };
-  if (lvl <= 4) return { targetTile: 128, targetScore: 950 };
+  if (lvl === 1) return { targetTile: 32, targetScore: 150 };
+  if (lvl === 2) return { targetTile: 64, targetScore: 380 };
+  if (lvl <= 4) return { targetTile: 128, targetScore: 900 };
   if (lvl <= 10) return { targetTile: 256, targetScore: 1800 };
   if (lvl <= 25) return { targetTile: 512, targetScore: 3600 };
   if (lvl <= 60) return { targetTile: 1024, targetScore: 7200 };
@@ -54,7 +54,7 @@ export function generate2048Level(level) {
   const { targetTile, targetScore } = get2048TargetForLevel(level);
   const board = createEmptyBoard();
   spawn2048Tile(board, true);
-  spawn2048Tile(board, level <= 2);
+  spawn2048Tile(board, level !== 1);
   if (level >= 3) {
     // Seed a helpful mid-tier starter cube on higher challenges
     const empty = [];

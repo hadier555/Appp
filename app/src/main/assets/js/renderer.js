@@ -305,11 +305,11 @@ function getOrBuildCandySprite(skinId, color, r, dpr, colorBlind) {
     ctx.fill();
   } else {
     const pal = CANDY_PALETTE[color] || CANDY_PALETTE[0];
-    // Drop shadow
+    // Soft ambient shadow
     ctx.save();
-    ctx.translate(0, qR * 0.1);
+    ctx.translate(0, qR * 0.08);
     drawCandyShapePath(ctx, color, qR);
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillStyle = 'rgba(12, 22, 68, 0.16)';
     ctx.fill();
     ctx.restore();
 
@@ -387,9 +387,9 @@ function getOrBuildBlockTileSprite(skinId, colorIdx, cellSize, dpr, colorBlind) 
   const fx = pad;
   const fy = pad;
 
-  // Ambient drop shadow under cube
-  roundedRectPath(ctx, fx + depth * 0.45, fy + depth * 0.85, s, s, r);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+  // Soft ambient shadow under cube
+  roundedRectPath(ctx, fx + depth * 0.4, fy + depth * 0.72, s, s, r);
+  ctx.fillStyle = 'rgba(10, 22, 68, 0.16)';
   ctx.fill();
 
   // 3D Extruded Bottom/Right Cube Depth Shell
@@ -397,7 +397,7 @@ function getOrBuildBlockTileSprite(skinId, colorIdx, cellSize, dpr, colorBlind) 
   ctx.fillStyle = col.dark;
   ctx.fill();
   ctx.lineWidth = Math.max(1, qSize * 0.03);
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
   ctx.stroke();
 
   // Main Luminous Front Cube Face
@@ -413,7 +413,7 @@ function getOrBuildBlockTileSprite(skinId, colorIdx, cellSize, dpr, colorBlind) 
   ctx.save();
   roundedRectPath(ctx, fx, fy, s, s, r);
   ctx.clip();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
   ctx.beginPath();
   ctx.moveTo(fx, fy);
   ctx.lineTo(fx + s, fy);
@@ -425,7 +425,7 @@ function getOrBuildBlockTileSprite(skinId, colorIdx, cellSize, dpr, colorBlind) 
   ctx.fill();
 
   // Bottom & Right Inner Shade Bevel
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.fillStyle = 'rgba(12, 22, 68, 0.14)';
   ctx.beginPath();
   ctx.moveTo(fx + s, fy + s);
   ctx.lineTo(fx, fy + s);
@@ -2619,17 +2619,17 @@ export class GameRenderer {
       ctx.scale(scaleAnim, scaleAnim);
       ctx.translate(-(rect.x + rect.w / 2), -(rect.y + rect.h / 2));
 
-      // Drop shadow under toolbox
-      roundedRectPath(ctx, rect.x + 2, rect.y + 5, rect.w, rect.h, 15);
-      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      // Soft drop shadow under toolbox
+      roundedRectPath(ctx, rect.x + 2, rect.y + 4, rect.w, rect.h, 15);
+      ctx.fillStyle = 'rgba(12, 24, 68, 0.18)';
       ctx.fill();
 
       roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 15);
       if (box) {
         const col = ITEM_COLORS[box.colorId] || ITEM_COLORS[0];
         const bodyGrad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
-        bodyGrad.addColorStop(0, 'rgba(30, 41, 72, 0.96)');
-        bodyGrad.addColorStop(1, 'rgba(15, 21, 44, 0.96)');
+        bodyGrad.addColorStop(0, 'rgba(42, 58, 108, 0.96)');
+        bodyGrad.addColorStop(1, 'rgba(24, 34, 72, 0.96)');
         ctx.fillStyle = bodyGrad;
         ctx.fill();
         ctx.strokeStyle = col.hex;
@@ -2675,7 +2675,7 @@ export class GameRenderer {
 
           ctx.beginPath();
           ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0,0,0,0.62)';
+          ctx.fillStyle = 'rgba(14, 24, 62, 0.36)';
           ctx.fill();
 
           if (s < box.filled) {
@@ -2735,7 +2735,7 @@ export class GameRenderer {
 
       ctx.beginPath();
       ctx.arc(bc.cx, bc.cy, bc.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.58)';
+      ctx.fillStyle = 'rgba(14, 26, 68, 0.34)';
       ctx.fill();
       ctx.strokeStyle =
         state.bufferShake > 0
@@ -2821,14 +2821,14 @@ export class GameRenderer {
       ctx.rotate(ang);
       const cr = Math.min(pw, ph) * 0.36;
 
-      // Drop shadow
-      roundedRectPath(ctx, -pw / 2 + 3, -ph / 2 + 8, pw, ph, cr);
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      // Soft plate shadow
+      roundedRectPath(ctx, -pw / 2 + 2, -ph / 2 + 6, pw, ph, cr);
+      ctx.fillStyle = 'rgba(12, 24, 68, 0.18)';
       ctx.fill();
 
       // 3D beveled bottom thickness edge
       roundedRectPath(ctx, -pw / 2, -ph / 2 + 4, pw, ph, cr);
-      ctx.fillStyle = 'rgba(10,15,30,0.55)';
+      ctx.fillStyle = 'rgba(20, 34, 78, 0.36)';
       ctx.fill();
 
       // Main acrylic / painted timber body
@@ -3999,8 +3999,8 @@ export class GameRenderer {
     }
 
     // 3D cube bottom edge
-    roundedRectPath(ctx, -hs + 1, -hs + 3.5, size, size, cr);
-    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    roundedRectPath(ctx, -hs + 1, -hs + 3, size, size, cr);
+    ctx.fillStyle = 'rgba(14, 28, 76, 0.24)';
     ctx.fill();
 
     // Pearl/Obsidian glowing cube body
@@ -4819,17 +4819,17 @@ export class GameRenderer {
       bctx.save();
       const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.45, 20, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.8);
       if (isRoyal) {
-        seaGrad.addColorStop(0, '#27216B');
-        seaGrad.addColorStop(0.55, '#151242');
-        seaGrad.addColorStop(1, '#080621');
+        seaGrad.addColorStop(0, '#352D8C');
+        seaGrad.addColorStop(0.55, '#1D185C');
+        seaGrad.addColorStop(1, '#0E0B3B');
       } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#591652');
-        seaGrad.addColorStop(0.55, '#2E0A2E');
-        seaGrad.addColorStop(1, '#120317');
+        seaGrad.addColorStop(0, '#751C68');
+        seaGrad.addColorStop(0.55, '#451047');
+        seaGrad.addColorStop(1, '#1F0626');
       } else {
-        seaGrad.addColorStop(0, '#0F4EA8');
-        seaGrad.addColorStop(0.55, '#072A6E');
-        seaGrad.addColorStop(1, '#021138');
+        seaGrad.addColorStop(0, '#176CE0');
+        seaGrad.addColorStop(0.55, '#0B3F9E');
+        seaGrad.addColorStop(1, '#051E61');
       }
       bctx.fillStyle = seaGrad;
       bctx.fillRect(0, 0, m.w, m.h);
@@ -4892,16 +4892,16 @@ export class GameRenderer {
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
-        tracePoly(bctx, s.poly, 2, extrudeY + 7, 0, 0);
-        bctx.fillStyle = 'rgba(1, 5, 22, 0.62)';
+        tracePoly(bctx, s.poly, 1.5, extrudeY + 5, 0, 0);
+        bctx.fillStyle = 'rgba(6, 20, 68, 0.24)';
         bctx.fill();
 
         tracePoly(bctx, s.poly, 0, extrudeY, 0, 0);
         bctx.fillStyle = fac.dark;
         bctx.fill();
-        bctx.lineWidth = 2.2;
+        bctx.lineWidth = 2.0;
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+        bctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
         bctx.stroke();
       }
 
@@ -5088,8 +5088,8 @@ export class GameRenderer {
         const cs = (i === 0 ? 11.5 : 8.5) * badgeScale;
 
         // Mini 3D soldier cube
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        roundedRectPath(ctx, mx - cs / 2 + 1, my - cs / 2 + 2.5, cs, cs, cs * 0.28);
+        ctx.fillStyle = 'rgba(10, 22, 68, 0.20)';
+        roundedRectPath(ctx, mx - cs / 2 + 1, my - cs / 2 + 2, cs, cs, cs * 0.28);
         ctx.fill();
 
         roundedRectPath(ctx, mx - cs / 2, my - cs / 2, cs, cs, cs * 0.28);
@@ -5139,10 +5139,10 @@ export class GameRenderer {
         ctx.fill();
       }
 
-      // Badge drop shadow
+      // Badge soft cushion
       ctx.beginPath();
-      ctx.arc(0, 3, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.arc(0, 2.5, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 22, 68, 0.20)';
       ctx.fill();
 
       // Badge 3D sphere
@@ -5171,8 +5171,8 @@ export class GameRenderer {
       ctx.font = `900 ${Math.round((countTxt.length >= 3 ? 11.5 : 13.5) * badgeScale)}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillText(countTxt, 0, 1.8);
+      ctx.fillStyle = 'rgba(10, 20, 62, 0.24)';
+      ctx.fillText(countTxt, 0, 1.5);
       ctx.fillStyle = fac.text;
       ctx.fillText(countTxt, 0, 0.6);
       ctx.restore();
@@ -6578,9 +6578,9 @@ export class GameRenderer {
       ctx.translate(cx, cy);
       ctx.rotate(cr.rot + wob);
 
-      // 3D drop shadow
-      roundedRectPath(ctx, -cw / 2 + 2, -ch / 2 + 5, cw, ch, 9);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      // Soft 3D drop cushion
+      roundedRectPath(ctx, -cw / 2 + 1.5, -ch / 2 + 4, cw, ch, 9);
+      ctx.fillStyle = 'rgba(12, 24, 68, 0.20)';
       ctx.fill();
 
       // Main 3D beveled crate body
@@ -7173,14 +7173,14 @@ export class GameRenderer {
 
       ctx.translate(cx, cy);
       // 3D Rounded Neon Tile Base
-      roundedRectPath(ctx, -tileSize / 2, -tileSize / 2 + 3, tileSize, tileSize, Math.max(8, tileSize * 0.24));
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      roundedRectPath(ctx, -tileSize / 2, -tileSize / 2 + 2.5, tileSize, tileSize, Math.max(8, tileSize * 0.24));
+      ctx.fillStyle = 'rgba(12, 24, 68, 0.20)';
       ctx.fill();
 
       roundedRectPath(ctx, -tileSize / 2, -tileSize / 2, tileSize, tileSize, Math.max(8, tileSize * 0.24));
       const tileGrad = ctx.createLinearGradient(0, -tileSize / 2, 0, tileSize / 2);
-      tileGrad.addColorStop(0, 'rgba(26, 36, 78, 0.96)');
-      tileGrad.addColorStop(1, 'rgba(10, 15, 38, 0.98)');
+      tileGrad.addColorStop(0, 'rgba(40, 58, 122, 0.96)');
+      tileGrad.addColorStop(1, 'rgba(20, 32, 82, 0.98)');
       ctx.fillStyle = tileGrad;
       ctx.fill();
 

@@ -55,12 +55,30 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK for easy download
+      - name: Align, Sign (v1+v2+v3) & Verify APK
         run: |
           mkdir -p release-apk
-          APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT_DIR=$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          echo "Using build-tools: $BT_DIR"
+          APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 2 -name "app-debug.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
+          fi
           echo "Found APK: $APK_FILE"
-          cp "$APK_FILE" release-apk/CubeMaster.apk
+          "$BT_DIR/zipalign" -p -f 4 "$APK_FILE" release-apk/CubeMaster-aligned.apk
+          "$BT_DIR/apksigner" sign \
+            --ks debug.keystore \
+            --ks-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out release-apk/CubeMaster.apk \
+            release-apk/CubeMaster-aligned.apk
+          rm -f release-apk/CubeMaster-aligned.apk release-apk/CubeMaster.apk.idsig
+          "$BT_DIR/apksigner" verify --verbose release-apk/CubeMaster.apk
 
       - name: Upload CubeMaster APK Artifact
         uses: actions/upload-artifact@v4
