@@ -1,9 +1,11 @@
 import {
   ACHIEVEMENTS_LIST,
   APP_VERSION,
+  COIN_OFFERS,
   COIN_PRICES,
   DAILY_MISSIONS,
   DAILY_STREAK_REWARDS,
+  GAME_CATEGORIES,
   GAME_MODES,
   GAME_NAME,
   GAME_TUTORIALS,
@@ -13,6 +15,7 @@ import {
   getSkinPrice,
   getTimeRushDuration,
   ITEM_COLORS,
+  LEADERBOARD_RIVALS,
   MILESTONE_QUESTS,
   PLAYER_AVATARS,
   PRIVACY_URL,
@@ -22,6 +25,7 @@ import {
   SHOP_CHESTS,
   SHOP_UPGRADES,
   SPIN_WHEEL_SLICES,
+  SUPPORTED_LANGUAGES,
   TRAIL_EFFECTS,
   TROPHY_ROAD_MILESTONES,
   WORLD_ARTIFACTS,
@@ -213,6 +217,11 @@ class ColorSortManiaApp {
     this.activeModeId = storage.data.lastMode || GAME_MODES[0].id;
     this.activeChapterStart = 1;
     this.skinsReturnTo = 'levels';
+    this.gamesSearchQuery = '';
+    this.gamesCategory = 'All Games';
+    this.rewardsHubTab = 'daily';
+    this.leaderboardTab = 'global';
+    this.privacyReturnTo = 'settings';
     this.snakeDashTimer = 0;
     this.modalOpen = null;
     this.paused = false;
@@ -262,22 +271,20 @@ class ColorSortManiaApp {
     }
   }
 
+  getAvatarSvg(emblem) {
+    if (emblem === 'crown') return ICONS.crown;
+    if (emblem === 'bolt') return ICONS.bolt;
+    if (emblem === 'crosshair') return ICONS.crosshair;
+    if (emblem === 'arrow') return ICONS.arrowRight;
+    if (emblem === 'star') return ICONS.star;
+    return ICONS.user;
+  }
+
   syncProfilePill() {
     const btn = $('btn-open-profile');
     if (!btn) return;
     const prof = storage.getPlayerProfile();
-    const avatarIcon =
-      prof.avatar.emblem === 'crown'
-        ? ICONS.crown
-        : prof.avatar.emblem === 'bolt'
-        ? ICONS.bolt
-        : prof.avatar.emblem === 'crosshair'
-        ? ICONS.crosshair
-        : prof.avatar.emblem === 'arrow'
-        ? ICONS.arrowRight
-        : prof.avatar.emblem === 'star'
-        ? ICONS.star
-        : ICONS.user;
+    const avatarIcon = this.getAvatarSvg(prof.avatar.emblem);
     btn.innerHTML = `
       <span class="home-profile-avatar" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
         <span class="icon">${avatarIcon}</span>
@@ -293,6 +300,21 @@ class ColorSortManiaApp {
     $('levels-coin-icon').innerHTML = ICONS.coin;
     $('skins-coin-icon').innerHTML = ICONS.coin;
     $('game-coin-icon').innerHTML = ICONS.coin;
+
+    const gamesCoinIcon = $('games-coin-icon');
+    if (gamesCoinIcon) gamesCoinIcon.innerHTML = ICONS.coin;
+    const rewardsCoinIcon = $('rewards-coin-icon');
+    if (rewardsCoinIcon) rewardsCoinIcon.innerHTML = ICONS.coin;
+    const lbCoinIcon = $('lb-coin-icon');
+    if (lbCoinIcon) lbCoinIcon.innerHTML = ICONS.coin;
+    const meCoinIcon = $('me-coin-icon');
+    if (meCoinIcon) meCoinIcon.innerHTML = ICONS.coin;
+
+    const searchIcon = $('games-search-icon');
+    if (searchIcon) searchIcon.innerHTML = ICONS.search;
+    const searchClear = $('btn-games-search-clear');
+    if (searchClear) searchClear.innerHTML = `<span class="icon">${ICONS.close}</span>`;
+
     this.syncProfilePill();
 
     const shopBtn = $('btn-open-shop');
@@ -301,7 +323,7 @@ class ColorSortManiaApp {
     }
     const artBtn = $('btn-open-artifacts');
     if (artBtn) {
-      artBtn.innerHTML = `<span class="icon">${ICONS.relic}</span><span>Relics</span><span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/45</span>`;
+      artBtn.innerHTML = `<span class="icon">${ICONS.relic}</span><span>Relics</span><span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/42</span>`;
     }
     const roadBtn = $('btn-open-trophy-road');
     if (roadBtn) {
@@ -319,6 +341,25 @@ class ColorSortManiaApp {
     if (questsBtn) {
       questsBtn.innerHTML = `<span class="icon">${ICONS.crown}</span><span>Quests</span><span class="reward-hub-badge" id="quests-badge" style="display:none;">0</span>`;
     }
+    const lbQuickBtn = $('btn-open-leaderboard');
+    if (lbQuickBtn) {
+      lbQuickBtn.innerHTML = `<span class="icon">${ICONS.leaderboard}</span><span>Ranks</span>`;
+    }
+
+    const navConfig = {
+      home: { icon: ICONS.home, label: 'Home' },
+      games: { icon: ICONS.gamepad, label: 'Games' },
+      rewards: { icon: ICONS.gift, label: 'Rewards', dotId: 'nav-rewards-dot' },
+      leaderboard: { icon: ICONS.leaderboard, label: 'Ranks' },
+      me: { icon: ICONS.user, label: 'Me' },
+    };
+    document.querySelectorAll('#bottom-nav [data-nav]').forEach((btn) => {
+      const key = btn.getAttribute('data-nav');
+      const cfg = navConfig[key];
+      if (!cfg) return;
+      const dotHtml = cfg.dotId ? `<span class="nav-dot" id="${cfg.dotId}" style="display:none;"></span>` : '';
+      btn.innerHTML = `${dotHtml}<span class="icon">${cfg.icon}</span><span>${cfg.label}</span>`;
+    });
 
     $('btn-levels-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
     $('btn-skins-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
@@ -356,15 +397,33 @@ class ColorSortManiaApp {
     if (profileBtn) {
       profileBtn.addEventListener('click', () => {
         audio.playTap();
-        this.openProfileModal();
+        this.navigateTo('me');
       });
     }
+
+    ['btn-home-coins-pill', 'btn-games-coins-pill', 'btn-rewards-coins-pill', 'btn-lb-coins-pill', 'btn-me-coins-pill'].forEach((id) => {
+      const pill = $(id);
+      if (pill) {
+        pill.addEventListener('click', () => {
+          audio.playTap();
+          this.openShopModal('offers');
+        });
+      }
+    });
+
+    document.querySelectorAll('#bottom-nav [data-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playTap();
+        const target = btn.getAttribute('data-nav');
+        if (target) this.navigateTo(target);
+      });
+    });
 
     const shopBtn = $('btn-open-shop');
     if (shopBtn) {
       shopBtn.addEventListener('click', () => {
         audio.playTap();
-        this.openShopModal();
+        this.openShopModal('upgrades');
       });
     }
     const artBtn = $('btn-open-artifacts');
@@ -400,6 +459,32 @@ class ColorSortManiaApp {
       questsBtn.addEventListener('click', () => {
         audio.playTap();
         this.openQuestsModal();
+      });
+    }
+    const lbQuickBtn = $('btn-open-leaderboard');
+    if (lbQuickBtn) {
+      lbQuickBtn.addEventListener('click', () => {
+        audio.playTap();
+        this.navigateTo('leaderboard');
+      });
+    }
+
+    const searchInput = $('games-search-input');
+    const searchClear = $('btn-games-search-clear');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        this.gamesSearchQuery = searchInput.value || '';
+        if (searchClear) searchClear.style.display = this.gamesSearchQuery.trim() ? 'inline-flex' : 'none';
+        this.renderGamesPage();
+      });
+    }
+    if (searchClear && searchInput) {
+      searchClear.addEventListener('click', () => {
+        audio.playTap();
+        searchInput.value = '';
+        this.gamesSearchQuery = '';
+        searchClear.style.display = 'none';
+        this.renderGamesPage();
       });
     }
 
@@ -629,6 +714,10 @@ class ColorSortManiaApp {
       this.navigateTo('home');
       return;
     }
+    if (['games', 'rewards', 'leaderboard', 'me'].includes(this.currentScreen)) {
+      this.navigateTo('home');
+      return;
+    }
     if (this.currentScreen === 'home') {
       this.openExitModal();
     }
@@ -642,18 +731,41 @@ class ColorSortManiaApp {
     const map = {
       splash: $('screen-splash'),
       home: $('screen-home'),
+      games: $('screen-games'),
+      rewards: $('screen-rewards'),
+      leaderboard: $('screen-leaderboard'),
+      me: $('screen-me'),
       levels: $('screen-levels'),
       skins: $('screen-skins'),
       game: $('screen-game'),
     };
     for (const [key, el] of Object.entries(map)) {
+      if (!el) continue;
       if (key === screenName) el.classList.add('active');
       else el.classList.remove('active');
+    }
+
+    const bottomNav = $('bottom-nav');
+    const hubTabs = ['home', 'games', 'rewards', 'leaderboard', 'me'];
+    if (bottomNav) {
+      bottomNav.classList.toggle('hidden', !hubTabs.includes(screenName));
+      bottomNav.querySelectorAll('[data-nav]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-nav') === screenName);
+      });
     }
 
     if (screenName === 'home') {
       this.previewAccum = 0.05;
       this.renderHome();
+    } else if (screenName === 'games') {
+      this.previewAccum = 0.05;
+      this.renderGamesPage();
+    } else if (screenName === 'rewards') {
+      this.renderRewardsPage();
+    } else if (screenName === 'leaderboard') {
+      this.renderLeaderboardPage();
+    } else if (screenName === 'me') {
+      this.renderMePage();
     } else if (screenName === 'skins') {
       this.previewAccum = 0.05;
     } else if (screenName === 'game') {
@@ -674,12 +786,24 @@ class ColorSortManiaApp {
     );
   }
 
+  refreshActiveHubPage() {
+    if (this.currentScreen === 'home') this.renderHome();
+    else if (this.currentScreen === 'games') this.renderGamesPage();
+    else if (this.currentScreen === 'rewards') this.renderRewardsPage();
+    else if (this.currentScreen === 'leaderboard') this.renderLeaderboardPage();
+    else if (this.currentScreen === 'me') this.renderMePage();
+  }
+
   syncCoinsUI() {
     const coins = String(storage.data.coins);
     $('home-coins').textContent = coins;
     $('levels-coins').textContent = coins;
     $('skins-coins').textContent = coins;
     $('game-coins').textContent = coins;
+    if ($('games-coins')) $('games-coins').textContent = coins;
+    if ($('rewards-coins')) $('rewards-coins').textContent = coins;
+    if ($('lb-coins')) $('lb-coins').textContent = coins;
+    if ($('me-coins')) $('me-coins').textContent = coins;
 
     const canDaily = storage.canClaimDaily();
     const dot = $('daily-dot');
@@ -688,19 +812,20 @@ class ColorSortManiaApp {
     const streakDot = $('streak-dot');
     if (streakDot) streakDot.style.display = canDaily ? 'block' : 'none';
 
+    const canSpin = storage.canFreeSpin();
     const spinDot = $('spin-dot');
-    if (spinDot) spinDot.style.display = storage.canFreeSpin() ? 'block' : 'none';
+    if (spinDot) spinDot.style.display = canSpin ? 'block' : 'none';
 
+    const readyCount = storage.getClaimableQuestCount();
     const qBadge = $('quests-badge');
     if (qBadge) {
-      const readyCount = storage.getClaimableQuestCount();
       qBadge.textContent = String(readyCount);
       qBadge.style.display = readyCount > 0 ? 'inline-flex' : 'none';
     }
 
+    const claimableTrophies = storage.getClaimableTrophyCount();
     const tBadge = $('trophy-badge');
     if (tBadge) {
-      const claimableTrophies = storage.getClaimableTrophyCount();
       tBadge.textContent = String(claimableTrophies);
       tBadge.style.display = claimableTrophies > 0 ? 'inline-flex' : 'none';
     }
@@ -709,6 +834,17 @@ class ColorSortManiaApp {
     if (aBadge) {
       const artSummary = storage.getTotalUniqueArtifactsCount();
       aBadge.textContent = `${artSummary.count}/${artSummary.total}`;
+    }
+
+    const navRewardsDot = $('nav-rewards-dot');
+    if (navRewardsDot) {
+      const anyReady =
+        canDaily ||
+        canSpin ||
+        storage.canClaimFreeCoinDrop() ||
+        readyCount > 0 ||
+        claimableTrophies > 0;
+      navRewardsDot.style.display = anyReady ? 'block' : 'none';
     }
   }
 
@@ -893,6 +1029,1045 @@ class ColorSortManiaApp {
       const cvs = card.querySelector('canvas');
       this.previewCanvases.push({ canvas: cvs, modeId: mode.id, skinId });
     }
+  }
+
+  openModeWorld(mode) {
+    if (!mode) return;
+    audio.playTap();
+    this.activeModeId = mode.id;
+    storage.setLastMode(mode.id);
+    if (mode.id === 'ludo') {
+      this.openLudoSetupModal();
+      return;
+    }
+    const targetLvl = storage.data.currentLevel[mode.id] || 1;
+    this.activeChapterStart = Math.floor((targetLvl - 1) / 100) * 100 + 1;
+    this.renderLevelMap(mode.id);
+    this.navigateTo('levels');
+  }
+
+  // -------------------------
+  // GAMES CATALOG PAGE
+  // -------------------------
+  renderGamesPage() {
+    this.syncCoinsUI();
+    const catBar = $('games-category-bar');
+    const grid = $('games-catalog-grid');
+    const emptyEl = $('games-empty-state');
+    const countPill = $('games-count-pill');
+    if (!catBar || !grid) return;
+
+    catBar.innerHTML = GAME_CATEGORIES.map((cat) => {
+      const active = this.gamesCategory === cat ? ' active' : '';
+      return `<button type="button" class="games-cat-pill${active}" data-game-cat="${cat}" role="tab" aria-selected="${this.gamesCategory === cat}">${cat}</button>`;
+    }).join('');
+
+    catBar.querySelectorAll('[data-game-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playTap();
+        this.gamesCategory = btn.getAttribute('data-game-cat') || 'All Games';
+        this.renderGamesPage();
+      });
+    });
+
+    const q = (this.gamesSearchQuery || '').trim().toLowerCase();
+    const filtered = GAME_MODES.filter((mode) => {
+      const catOk = this.gamesCategory === 'All Games' || mode.category === this.gamesCategory;
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        mode.name.toLowerCase().includes(q) ||
+        mode.shortName.toLowerCase().includes(q) ||
+        mode.subtitle.toLowerCase().includes(q) ||
+        (mode.category || '').toLowerCase().includes(q)
+      );
+    });
+
+    if (countPill) countPill.textContent = `${filtered.length}/${GAME_MODES.length}`;
+
+    grid.innerHTML = '';
+    if (this.currentScreen === 'games') {
+      this.previewCanvases = [];
+    }
+
+    if (filtered.length === 0) {
+      grid.style.display = 'none';
+      if (emptyEl) {
+        emptyEl.style.display = 'flex';
+        emptyEl.innerHTML = `
+          <div style="width:48px;height:48px;border-radius:16px;background:rgba(0,229,255,0.14);color:#00E5FF;display:flex;align-items:center;justify-content:center;">
+            <span class="icon" style="width:24px;height:24px;">${ICONS.search}</span>
+          </div>
+          <div style="font-size:15px;font-weight:900;color:#F5F8FF;">No matching games found</div>
+          <div style="font-size:12px;color:#A9B9DA;">Try clearing your search or switching category.</div>
+          <button type="button" id="btn-games-reset-filter" class="btn-secondary" style="min-height:48px;">Show All ${GAME_MODES.length} Games</button>
+        `;
+        const resetBtn = $('btn-games-reset-filter');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', () => {
+            audio.playTap();
+            this.gamesCategory = 'All Games';
+            this.gamesSearchQuery = '';
+            const inp = $('games-search-input');
+            if (inp) inp.value = '';
+            const clr = $('btn-games-search-clear');
+            if (clr) clr.style.display = 'none';
+            this.renderGamesPage();
+          });
+        }
+      }
+      return;
+    }
+
+    grid.style.display = 'grid';
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    for (const mode of filtered) {
+      const unlocked = storage.data.unlockedLevel[mode.id] || 1;
+      const cur = storage.data.currentLevel[mode.id] || unlocked;
+      const modeMax = getMaxLevelForMode(mode.id);
+      const skinId = storage.data.selectedSkin[mode.id] || mode.skins[0].id;
+      const pct = Math.max(2, Math.min(100, (unlocked / modeMax) * 100));
+      const badgeCls =
+        mode.featuredBadge === 'NEW GAME'
+          ? 'badge-new-game'
+          : mode.featuredBadge === 'HOT 500'
+          ? 'badge-hot-game'
+          : mode.featuredBadge === 'BEST GAME'
+          ? 'badge-best-game'
+          : '';
+      const badgeHtml = mode.featuredBadge ? `<span class="${badgeCls}">${mode.featuredBadge}</span>` : '';
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'game-catalog-card';
+      card.style.setProperty('--card-accent', mode.accent);
+      card.innerHTML = `
+        <div class="featured-card-top">
+          <span class="game-cat-tag" style="position:static;">${mode.category || 'Arcade'}</span>
+          ${badgeHtml}
+        </div>
+        <div class="game-catalog-thumb">
+          <canvas></canvas>
+        </div>
+        <div class="mode-card-name">${mode.name}</div>
+        <div class="game-catalog-desc">${mode.subtitle}</div>
+        <div class="game-catalog-play-row">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#A9B9DA;">Lv ${cur}/${modeMax}</div>
+            <div class="meta-stars" style="font-size:11px;font-weight:900;"><span class="icon">${ICONS.star}</span><span>${storage.getTotalStars(mode.id)}</span></div>
+          </div>
+          <span class="game-catalog-play-pill"><span class="icon">${ICONS.play}</span><span>Play</span></span>
+        </div>
+        <div class="mode-progress-track">
+          <div class="mode-progress-fill" style="width:${pct}%;background:${mode.accent};"></div>
+        </div>
+      `;
+      card.addEventListener('click', () => this.openModeWorld(mode));
+      grid.appendChild(card);
+      this.previewCanvases.push({
+        canvas: card.querySelector('canvas'),
+        modeId: mode.id,
+        skinId,
+      });
+    }
+  }
+
+  // -------------------------
+  // REWARDS & VAULT HUB PAGE
+  // -------------------------
+  renderRewardsPage() {
+    this.syncCoinsUI();
+    const tabsEl = $('rewards-sub-tabs');
+    const bodyEl = $('rewards-body');
+    if (!tabsEl || !bodyEl) return;
+
+    const tabs = [
+      { id: 'daily', label: 'Daily' },
+      { id: 'quests', label: 'Quests' },
+      { id: 'road', label: 'Road' },
+      { id: 'vault', label: 'Relics' },
+    ];
+    tabsEl.innerHTML = tabs
+      .map(
+        (t) =>
+          `<button type="button" class="rewards-sub-tab${this.rewardsHubTab === t.id ? ' active' : ''}" data-rw-tab="${t.id}">${t.label}</button>`
+      )
+      .join('');
+    tabsEl.querySelectorAll('[data-rw-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playTap();
+        this.rewardsHubTab = btn.getAttribute('data-rw-tab') || 'daily';
+        this.renderRewardsPage();
+      });
+    });
+
+    if (this.rewardsHubTab === 'daily') {
+      const info = storage.getDailyStreakInfo();
+      const canDaily = !info.claimedToday;
+      const canFreeDrop = storage.canClaimFreeCoinDrop();
+      const canFreeSpin = storage.canFreeSpin();
+      const adsOn = adsBridge.isAdsEnabled();
+
+      const daysHtml = DAILY_STREAK_REWARDS.map((amt, idx) => {
+        const isClaimed = idx < info.dayIndex || (info.claimedToday && idx === info.dayIndex);
+        const isToday = !info.claimedToday && idx === info.dayIndex;
+        const cls = `streak-day-card${idx === 6 ? ' big-day' : ''}${isClaimed ? ' claimed' : ''}${isToday ? ' today' : ''}`;
+        return `
+          <div class="${cls}">
+            <div class="streak-day-lbl">${idx === 6 ? 'Day 7 Bonus' : `Day ${idx + 1}`}</div>
+            <div class="streak-day-amt"><span class="icon">${ICONS.coin}</span><span>+${amt}</span></div>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="rewards-shop-banner">
+          <div style="min-width:0;">
+            <div style="font-size:14px;font-weight:900;color:#FFC928;">Arcade Power &amp; Coin Shop</div>
+            <div style="font-size:11px;color:#A9B9DA;margin-top:2px;">Upgrades, Boosters, Bullet Trails, Chests &amp; Supply Drops</div>
+          </div>
+          <button type="button" id="btn-rw-open-shop" class="quest-claim-btn" style="flex-shrink:0;">
+            <span class="icon">${ICONS.shop}</span><span>Open Shop</span>
+          </button>
+        </div>
+
+        <div class="rewards-hero-grid">
+          <div class="rewards-action-card gold">
+            <div class="rewards-card-head">
+              <div class="rewards-card-icon"><span class="icon">${ICONS.flame}</span></div>
+              <span class="rank-chip" style="border-color:#FFC928;color:#FFC928;">Day ${info.dayNumber}/7</span>
+            </div>
+            <div>
+              <div class="rewards-card-title">Daily Check-In</div>
+              <div class="rewards-card-sub">${canDaily ? `+${info.baseReward} Coins ready now!` : 'Today claimed! Return tomorrow.'}</div>
+            </div>
+            <button type="button" id="btn-rw-claim-daily" class="rewards-inline-btn gold" ${canDaily ? '' : 'disabled'}>
+              ${canDaily ? `Claim +${info.baseReward}` : 'Claimed Today'}
+            </button>
+          </div>
+
+          <div class="rewards-action-card pink">
+            <div class="rewards-card-head">
+              <div class="rewards-card-icon"><span class="icon">${ICONS.wheel}</span></div>
+              <span class="rank-chip" style="border-color:#FF43B8;color:#FF43B8;">${canFreeSpin ? 'FREE' : 'OPEN'}</span>
+            </div>
+            <div>
+              <div class="rewards-card-title">Lucky Spin Wheel</div>
+              <div class="rewards-card-sub">Spin up to +400 Coins jackpot!</div>
+            </div>
+            <button type="button" id="btn-rw-spin" class="rewards-inline-btn">
+              ${canFreeSpin ? 'Free Spin Ready' : 'Open Wheel'}
+            </button>
+          </div>
+        </div>
+
+        <div class="home-section-label">FREE COIN DROPS &amp; OFFERS</div>
+        <div class="coin-offer-list">
+          ${COIN_OFFERS.map((offer) => {
+            const isDailyVault = offer.type === 'daily_free';
+            const locked = isDailyVault && !canFreeDrop;
+            const disabled = locked || (!isDailyVault && !adsOn);
+            return `
+              <div class="coin-offer-card" style="--offer-accent:${offer.accent};">
+                <div style="min-width:0;flex:1;">
+                  <span class="coin-offer-tag" style="color:${offer.accent};border:1px solid ${offer.accent}55;">${offer.tag}</span>
+                  <div class="upgrade-name">${offer.title}</div>
+                  <div class="upgrade-desc">${offer.desc} (+${offer.xp} XP)</div>
+                </div>
+                <button
+                  type="button"
+                  class="quest-claim-btn"
+                  data-rw-offer="${offer.id}"
+                  ${disabled ? 'disabled' : ''}
+                >
+                  <span class="icon">${isDailyVault ? ICONS.gift : ICONS.adTv}</span>
+                  <span>${locked ? 'Claimed' : `+${offer.coins}`}</span>
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="home-section-label">7-DAY STREAK CALENDAR</div>
+        <div class="streak-grid">${daysHtml}</div>
+      `;
+
+      const shopLaunch = $('btn-rw-open-shop');
+      if (shopLaunch) {
+        shopLaunch.addEventListener('click', () => {
+          audio.playTap();
+          this.openShopModal('offers');
+        });
+      }
+      const dailyBtn = $('btn-rw-claim-daily');
+      if (dailyBtn) {
+        dailyBtn.addEventListener('click', () => {
+          const gained = storage.claimDaily(1);
+          if (gained > 0) {
+            audio.playJackpot();
+            this.confetti.start();
+            this.syncCoinsUI();
+            this.showToast(`+${gained} Streak Coins claimed!`);
+            this.renderRewardsPage();
+          }
+        });
+      }
+      const spinLaunch = $('btn-rw-spin');
+      if (spinLaunch) {
+        spinLaunch.addEventListener('click', () => {
+          audio.playTap();
+          this.openSpinModal();
+        });
+      }
+      bodyEl.querySelectorAll('[data-rw-offer]').forEach((btn) => {
+        btn.addEventListener('click', () => this.handleCoinOfferClaim(btn.getAttribute('data-rw-offer')));
+      });
+    } else if (this.rewardsHubTab === 'quests') {
+      const dailyHtml = DAILY_MISSIONS.map((m) => {
+        const prog = Math.min(m.target, storage.getDailyMissionProgress(m));
+        const claimed = !!storage.data.claimedDailyMissions[m.id];
+        const ready = !claimed && prog >= m.target;
+        const pct = Math.max(4, Math.min(100, Math.round((prog / Math.max(1, m.target)) * 100)));
+        return `
+          <div class="quest-card${ready ? ' ready' : ''}${claimed ? ' done' : ''}">
+            <div class="quest-top">
+              <div>
+                <div class="quest-title">${m.title}</div>
+                <div class="quest-desc">${m.desc} &bull; +${m.rewardXp} XP</div>
+              </div>
+              <button type="button" class="quest-claim-btn" data-rw-daily="${m.id}" ${ready ? '' : 'disabled'}>
+                <span class="icon">${ICONS.coin}</span>
+                <span>${claimed ? 'Claimed' : ready ? `Claim +${m.rewardCoins}` : `+${m.rewardCoins}`}</span>
+              </button>
+            </div>
+            <div class="quest-bottom">
+              <div class="quest-progress-track"><div class="quest-progress-fill" style="width:${pct}%;"></div></div>
+              <div class="quest-progress-lbl">${prog}/${m.target}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const milestonesHtml = MILESTONE_QUESTS.map((q) => {
+        const prog = Math.min(q.target, storage.getQuestProgress(q));
+        const claimed = !!storage.data.claimedQuests[q.id];
+        const ready = !claimed && prog >= q.target;
+        const pct = Math.max(4, Math.min(100, Math.round((prog / Math.max(1, q.target)) * 100)));
+        return `
+          <div class="quest-card${ready ? ' ready' : ''}${claimed ? ' done' : ''}">
+            <div class="quest-top">
+              <div>
+                <div class="quest-title">${q.title}</div>
+                <div class="quest-desc">${q.desc}</div>
+              </div>
+              <button type="button" class="quest-claim-btn" data-rw-quest="${q.id}" ${ready ? '' : 'disabled'}>
+                <span class="icon">${ICONS.coin}</span>
+                <span>${claimed ? 'Claimed' : ready ? `Claim +${q.reward}` : `+${q.reward}`}</span>
+              </button>
+            </div>
+            <div class="quest-bottom">
+              <div class="quest-progress-track"><div class="quest-progress-fill" style="width:${pct}%;"></div></div>
+              <div class="quest-progress-lbl">${prog}/${q.target}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="home-section-label">DAILY MISSIONS</div>
+        <div class="upgrade-list">${dailyHtml}</div>
+        <div class="home-section-label">CAREER MILESTONES</div>
+        <div class="upgrade-list">${milestonesHtml}</div>
+      `;
+
+      bodyEl.querySelectorAll('[data-rw-daily]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = storage.claimDailyMission(btn.getAttribute('data-rw-daily'));
+          if (res) {
+            if (res.xpRes?.leveledUp) audio.playLevelUpRank();
+            else audio.playJackpot();
+            this.syncCoinsUI();
+            this.showToast(`Daily Mission: +${res.mission.rewardCoins} Coins & +${res.mission.rewardXp} XP!`);
+            this.renderRewardsPage();
+          }
+        });
+      });
+      bodyEl.querySelectorAll('[data-rw-quest]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const reward = storage.claimQuest(btn.getAttribute('data-rw-quest'));
+          if (reward > 0) {
+            audio.playJackpot();
+            this.syncCoinsUI();
+            this.showToast(`Quest Complete: +${reward} Coins!`);
+            this.renderRewardsPage();
+          }
+        });
+      });
+    } else if (this.rewardsHubTab === 'road') {
+      const totalStars = storage.getAllTotalStars();
+      const roadHtml = TROPHY_ROAD_MILESTONES.map((m) => {
+        const claimed = !!storage.data.claimedTrophyRoad[m.id];
+        const ready = !claimed && totalStars >= m.stars;
+        return `
+          <div class="trophy-card${ready ? ' ready' : ''}${claimed ? ' claimed' : ''}">
+            <div>
+              <div class="quest-title">${m.title} <span style="color:#FFC928;font-size:12px;">(${m.stars} Stars)</span></div>
+              <div class="quest-desc">+${m.coins} Coins &bull; +${m.xp} XP</div>
+            </div>
+            <button type="button" class="quest-claim-btn" data-rw-trophy="${m.id}" ${ready ? '' : 'disabled'}>
+              <span class="icon">${ICONS.coin}</span>
+              <span>${claimed ? 'Claimed' : ready ? `Claim +${m.coins}` : `${totalStars}/${m.stars}`}</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      const seasonHtml = SEASON_PASS_TIERS.map((tier) => {
+        const claimed = !!storage.data.claimedSeasonTiers[tier.id];
+        const ready = !claimed && totalStars >= tier.starsRequired;
+        return `
+          <div class="trophy-card${ready ? ' ready' : ''}${claimed ? ' claimed' : ''}">
+            <div>
+              <div class="quest-title" style="color:${tier.accent};">${tier.title} <span style="color:#FFC928;font-size:12px;">(${tier.starsRequired} Stars)</span></div>
+              <div class="quest-desc">+${tier.coins} Coins &bull; +${tier.xp} XP${tier.boosterId ? ' + Booster' : ''}</div>
+            </div>
+            <button type="button" class="quest-claim-btn" data-rw-season="${tier.id}" ${ready ? '' : 'disabled'}>
+              <span class="icon">${ICONS.coin}</span>
+              <span>${claimed ? 'Claimed' : ready ? `Claim +${tier.coins}` : `${totalStars}/${tier.starsRequired}`}</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="home-section-label">TROPHY ROAD MILESTONES (${totalStars} STARS)</div>
+        <div class="upgrade-list">${roadHtml}</div>
+        <div class="home-section-label">SEASON PASS TIERS (30 TIERS)</div>
+        <div class="upgrade-list">${seasonHtml}</div>
+      `;
+
+      bodyEl.querySelectorAll('[data-rw-trophy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = storage.claimTrophyMilestone(btn.getAttribute('data-rw-trophy'));
+          if (res) {
+            audio.playJackpot();
+            this.confetti.start();
+            this.syncCoinsUI();
+            this.showToast(`Claimed +${res.milestone.coins} Coins & +${res.milestone.xp} XP!`);
+            this.renderRewardsPage();
+          }
+        });
+      });
+      bodyEl.querySelectorAll('[data-rw-season]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = storage.claimSeasonTier(btn.getAttribute('data-rw-season'));
+          if (res) {
+            audio.playJackpot();
+            this.confetti.start();
+            this.syncCoinsUI();
+            this.showToast(`Tier ${res.tier.tier}: +${res.tier.coins} Coins & +${res.tier.xp} XP!`);
+            this.renderRewardsPage();
+          }
+        });
+      });
+    } else {
+      const summary = storage.getTotalUniqueArtifactsCount();
+      const bonuses = storage.getArtifactBonuses();
+      const worldsHtml = GAME_MODES.map((mode) => {
+        const info = storage.getUnlockedArtifactsForMode(mode.id);
+        const cards = info.list
+          .map((art) => {
+            const entry = storage.getArtifactEntry(art.id);
+            const owned = Boolean(entry && entry.count > 0);
+            const countTag = owned && entry.count > 1 ? ` x${entry.count}` : '';
+            return `
+              <button type="button" class="artifact-card ${owned ? 'unlocked' : 'locked'}" style="${owned ? `border-color:${art.hex}88;` : ''}" data-rw-art="${art.id}">
+                <span class="artifact-tier-tag" style="color:${art.hex};">${art.tier}${countTag}</span>
+                ${renderArtifactSvg(art, 36)}
+                <span class="artifact-card-name">${art.name}</span>
+                <span class="artifact-card-buff">+${art.coinBonusPct}% Coin / +${art.xpBonusPct}% XP</span>
+              </button>
+            `;
+          })
+          .join('');
+        return `
+          <div class="vault-world-block">
+            <div class="vault-world-head">
+              <span style="color:${mode.accent};">${mode.name}</span>
+              <span>${info.unlockedCount}/${info.totalCount} Relics</span>
+            </div>
+            <div class="vault-world-grid">${cards}</div>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `
+        <div class="vault-hero-banner">
+          <img class="vault-hero-img" src="img/artifacts-emblem.jpg" alt="Artifact Vault" />
+          <div style="min-width:0;">
+            <div style="font-size:13.5px;font-weight:900;color:#F5F8FF;">${summary.count} / ${summary.total} World Relics Collected</div>
+            <div style="font-size:11px;color:#A9B9DA;margin-top:2px;">Collect relics across all 14 worlds for permanent Coin &amp; XP multipliers.</div>
+            <div class="vault-bonus-pills">
+              <span class="vault-bonus-chip">+${bonuses.coinBonusPct}% Win Coins</span>
+              <span class="vault-bonus-chip">+${bonuses.xpBonusPct}% Rank XP</span>
+            </div>
+          </div>
+        </div>
+        ${worldsHtml}
+      `;
+
+      bodyEl.querySelectorAll('[data-rw-art]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audio.playTap();
+          const art = WORLD_ARTIFACTS.find((a) => a.id === btn.getAttribute('data-rw-art'));
+          if (!art) return;
+          const owned = storage.isArtifactUnlocked(art.id);
+          const worldName = getModeById(art.modeId).name;
+          this.showToast(owned ? `${art.name}: ${art.desc}` : `${art.name} — Win in ${worldName} to unlock!`);
+        });
+      });
+    }
+  }
+
+  async handleCoinOfferClaim(offerId) {
+    const offer = COIN_OFFERS.find((o) => o.id === offerId);
+    if (!offer) return;
+    if (offer.type === 'daily_free') {
+      const res = storage.claimFreeCoinDrop(offer.coins, offer.xp);
+      if (!res) {
+        audio.playInvalid();
+        this.showToast('Daily Vault already collected today!');
+        return;
+      }
+      audio.playJackpot();
+      this.confetti.start();
+      this.syncCoinsUI();
+      this.refreshActiveHubPage();
+      this.showToast(`Daily Vault: +${res.coins} Coins & +${res.xp} XP!`);
+      return;
+    }
+
+    audio.playTap();
+    const earned = await adsBridge.showRewarded();
+    if (!earned) {
+      this.showToast('Reward video not ready, try again');
+      return;
+    }
+    storage.addCoins(offer.coins);
+    storage.addXp(offer.xp);
+    let extraTxt = '';
+    if (offer.type === 'ad_mega') {
+      const randomBooster = SHOP_BOOSTERS[Math.floor(Math.random() * SHOP_BOOSTERS.length)];
+      if (randomBooster) {
+        storage.data.boosters[randomBooster.id] = Math.min(99, (storage.data.boosters[randomBooster.id] || 0) + 1);
+        storage.persist();
+        extraTxt = ` + ${randomBooster.name}`;
+      }
+    }
+    audio.playJackpot();
+    this.confetti.start();
+    this.syncCoinsUI();
+    this.refreshActiveHubPage();
+    this.showToast(`+${offer.coins} Coins & +${offer.xp} XP${extraTxt}!`);
+  }
+
+  // -------------------------
+  // LEADERBOARD PAGE
+  // -------------------------
+  renderLeaderboardPage() {
+    this.syncCoinsUI();
+    const tabsEl = $('lb-sub-tabs');
+    const bodyEl = $('leaderboard-body');
+    if (!tabsEl || !bodyEl) return;
+
+    const tabs = [
+      { id: 'global', label: 'Seasonal Ladder' },
+      { id: 'scores', label: 'My World Records' },
+    ];
+    tabsEl.innerHTML = tabs
+      .map(
+        (t) =>
+          `<button type="button" class="rewards-sub-tab${this.leaderboardTab === t.id ? ' active' : ''}" data-lb-tab="${t.id}">${t.label}</button>`
+      )
+      .join('');
+    tabsEl.querySelectorAll('[data-lb-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playTap();
+        this.leaderboardTab = btn.getAttribute('data-lb-tab') || 'global';
+        this.renderLeaderboardPage();
+      });
+    });
+
+    const prof = storage.getPlayerProfile();
+    const acc = prof.progress;
+    const playerScore = storage.getArcadeLeaderboardScore();
+    const playerStars = storage.getAllTotalStars();
+    const playerWins = storage.data.totalWins || 0;
+
+    const board = [
+      ...LEADERBOARD_RIVALS.map((r) => ({ ...r, isPlayer: false })),
+      {
+        id: 'player_self',
+        name: prof.name,
+        rank: acc.rank.title,
+        level: acc.accountLevel,
+        score: playerScore,
+        stars: playerStars,
+        wins: playerWins,
+        accent: prof.avatar.accent || '#00E5FF',
+        isPlayer: true,
+      },
+    ].sort((a, b) => b.score - a.score || b.stars - a.stars);
+
+    const playerPos = board.findIndex((e) => e.isPlayer) + 1;
+
+    const standingHtml = `
+      <div class="lb-standing-card">
+        <div class="lb-rank-circle">#${playerPos}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:15px;font-weight:900;color:#F5F8FF;">${prof.name} &bull; ${acc.rank.title} Lv.${acc.accountLevel}</div>
+          <div style="font-size:11.5px;color:#A9B9DA;margin-top:2px;">${playerStars} Stars &bull; ${playerWins} Wins &bull; ${storage.getCompletedLevelsCount()} Cleared</div>
+        </div>
+        <div class="lb-score-val">
+          <div>${playerScore.toLocaleString()}</div>
+          <div style="font-size:9.5px;color:#00E5FF;font-weight:800;">SCORE</div>
+        </div>
+      </div>
+    `;
+
+    if (this.leaderboardTab === 'global') {
+      const top3 = board.slice(0, 3);
+      const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
+      const podiumHtml = `
+        <div class="lb-podium">
+          ${podiumOrder
+            .map((entry) => {
+              const pos = board.indexOf(entry) + 1;
+              return `
+                <div class="lb-podium-slot${pos === 1 ? ' first' : ''}${entry.isPlayer ? ' is-player' : ''}">
+                  <span class="lb-podium-crown">#${pos}</span>
+                  <div style="font-size:12.5px;font-weight:900;color:${entry.accent};max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${entry.name}</div>
+                  <div style="font-size:10px;color:#A9B9DA;">${entry.rank}</div>
+                  <div style="font-size:13px;font-weight:900;color:#FFC928;">${entry.score.toLocaleString()}</div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+
+      const rowsHtml = board
+        .map((entry, idx) => {
+          const pos = idx + 1;
+          return `
+            <div class="lb-row-card${entry.isPlayer ? ' is-player' : ''}">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <span class="lb-pos-badge">${pos}</span>
+                <div style="min-width:0;">
+                  <div style="font-size:13.5px;font-weight:900;color:${entry.isPlayer ? '#00E5FF' : '#F5F8FF'};">${entry.name}${entry.isPlayer ? ' (YOU)' : ''}</div>
+                  <div style="font-size:11px;color:#A9B9DA;">${entry.rank} Lv.${entry.level} &bull; ${entry.stars} Stars &bull; ${entry.wins} Wins</div>
+                </div>
+              </div>
+              <div class="lb-score-val">
+                <div>${entry.score.toLocaleString()}</div>
+                <div style="font-size:9.5px;color:#A9B9DA;font-weight:700;">PTS</div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      bodyEl.innerHTML = `${standingHtml}${podiumHtml}<div class="lb-row-list">${rowsHtml}</div>`;
+    } else {
+      const worldRows = GAME_MODES.map((mode) => {
+        const best = storage.data.bestScores?.[mode.id] || 0;
+        const unlocked = storage.data.unlockedLevel?.[mode.id] || 1;
+        const maxLv = getMaxLevelForMode(mode.id);
+        const stars = storage.getTotalStars(mode.id);
+        const relics = storage.getUnlockedArtifactsForMode(mode.id);
+        return `
+          <div class="lb-row-card">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:14px;font-weight:900;color:${mode.accent};">${mode.name}</div>
+              <div style="font-size:11px;color:#A9B9DA;margin-top:2px;">Lv ${unlocked}/${maxLv} &bull; ${stars} Stars &bull; ${relics.unlockedCount}/${relics.totalCount} Relics</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="lb-score-val">
+                <div>${best > 0 ? best.toLocaleString() : '--'}</div>
+                <div style="font-size:9.5px;color:#A9B9DA;">BEST</div>
+              </div>
+              <button type="button" class="quest-claim-btn" data-lb-play="${mode.id}" style="min-height:48px;padding:6px 12px;">Play</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = `${standingHtml}<div class="lb-row-list">${worldRows}</div>`;
+      bodyEl.querySelectorAll('[data-lb-play]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const m = getModeById(btn.getAttribute('data-lb-play'));
+          this.openModeWorld(m);
+        });
+      });
+    }
+  }
+
+  // -------------------------
+  // ME / PROFILE HUB PAGE
+  // -------------------------
+  renderMePage() {
+    this.syncCoinsUI();
+    const bodyEl = $('me-body');
+    if (!bodyEl) return;
+
+    const prof = storage.getPlayerProfile();
+    const acc = prof.progress;
+    const totalStars = storage.getAllTotalStars();
+    const clearedLevels = storage.getCompletedLevelsCount();
+    const winRate = storage.getWinRatePct();
+    const earnedAch = storage.getEarnedAchievementsCount();
+    const playerCode = storage.getPlayerIdCode();
+    const s = storage.data.settings || {};
+
+    bodyEl.innerHTML = `
+      <div class="me-hero-card">
+        <div class="me-hero-top">
+          <div class="profile-avatar-lg" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
+            <span class="icon">${this.getAvatarSvg(prof.avatar.emblem)}</span>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:18px;font-weight:900;color:#F5F8FF;">${prof.name}</span>
+              <span class="rank-chip" style="border-color:${acc.rank.hex}88;color:${acc.rank.hex};">${acc.rank.title}</span>
+            </div>
+            <div class="me-id-pill">ID: ${playerCode} &bull; Account Lv.${acc.accountLevel}</div>
+          </div>
+          <button type="button" id="btn-me-edit" class="quest-claim-btn" style="min-height:48px;padding:6px 12px;">Edit</button>
+        </div>
+        <div class="tarakki-wrap" style="margin-top:12px;">
+          <div class="tarakki-label-row">
+            <span>Rank Progress</span>
+            <span>${acc.xp} / ${acc.needed} XP</span>
+          </div>
+          <div class="tarakki-track">
+            <div class="tarakki-fill" style="width:${Math.max(5, acc.pct)}%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="me-stats-grid">
+        <div class="me-stat-tile"><div class="me-stat-val">${storage.data.totalGamesPlayed || 0}</div><div class="me-stat-lbl">Played</div></div>
+        <div class="me-stat-tile"><div class="me-stat-val">${clearedLevels}</div><div class="me-stat-lbl">Cleared</div></div>
+        <div class="me-stat-tile"><div class="me-stat-val">${totalStars}</div><div class="me-stat-lbl">Stars</div></div>
+        <div class="me-stat-tile"><div class="me-stat-val">${earnedAch}/${ACHIEVEMENTS_LIST.length}</div><div class="me-stat-lbl">Badges</div></div>
+        <div class="me-stat-tile"><div class="me-stat-val">${winRate}%</div><div class="me-stat-lbl">Win Rate</div></div>
+      </div>
+
+      <div class="home-section-label">CAREER &amp; VAULT</div>
+      <div class="me-menu-list" style="margin-bottom:14px;">
+        <button type="button" class="me-menu-row" id="btn-me-achievements">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.medal}</span></span>
+            <span>
+              <div class="me-menu-title">My Achievements</div>
+              <div class="me-menu-sub">${earnedAch} of ${ACHIEVEMENTS_LIST.length} career badges earned</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-history">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.history}</span></span>
+            <span>
+              <div class="me-menu-title">Game History &amp; Best Scores</div>
+              <div class="me-menu-sub">World records across all 14 worlds</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-inventory">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.bag}</span></span>
+            <span>
+              <div class="me-menu-title">Inventory &amp; 42 Relics</div>
+              <div class="me-menu-sub">${storage.getTotalUniqueArtifactsCount().count}/42 Relics &bull; Skins &amp; Boosters</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-rewards">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.gift}</span></span>
+            <span>
+              <div class="me-menu-title">My Rewards</div>
+              <div class="me-menu-sub">Streaks, free drops &amp; Trophy Road</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-leaderboard">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.leaderboard}</span></span>
+            <span>
+              <div class="me-menu-title">Leaderboard</div>
+              <div class="me-menu-sub">Score ${storage.getArcadeLeaderboardScore().toLocaleString()} pts</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+      </div>
+
+      <div class="home-section-label">CONTROLS &amp; SYSTEM</div>
+      <div class="me-menu-list">
+        <button type="button" class="me-menu-row" id="btn-me-toggle-sound">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.volume}</span></span>
+            <span>
+              <div class="me-menu-title">Sound Effects</div>
+              <div class="me-menu-sub">Arcade hits, pops &amp; win chimes</div>
+            </span>
+          </span>
+          <span class="toggle-switch ${s.sound ? 'on' : ''}"></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-toggle-music">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.music}</span></span>
+            <span>
+              <div class="me-menu-title">Ambient Music</div>
+              <div class="me-menu-sub">Synth arcade soundtrack</div>
+            </span>
+          </span>
+          <span class="toggle-switch ${s.music ? 'on' : ''}"></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-language">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.globe}</span></span>
+            <span>
+              <div class="me-menu-title">Language</div>
+              <div class="me-menu-sub">Display locale preference</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span>${s.language || 'English'}</span><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-help">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.help}</span></span>
+            <span>
+              <div class="me-menu-title">Help &amp; Game Guides</div>
+              <div class="me-menu-sub">Rules &amp; tips for all 14 games</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-privacy">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.shield}</span></span>
+            <span>
+              <div class="me-menu-title">Privacy Policy</div>
+              <div class="me-menu-sub">Offline-first local storage guarantee</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+
+        <button type="button" class="me-menu-row" id="btn-me-settings">
+          <span class="me-menu-left">
+            <span class="me-menu-icon"><span class="icon">${ICONS.gear}</span></span>
+            <span>
+              <div class="me-menu-title">Settings &amp; Save Backup</div>
+              <div class="me-menu-sub">Graphics, FPS, GitHub APK &amp; JSON export</div>
+            </span>
+          </span>
+          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
+        </button>
+      </div>
+    `;
+
+    $('btn-me-edit').addEventListener('click', () => {
+      audio.playTap();
+      this.openProfileModal('profile');
+    });
+    $('btn-me-achievements').addEventListener('click', () => {
+      audio.playTap();
+      this.openProfileModal('stats');
+    });
+    $('btn-me-history').addEventListener('click', () => {
+      audio.playTap();
+      this.leaderboardTab = 'scores';
+      this.navigateTo('leaderboard');
+    });
+    $('btn-me-inventory').addEventListener('click', () => {
+      audio.playTap();
+      this.openInventoryModal();
+    });
+    $('btn-me-rewards').addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo('rewards');
+    });
+    $('btn-me-leaderboard').addEventListener('click', () => {
+      audio.playTap();
+      this.leaderboardTab = 'global';
+      this.navigateTo('leaderboard');
+    });
+    $('btn-me-toggle-sound').addEventListener('click', () => {
+      const next = !storage.data.settings.sound;
+      storage.updateSetting('sound', next);
+      $('btn-me-toggle-sound').querySelector('.toggle-switch').classList.toggle('on', next);
+      audio.playTap();
+    });
+    $('btn-me-toggle-music').addEventListener('click', () => {
+      const next = !storage.data.settings.music;
+      storage.updateSetting('music', next);
+      $('btn-me-toggle-music').querySelector('.toggle-switch').classList.toggle('on', next);
+      audio.playTap();
+      audio.syncMusic();
+    });
+    $('btn-me-language').addEventListener('click', () => {
+      audio.playTap();
+      this.openLanguageModal();
+    });
+    $('btn-me-help').addEventListener('click', () => {
+      audio.playTap();
+      this.openHelpGuidesModal();
+    });
+    $('btn-me-privacy').addEventListener('click', () => {
+      audio.playTap();
+      this.privacyReturnTo = 'me';
+      this.openPrivacyModal();
+    });
+    $('btn-me-settings').addEventListener('click', () => {
+      audio.playTap();
+      this.openSettingsModal();
+    });
+  }
+
+  openInventoryModal() {
+    const ownedSkins = Object.values(storage.data.unlockedSkins || {}).filter(Boolean).length;
+    const totalSkins = GAME_MODES.reduce((sum, m) => sum + m.skins.length, 0);
+    const ownedFrames = Object.values(storage.data.unlockedFrames || {}).filter(Boolean).length;
+    const ownedTrails = Object.values(storage.data.unlockedTrails || {}).filter(Boolean).length;
+    const artSummary = storage.getTotalUniqueArtifactsCount();
+    const boosters = storage.data.boosters || {};
+    const upgradeLevels = Object.values(storage.data.upgrades || {}).reduce((a, b) => a + b, 0);
+
+    this.openModal(
+      'inventory',
+      `
+      <button id="btn-inv-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">My Inventory</h2>
+      <p class="modal-sub">Owned skins, active boosters, upgrades, and collected world relics.</p>
+      <div class="profile-stats-grid" style="margin-bottom:14px;">
+        <div class="profile-stat-tile"><div class="profile-stat-val">${ownedSkins}/${totalSkins}</div><div class="profile-stat-lbl">Skins</div></div>
+        <div class="profile-stat-tile"><div class="profile-stat-val">${artSummary.count}/${artSummary.total}</div><div class="profile-stat-lbl">Relics</div></div>
+        <div class="profile-stat-tile"><div class="profile-stat-val">${upgradeLevels}</div><div class="profile-stat-lbl">Upgrade Lvs</div></div>
+        <div class="profile-stat-tile"><div class="profile-stat-val">${ownedFrames}/${PROFILE_FRAMES.length}</div><div class="profile-stat-lbl">Frames</div></div>
+        <div class="profile-stat-tile"><div class="profile-stat-val">${ownedTrails}/${TRAIL_EFFECTS.length}</div><div class="profile-stat-lbl">Trails</div></div>
+        <div class="profile-stat-tile"><div class="profile-stat-val">${(boosters.doubleXp || 0) + (boosters.coinMult || 0) + (boosters.dmgBoost || 0)}</div><div class="profile-stat-lbl">Boosters</div></div>
+      </div>
+      <div class="modal-stack">
+        <button id="btn-inv-relics" type="button" class="btn-primary">Open 42 Relic Vault</button>
+        <button id="btn-inv-shop" type="button" class="btn-secondary">Open Power-Up Shop</button>
+      </div>
+      `
+    );
+
+    $('btn-inv-close').addEventListener('click', () => this.closeModal());
+    $('btn-inv-relics').addEventListener('click', () => {
+      audio.playTap();
+      this.openArtifactsModal('all');
+    });
+    $('btn-inv-shop').addEventListener('click', () => {
+      audio.playTap();
+      this.openShopModal('upgrades');
+    });
+  }
+
+  openLanguageModal() {
+    const current = storage.data.settings?.language || 'English';
+    this.openModal(
+      'language',
+      `
+      <button id="btn-lang-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Language Preference</h2>
+      <p class="modal-sub">Select your preferred region and language label.</p>
+      <div class="shop-scroll">
+        <div class="upgrade-list">
+          ${SUPPORTED_LANGUAGES.map((lang) => {
+            const active = lang.id === current;
+            return `
+              <button type="button" class="upgrade-card" data-pick-lang="${lang.id}" style="width:100%;text-align:left;${active ? 'border-color:#00E5FF;background:rgba(0,229,255,0.14);' : ''}">
+                <div class="upgrade-info">
+                  <div class="upgrade-name">${lang.label}</div>
+                  <div class="upgrade-desc">${lang.region}</div>
+                </div>
+                <span class="rank-chip" style="border-color:${active ? '#00E5FF' : 'rgba(255,255,255,0.2)'};color:${active ? '#00E5FF' : '#A9B9DA'};">${active ? 'ACTIVE' : 'SELECT'}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <button id="btn-lang-done" type="button" class="btn-secondary">Close</button>
+      `
+    );
+
+    $('btn-lang-close').addEventListener('click', () => this.closeModal());
+    $('btn-lang-done').addEventListener('click', () => this.closeModal());
+    document.querySelectorAll('[data-pick-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const picked = btn.getAttribute('data-pick-lang');
+        storage.updateSetting('language', picked);
+        audio.playCoin();
+        this.closeModal();
+        this.refreshActiveHubPage();
+        this.showToast(`Language set to ${picked}`);
+      });
+    });
+  }
+
+  openHelpGuidesModal() {
+    const cardsHtml = GAME_MODES.map((m) => {
+      const guide = GAME_TUTORIALS[m.id] || GAME_TUTORIALS.default;
+      const tip = (guide.steps && guide.steps[0]) || m.subtitle;
+      return `
+        <div class="upgrade-card">
+          <div class="upgrade-info">
+            <div class="upgrade-name" style="color:${m.accent};">${m.name}</div>
+            <div class="upgrade-desc">${tip}</div>
+          </div>
+          <button type="button" class="quest-claim-btn" data-guide-play="${m.id}" style="min-height:48px;padding:6px 12px;">Play</button>
+        </div>
+      `;
+    }).join('');
+
+    this.openModal(
+      'help-guides',
+      `
+      <button id="btn-help-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Game Guides</h2>
+      <p class="modal-sub">Quick tips for all ${GAME_MODES.length} Cube Master worlds.</p>
+      <div class="shop-scroll"><div class="upgrade-list">${cardsHtml}</div></div>
+      <button id="btn-help-done" type="button" class="btn-secondary">Close</button>
+      `
+    );
+
+    $('btn-help-close').addEventListener('click', () => this.closeModal());
+    $('btn-help-done').addEventListener('click', () => this.closeModal());
+    document.querySelectorAll('[data-guide-play]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = getModeById(btn.getAttribute('data-guide-play'));
+        this.closeModal();
+        this.openModeWorld(m);
+      });
+    });
   }
 
   // -------------------------
@@ -6360,19 +7535,7 @@ class ColorSortManiaApp {
   }
 
   openProfileModal(activeTab = 'profile') {
-    const getAvatarSvg = (emblem) =>
-      emblem === 'crown'
-        ? ICONS.crown
-        : emblem === 'bolt'
-        ? ICONS.bolt
-        : emblem === 'crosshair'
-        ? ICONS.crosshair
-        : emblem === 'arrow'
-        ? ICONS.arrowRight
-        : emblem === 'star'
-        ? ICONS.star
-        : ICONS.user;
-
+    const profAvatarSvg = (emblem) => this.getAvatarSvg(emblem);
     const renderProfile = (tab) => {
       const prof = storage.getPlayerProfile();
       const acc = prof.progress;
@@ -6387,7 +7550,7 @@ class ColorSortManiaApp {
           return `
             <button type="button" class="avatar-pick-btn${sel ? ' selected' : ''}" data-pick-avatar="${av.id}">
               <span class="home-profile-avatar" style="background:linear-gradient(135deg,${av.accent},${av.secondary});border-color:${prof.frame.accent};">
-                <span class="icon">${getAvatarSvg(av.emblem)}</span>
+                <span class="icon">${profAvatarSvg(av.emblem)}</span>
               </span>
               <span>${av.name}</span>
             </button>
@@ -6469,7 +7632,7 @@ class ColorSortManiaApp {
         <button id="btn-prof-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
         <div class="profile-hero-box">
           <div class="profile-avatar-lg" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
-            <span class="icon">${getAvatarSvg(prof.avatar.emblem)}</span>
+            <span class="icon">${profAvatarSvg(prof.avatar.emblem)}</span>
           </div>
           <div style="min-width:0;flex:1;">
             <div style="font-size:17px;font-weight:900;color:#FFF;">${prof.name}</div>
@@ -6502,6 +7665,7 @@ class ColorSortManiaApp {
           const nameVal = $('input-player-name').value;
           storage.updateProfile(nameVal, storage.data.avatarId);
           this.syncProfilePill();
+          this.refreshActiveHubPage();
           this.showToast('Profile name updated!');
           renderProfile('profile');
         });
@@ -6513,6 +7677,7 @@ class ColorSortManiaApp {
           const avId = btn.getAttribute('data-pick-avatar');
           storage.updateProfile(storage.data.playerName, avId);
           this.syncProfilePill();
+          this.refreshActiveHubPage();
           renderProfile('profile');
         });
       });
@@ -6525,6 +7690,7 @@ class ColorSortManiaApp {
             audio.playCoin();
             this.syncCoinsUI();
             this.syncProfilePill();
+            this.refreshActiveHubPage();
             this.showToast(res.action === 'unlocked' ? `${res.frame.name} unlocked!` : `${res.frame.name} equipped!`);
             renderProfile('profile');
           } else {
@@ -6611,7 +7777,7 @@ class ColorSortManiaApp {
         `
         <button id="btn-quests-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
         <h2 class="modal-title">Missions &amp; Quests</h2>
-        <p class="modal-sub">Complete daily goals and career milestones across all 15 worlds.</p>
+        <p class="modal-sub">Complete daily goals and career milestones across all 14 worlds.</p>
         <div class="modal-tabs">
           <button type="button" class="modal-tab-btn${tab === 'daily' ? ' active' : ''}" data-qtab="daily">Daily Missions</button>
           <button type="button" class="modal-tab-btn${tab === 'milestones' ? ' active' : ''}" data-qtab="milestones">Milestones</button>
@@ -6758,8 +7924,34 @@ class ColorSortManiaApp {
         `;
       }).join('');
 
+      const canFreeDrop = storage.canClaimFreeCoinDrop();
+      const adsOn = adsBridge.isAdsEnabled();
+      const offersHtml = COIN_OFFERS.map((offer) => {
+        const isDailyVault = offer.type === 'daily_free';
+        const locked = isDailyVault && !canFreeDrop;
+        const disabled = locked || (!isDailyVault && !adsOn);
+        return `
+          <div class="coin-offer-card" style="--offer-accent:${offer.accent};">
+            <div style="min-width:0;flex:1;">
+              <span class="coin-offer-tag" style="color:${offer.accent};border:1px solid ${offer.accent}55;">${offer.tag}</span>
+              <div class="upgrade-name">${offer.title}</div>
+              <div class="upgrade-desc">${offer.desc} (+${offer.xp} XP)</div>
+            </div>
+            <button type="button" class="quest-claim-btn" data-shop-offer="${offer.id}" ${disabled ? 'disabled' : ''}>
+              <span class="icon">${isDailyVault ? ICONS.gift : ICONS.adTv}</span>
+              <span>${locked ? 'Claimed' : `+${offer.coins}`}</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+
       let scrollHtml = '';
-      if (tab === 'upgrades') {
+      if (tab === 'offers') {
+        scrollHtml = `
+          <div class="shop-section-title">Free Coin Vault &amp; Supply Drops</div>
+          <div class="coin-offer-list">${offersHtml}</div>
+        `;
+      } else if (tab === 'upgrades') {
         scrollHtml = `
           <div class="shop-section-title">Permanent Upgrades</div>
           <div class="upgrade-list">${upgradesHtml}</div>
@@ -6782,12 +7974,13 @@ class ColorSortManiaApp {
         'shop',
         `
         <button id="btn-shop-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
-        <h2 class="modal-title">Power-Up Shop</h2>
+        <h2 class="modal-title">Arcade Shop</h2>
         <div class="win-xp-pill" style="margin-bottom:10px;">
           <span class="icon" style="width:14px;height:14px;">${ICONS.coin}</span>
           <span>Balance: ${storage.data.coins} Coins</span>
         </div>
         <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn${tab === 'offers' ? ' active' : ''}" data-shop-tab="offers">Coins</button>
           <button type="button" class="modal-tab-btn${tab === 'upgrades' ? ' active' : ''}" data-shop-tab="upgrades">Boosts</button>
           <button type="button" class="modal-tab-btn${tab === 'trails' ? ' active' : ''}" data-shop-tab="trails">Trails</button>
           <button type="button" class="modal-tab-btn${tab === 'chests' ? ' active' : ''}" data-shop-tab="chests">Chests</button>
@@ -6807,6 +8000,13 @@ class ColorSortManiaApp {
         });
       });
 
+      document.querySelectorAll('[data-shop-offer]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await this.handleCoinOfferClaim(btn.getAttribute('data-shop-offer'));
+          if (this.modalOpen === 'shop') renderShop('offers');
+        });
+      });
+
       document.querySelectorAll('[data-buy-upgrade]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const upId = btn.getAttribute('data-buy-upgrade');
@@ -6814,6 +8014,7 @@ class ColorSortManiaApp {
           if (res.ok) {
             audio.playPowerUp();
             this.syncCoinsUI();
+            this.refreshActiveHubPage();
             this.showToast(`Upgraded to Lv.${res.newLevel}!`);
             renderShop('upgrades');
           } else {
@@ -6830,6 +8031,7 @@ class ColorSortManiaApp {
           if (res.ok) {
             audio.playPowerUp();
             this.syncCoinsUI();
+            this.refreshActiveHubPage();
             this.showToast(`${res.booster.name} ready (x${res.count})!`);
             renderShop('upgrades');
           } else {
@@ -6847,6 +8049,7 @@ class ColorSortManiaApp {
             audio.playCoin();
             this.syncCoinsUI();
             this.applyRuntimePreferences();
+            this.refreshActiveHubPage();
             this.showToast(res.action === 'unlocked' ? `${res.trail.name} unlocked!` : `${res.trail.name} equipped!`);
             renderShop('trails');
           } else {
@@ -6862,6 +8065,7 @@ class ColorSortManiaApp {
           const res = storage.openShopChest(chestId);
           if (res.ok) {
             this.syncCoinsUI();
+            this.refreshActiveHubPage();
             audio.playChestOpen();
             this.confetti.start();
             this.openChestResultModal(res);
@@ -7248,7 +8452,7 @@ class ColorSortManiaApp {
           <img class="vault-hero-img" src="img/artifacts-emblem.jpg" alt="Artifact Vault" />
           <div style="min-width:0;">
             <div style="font-size:13.5px;font-weight:900;color:#FFFFFF;">${summary.count} / ${summary.total} World Relics Collected</div>
-            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 15 games.</div>
+            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 14 games.</div>
             <div class="vault-bonus-pills">
               <span class="vault-bonus-chip">+${bonuses.coinBonusPct}% Win Coins</span>
               <span class="vault-bonus-chip">+${bonuses.xpBonusPct}% Rank XP</span>
@@ -7571,6 +8775,7 @@ class ColorSortManiaApp {
 
     $('btn-privacy').addEventListener('click', () => {
       audio.playTap();
+      this.privacyReturnTo = 'settings';
       this.openPrivacyModal();
     });
 
@@ -7605,7 +8810,7 @@ class ColorSortManiaApp {
         this.applyRuntimePreferences();
         this.syncCoinsUI();
         this.syncProfilePill();
-        this.renderHome();
+        this.refreshActiveHubPage();
         this.closeModal();
         this.showToast('Save backup restored!');
       } else {
@@ -7616,6 +8821,7 @@ class ColorSortManiaApp {
   }
 
   openPrivacyModal() {
+    const returnToMe = this.privacyReturnTo === 'me';
     this.openModal(
       'privacy',
       `
@@ -7633,12 +8839,13 @@ class ColorSortManiaApp {
         </div>
       </div>
       <div class="modal-stack">
-        <button id="btn-priv-back" type="button" class="btn-primary">Back to Settings</button>
+        <button id="btn-priv-back" type="button" class="btn-primary">${returnToMe ? 'Back to Profile' : 'Back to Settings'}</button>
       </div>
       `
     );
-    $('btn-priv-close').addEventListener('click', () => this.openSettingsModal());
-    $('btn-priv-back').addEventListener('click', () => this.openSettingsModal());
+    const goBack = () => (returnToMe ? this.closeModal() : this.openSettingsModal());
+    $('btn-priv-close').addEventListener('click', goBack);
+    $('btn-priv-back').addEventListener('click', goBack);
   }
 
   openResetConfirmModal() {
@@ -7695,9 +8902,9 @@ class ColorSortManiaApp {
     this.totalTimeSec += dt;
 
     try {
-      // Animate visible mini previews on Home / Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
+      // Animate visible mini previews on Home / Games / Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
       if (
-        (this.currentScreen === 'home' || this.currentScreen === 'skins') &&
+        (this.currentScreen === 'home' || this.currentScreen === 'games' || this.currentScreen === 'skins') &&
         this.previewCanvases.length > 0
       ) {
         this.previewAccum += dt > 0 ? dt : 0.016;

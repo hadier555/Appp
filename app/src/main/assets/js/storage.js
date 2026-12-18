@@ -69,7 +69,10 @@ function createDefaultSave() {
       showFps: true,
       reducedMotion: false,
       graphicsQuality: 'high',
+      language: 'English',
     },
+    playerIdCode: null,
+    lastFreeCoinDropDate: null,
     lastDailyDate: null,
     dailyStreak: 0,
     lastSpinDate: null,
@@ -171,6 +174,14 @@ export function sanitizeSave(raw) {
 
   if (typeof raw.lastDailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastDailyDate)) {
     save.lastDailyDate = raw.lastDailyDate;
+  }
+  if (typeof raw.lastFreeCoinDropDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastFreeCoinDropDate)) {
+    save.lastFreeCoinDropDate = raw.lastFreeCoinDropDate;
+  }
+  if (typeof raw.playerIdCode === 'string' && /^[A-Z0-9]{6,10}$/.test(raw.playerIdCode)) {
+    save.playerIdCode = raw.playerIdCode;
+  } else {
+    save.playerIdCode = 'CM' + Math.random().toString(36).slice(2, 8).toUpperCase();
   }
   if (typeof raw.lastMode === 'string' && GAME_MODES.some((m) => m.id === raw.lastMode)) {
     save.lastMode = raw.lastMode;
@@ -296,6 +307,9 @@ export function sanitizeSave(raw) {
     save.settings.showFps = typeof raw.settings.showFps === 'boolean' ? raw.settings.showFps : def.settings.showFps;
     save.settings.reducedMotion = typeof raw.settings.reducedMotion === 'boolean' ? raw.settings.reducedMotion : def.settings.reducedMotion;
     save.settings.graphicsQuality = raw.settings.graphicsQuality === 'balanced' ? 'balanced' : 'high';
+    if (typeof raw.settings.language === 'string' && raw.settings.language.trim()) {
+      save.settings.language = raw.settings.language.trim().slice(0, 24);
+    }
   }
 
   if (raw.unlockedSkins && typeof raw.unlockedSkins === 'object') {
@@ -436,6 +450,21 @@ class StorageManager {
     this.data.totalCoinsEarned = (this.data.totalCoinsEarned || 0) + amount;
     this.persist();
     return amount;
+  }
+
+  canClaimFreeCoinDrop() {
+    return this.data.lastFreeCoinDropDate !== this.getTodayDateString();
+  }
+
+  claimFreeCoinDrop(coins = 120, xp = 35) {
+    if (!this.canClaimFreeCoinDrop()) return null;
+    this.data.lastFreeCoinDropDate = this.getTodayDateString();
+    const gain = Math.max(10, Math.floor(coins));
+    this.data.coins += gain;
+    this.data.totalCoinsEarned = (this.data.totalCoinsEarned || 0) + gain;
+    const xpRes = this.addXp(xp);
+    this.persist();
+    return { coins: gain, xp, xpRes };
   }
 
   canFreeSpin() {
@@ -1091,10 +1120,54 @@ class StorageManager {
     if (!(key in this.data.settings)) return;
     if (key === 'graphicsQuality') {
       this.data.settings.graphicsQuality = value === 'balanced' ? 'balanced' : 'high';
+    } else if (key === 'language') {
+      this.data.settings.language = String(value || 'English').trim().slice(0, 24) || 'English';
     } else {
       this.data.settings[key] = Boolean(value);
     }
     this.persist();
+  }
+
+  getPlayerIdCode() {
+    if (!this.data.playerIdCode || !/^[A-Z0-9]{6,10}$/.test(this.data.playerIdCode)) {
+      this.data.playerIdCode = 'CM' + Math.random().toString(36).slice(2, 8).toUpperCase();
+      this.persist();
+    }
+    return this.data.playerIdCode;
+  }
+
+  getCompletedLevelsCount() {
+    let total = 0;
+    for (const m of GAME_MODES) {
+      total += Math.max(0, (this.data.unlockedLevel[m.id] || 1) - 1);
+    }
+    return total;
+  }
+
+  getWinRatePct() {
+    const played = this.data.totalGamesPlayed || 0;
+    const wins = this.data.totalWins || 0;
+    if (played <= 0) return wins > 0 ? 100 : 0;
+    return Math.max(0, Math.min(100, Math.round((wins / played) * 100)));
+  }
+
+  getEarnedAchievementsCount() {
+    let count = 0;
+    for (const ach of ACHIEVEMENTS_LIST) {
+      if (this.getAchievementProgress(ach) >= ach.target) count++;
+    }
+    return count;
+  }
+
+  getArcadeLeaderboardScore() {
+    const stars = this.getAllTotalStars();
+    const cleared = this.getCompletedLevelsCount();
+    const wins = this.data.totalWins || 0;
+    const bestSum = Object.values(this.data.bestScores || {}).reduce(
+      (acc, v) => acc + (typeof v === 'number' && Number.isFinite(v) ? v : 0),
+      0
+    );
+    return stars * 25 + cleared * 15 + wins * 30 + Math.floor(bestSum / 10);
   }
 
   markTutorialSeen(modeId) {

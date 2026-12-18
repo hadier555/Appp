@@ -16,6 +16,14 @@
       <div class="bg-blob b2"></div>
       <div class="bg-blob b3"></div>
     </div>
+    <div class="bg-particles" aria-hidden="true">
+      <div class="bg-particle p1"></div>
+      <div class="bg-particle p2"></div>
+      <div class="bg-particle p3"></div>
+      <div class="bg-particle p4"></div>
+      <div class="bg-particle p5"></div>
+      <div class="bg-particle p6"></div>
+    </div>
 
     <!-- 1. SPLASH SCREEN -->
     <section id="screen-splash" class="screen splash-screen active" aria-label="Splash">
@@ -24,10 +32,13 @@
       </div>
       <h1 class="splash-title">Cube<br />Master</h1>
       <div class="splash-sub">14 Worlds &bull; Hyper 3D Arcade &amp; Arena</div>
+      <div class="splash-progress-wrap" aria-hidden="true">
+        <div class="splash-progress-fill"></div>
+      </div>
     </section>
 
     <!-- 2. HOME SCREEN -->
-    <section id="screen-home" class="screen" aria-label="Home">
+    <section id="screen-home" class="screen has-bottom-nav" aria-label="Home">
       <div class="screen-inner">
         <header class="top-bar home-top-bar">
           <button id="btn-open-profile" type="button" class="home-profile-btn" aria-label="Player Profile"></button>
@@ -36,10 +47,10 @@
               <span class="badge-dot" id="daily-dot" style="display:none;"></span>
             </button>
             <button id="btn-settings" type="button" class="icon-btn home-util-btn" aria-label="Settings"></button>
-            <div class="coin-pill home-coin-pill" aria-label="Coins">
+            <button id="btn-home-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Coins and Offers">
               <span class="icon" id="home-coin-icon"></span>
               <span id="home-coins">0</span>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -61,7 +72,7 @@
 
         <button id="btn-home-play" type="button" class="btn-primary home-play-btn"></button>
 
-        <div id="rewards-strip" class="rewards-strip" aria-label="Rewards &amp; Artifacts Hub">
+        <div id="rewards-strip" class="rewards-strip" aria-label="Quick Arcade Navigation">
           <button id="btn-open-shop" type="button" class="reward-hub-btn shop" aria-label="Upgrade Shop"></button>
           <button id="btn-open-artifacts" type="button" class="reward-hub-btn artifacts" aria-label="Artifacts Vault">
             <span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/42</span>
@@ -78,6 +89,7 @@
           <button id="btn-open-quests" type="button" class="reward-hub-btn quests" aria-label="Milestone Quests">
             <span class="reward-hub-badge" id="quests-badge" style="display:none;">0</span>
           </button>
+          <button id="btn-open-leaderboard" type="button" class="reward-hub-btn ranks" aria-label="Leaderboard"></button>
         </div>
 
         <div class="home-scroll">
@@ -86,6 +98,97 @@
           <div class="home-section-label">ALL ARENA &amp; SORT WORLDS</div>
           <div id="home-mode-grid" class="mode-grid"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- 2B. GAMES CATALOG SCREEN -->
+    <section id="screen-games" class="screen has-bottom-nav" aria-label="Games Catalog">
+      <div class="screen-inner">
+        <header class="hub-header">
+          <div class="hub-title-wrap">
+            <h2 class="hub-title">Arcade Games <span class="hub-count-pill" id="games-count-pill">14</span></h2>
+            <div class="hub-subtitle">Search, filter &amp; jump into any 3D world</div>
+          </div>
+          <button id="btn-games-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Coins and Offers">
+            <span class="icon" id="games-coin-icon"></span>
+            <span id="games-coins">0</span>
+          </button>
+        </header>
+
+        <div class="games-search-wrap">
+          <span class="games-search-icon" id="games-search-icon" aria-hidden="true"></span>
+          <input
+            id="games-search-input"
+            type="search"
+            class="games-search-input"
+            placeholder="Search games (Snake, Gun, Ludo, Sort...)"
+            autocomplete="off"
+          />
+          <button id="btn-games-search-clear" type="button" class="games-search-clear" aria-label="Clear search" style="display:none;"></button>
+        </div>
+
+        <div id="games-category-bar" class="games-cat-bar" role="tablist" aria-label="Game categories"></div>
+
+        <div class="hub-scroll">
+          <div id="games-catalog-grid" class="games-catalog-grid"></div>
+          <div id="games-empty-state" class="games-empty-state" style="display:none;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2C. REWARDS & SHOP HUB SCREEN -->
+    <section id="screen-rewards" class="screen has-bottom-nav" aria-label="Rewards Hub">
+      <div class="screen-inner">
+        <header class="hub-header">
+          <div class="hub-title-wrap">
+            <h2 class="hub-title">Rewards &amp; Vault</h2>
+            <div class="hub-subtitle">Streaks, free drops, missions &amp; relics</div>
+          </div>
+          <button id="btn-rewards-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Open Shop">
+            <span class="icon" id="rewards-coin-icon"></span>
+            <span id="rewards-coins">0</span>
+          </button>
+        </header>
+
+        <div id="rewards-sub-tabs" class="rewards-sub-tabs" role="tablist" aria-label="Rewards sections"></div>
+        <div id="rewards-body" class="hub-scroll"></div>
+      </div>
+    </section>
+
+    <!-- 2D. LEADERBOARD SCREEN -->
+    <section id="screen-leaderboard" class="screen has-bottom-nav" aria-label="Leaderboard">
+      <div class="screen-inner">
+        <header class="hub-header">
+          <div class="hub-title-wrap">
+            <h2 class="hub-title">Leaderboard</h2>
+            <div class="hub-subtitle">Seasonal ladder &amp; personal world records</div>
+          </div>
+          <button id="btn-lb-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Coins">
+            <span class="icon" id="lb-coin-icon"></span>
+            <span id="lb-coins">0</span>
+          </button>
+        </header>
+
+        <div id="lb-sub-tabs" class="rewards-sub-tabs" role="tablist" aria-label="Leaderboard views"></div>
+        <div id="leaderboard-body" class="hub-scroll"></div>
+      </div>
+    </section>
+
+    <!-- 2E. PLAYER PROFILE / ME SCREEN -->
+    <section id="screen-me" class="screen has-bottom-nav" aria-label="Player Profile Hub">
+      <div class="screen-inner">
+        <header class="hub-header">
+          <div class="hub-title-wrap">
+            <h2 class="hub-title">Player Hub</h2>
+            <div class="hub-subtitle">Identity, career stats &amp; preferences</div>
+          </div>
+          <button id="btn-me-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Open Shop">
+            <span class="icon" id="me-coin-icon"></span>
+            <span id="me-coins">0</span>
+          </button>
+        </header>
+
+        <div id="me-body" class="hub-scroll"></div>
       </div>
     </section>
 
@@ -178,6 +281,15 @@
         </footer>
       </div>
     </section>
+
+    <!-- FIXED BOTTOM HUB NAVIGATION -->
+    <nav id="bottom-nav" class="bottom-nav hidden" aria-label="Primary Navigation">
+      <button type="button" class="bottom-nav-btn active" data-nav="home" aria-label="Home"></button>
+      <button type="button" class="bottom-nav-btn" data-nav="games" aria-label="Games"></button>
+      <button type="button" class="bottom-nav-btn" data-nav="rewards" aria-label="Rewards"></button>
+      <button type="button" class="bottom-nav-btn" data-nav="leaderboard" aria-label="Leaderboard"></button>
+      <button type="button" class="bottom-nav-btn" data-nav="me" aria-label="Me"></button>
+    </nav>
   </div>
 
   <canvas id="confetti-canvas" style="display:none;"></canvas>
