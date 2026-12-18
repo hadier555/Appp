@@ -1,4 +1,4 @@
-// 60 FPS Shoot the Box: Gun Game Simulation Engine (Rewritten Side-View Left-to-Right, Zero-Crash Queue Physics)
+// 60 FPS Gun Monsters Simulation Engine (Side-View Left-to-Right, 3-Wave Progression: Minions -> Scary Nightmare Monsters -> Mega Boss)
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -11,15 +11,121 @@ function mulberry32(seed) {
   };
 }
 
-export const GUN_CRATE_TYPES = {
-  wood: { name: 'Supply Crate', hex: '#EA7A14', light: '#FFD480', dark: '#7C3200', border: '#FFB84D' },
-  steel: { name: 'Armored Box', hex: '#4B6B94', light: '#B8D4F5', dark: '#1A2D4A', border: '#FFC800' },
-  starvault: { name: 'Star Vault', hex: '#7C3AED', light: '#C4B5FD', dark: '#3B0764', border: '#38BDF8' },
-  chest: { name: 'Crown Chest', hex: '#DC2626', light: '#FCA5A5', dark: '#7F1D1D', border: '#FFE600' },
-  tnt: { name: 'Hazard TNT', hex: '#EF4444', light: '#FCA5A5', dark: '#7F1D1D', border: '#FFE600' },
-  mystery: { name: 'Mystery Cube', hex: '#0284C7', light: '#67E8F9', dark: '#0C4A6E', border: '#FFD426' },
-  boss: { name: 'Neon Boss Cube', hex: '#D946EF', light: '#67E8F9', dark: '#1E1B4B', border: '#22D3EE' },
+export const GUN_MONSTER_TYPES = {
+  // Wave 1: Normal / Small Neon Monsters
+  slime: {
+    name: 'Neon Slime',
+    tier: 1,
+    isScary: false,
+    hex: '#00FF9D',
+    light: '#B5FFE2',
+    dark: '#006B42',
+    border: '#72FFCA',
+    eye: '#FFE600',
+    spikes: 6,
+  },
+  spore: {
+    name: 'Volt Spore',
+    tier: 1,
+    isScary: false,
+    hex: '#00CCFF',
+    light: '#B2F0FF',
+    dark: '#004E7A',
+    border: '#7CE8FF',
+    eye: '#FFE600',
+    spikes: 8,
+  },
+  hopper: {
+    name: 'Amber Imp',
+    tier: 1,
+    isScary: false,
+    hex: '#FF9E00',
+    light: '#FFE299',
+    dark: '#8C3B00',
+    border: '#FFD466',
+    eye: '#FF1E56',
+    spikes: 7,
+  },
+  boom_germ: {
+    name: 'Bio-Bomb',
+    tier: 1,
+    isScary: false,
+    hex: '#FF2E63',
+    light: '#FFB3C6',
+    dark: '#7A0022',
+    border: '#FFE600',
+    eye: '#FFE600',
+    spikes: 10,
+  },
+  orb_germ: {
+    name: 'Power Mutant',
+    tier: 1,
+    isScary: false,
+    hex: '#D438FF',
+    light: '#F4BCFF',
+    dark: '#57058C',
+    border: '#00F5E9',
+    eye: '#00F5E9',
+    spikes: 9,
+  },
+
+  // Wave 2: Scarier Nightmare Monsters (horns, fangs, glowing red/violet eyes)
+  fang_demon: {
+    name: 'Fang Demon',
+    tier: 2,
+    isScary: true,
+    hex: '#C80E3B',
+    light: '#FF7597',
+    dark: '#3D0214',
+    border: '#FF3B6B',
+    eye: '#FFE600',
+    spikes: 11,
+  },
+  shadow_skull: {
+    name: 'Dread Wraith',
+    tier: 2,
+    isScary: true,
+    hex: '#6D28D9',
+    light: '#C4B5FD',
+    dark: '#1E0845',
+    border: '#E879F9',
+    eye: '#FF1E56',
+    spikes: 12,
+  },
+  acid_stalker: {
+    name: 'Venom Stalker',
+    tier: 2,
+    isScary: true,
+    hex: '#4D7C0F',
+    light: '#BEF264',
+    dark: '#1A2E05',
+    border: '#A3E635',
+    eye: '#FF1E56',
+    spikes: 13,
+  },
+
+  // Wave 3: Giant Boss Monster
+  boss: {
+    name: 'NIGHTMARE OVERLORD',
+    tier: 3,
+    isScary: true,
+    isBoss: true,
+    hex: '#B91C1C',
+    light: '#FCA5A5',
+    dark: '#2B040E',
+    border: '#FFE600',
+    eye: '#FFE600',
+    aura: '#FF1E56',
+    spikes: 16,
+  },
 };
+
+export const GUN_BOSS_TITLES = [
+  'NIGHTMARE OVERLORD',
+  'ABYSS FANG TITAN',
+  'SOLAR TERROR BEAST',
+  'CRIMSON DOOM KING',
+];
 
 export const DEFAULT_WEAPON_SPEC = {
   id: 'gun_neon',
@@ -40,55 +146,64 @@ export function getGunLevelConfig(level) {
   const lvl = Math.max(1, Math.floor(Number(level) || 1));
   if (lvl === 1) {
     return {
-      targetCrates: 10,
-      targetScore: 220,
-      baseSpeed: 0.034,
-      spawnInterval: 1.42,
-      maxOnScreen: 7,
+      wave1Target: 6,
+      wave2Target: 4,
+      targetMonsters: 11, // 6 small + 4 scary + 1 boss
+      targetScore: 340,
+      baseSpeed: 0.032,
+      spawnInterval: 1.38,
+      maxOnScreen: 6,
       baseHp: 2,
-      hasBoss: false,
-      missionTitle: 'Blast 10 Supply Crates',
+      hasBoss: true,
+      missionTitle: '6 Germs -> 4 Scary Beasts -> Boss!',
       difficultyLabel: 'Easy',
     };
   }
   if (lvl === 2) {
     return {
-      targetCrates: 15,
-      targetScore: 420,
-      baseSpeed: 0.041,
-      spawnInterval: 1.24,
-      maxOnScreen: 9,
+      wave1Target: 8,
+      wave2Target: 6,
+      targetMonsters: 15,
+      targetScore: 540,
+      baseSpeed: 0.038,
+      spawnInterval: 1.22,
+      maxOnScreen: 7,
       baseHp: 3,
-      hasBoss: false,
-      missionTitle: 'Smash 15 Armored & Mystery Crates',
+      hasBoss: true,
+      missionTitle: '8 Germs -> 6 Nightmare Monsters -> Boss!',
       difficultyLabel: 'Medium',
     };
   }
   if (lvl === 3) {
     return {
-      targetCrates: 20,
-      targetScore: 680,
-      baseSpeed: 0.048,
-      spawnInterval: 1.08,
-      maxOnScreen: 10,
+      wave1Target: 10,
+      wave2Target: 8,
+      targetMonsters: 19,
+      targetScore: 760,
+      baseSpeed: 0.043,
+      spawnInterval: 1.1,
+      maxOnScreen: 8,
       baseHp: 4,
       hasBoss: true,
-      missionTitle: 'Clear 20 Crates + Neon Boss Cube',
+      missionTitle: '10 Germs -> 8 Nightmare Monsters -> Boss!',
       difficultyLabel: 'Hard',
     };
   }
-  const hasBoss = lvl % 3 === 0;
-  const targetCrates = Math.min(46, 20 + Math.floor((lvl - 3) * 1.35));
+  const wave1Target = Math.min(24, 10 + Math.floor((lvl - 3) * 0.7));
+  const wave2Target = Math.min(18, 8 + Math.floor((lvl - 3) * 0.6));
+  const targetMonsters = wave1Target + wave2Target + 1;
   return {
-    targetCrates,
-    targetScore: 680 + (lvl - 3) * 130,
-    baseSpeed: Math.min(0.08, 0.049 + (lvl - 3) * 0.0013),
-    spawnInterval: Math.max(0.68, 1.08 - (lvl - 3) * 0.013),
-    maxOnScreen: Math.min(14, 10 + Math.floor((lvl - 3) / 4)),
-    baseHp: Math.min(18, 4 + Math.floor((lvl - 3) / 2.4)),
-    hasBoss,
-    missionTitle: hasBoss ? `Blast ${targetCrates} Crates + Boss` : `Blast ${targetCrates} Crates`,
-    difficultyLabel: lvl >= 6 ? 'Extreme' : 'Hard',
+    wave1Target,
+    wave2Target,
+    targetMonsters,
+    targetScore: 760 + (lvl - 3) * 145,
+    baseSpeed: Math.min(0.072, 0.044 + (lvl - 3) * 0.0012),
+    spawnInterval: Math.max(0.68, 1.08 - (lvl - 3) * 0.012),
+    maxOnScreen: Math.min(12, 8 + Math.floor((lvl - 3) / 4)),
+    baseHp: Math.min(16, 4 + Math.floor((lvl - 3) / 2.5)),
+    hasBoss: true,
+    missionTitle: `Wave 1 (${wave1Target}) -> Nightmare (${wave2Target}) -> Boss!`,
+    difficultyLabel: lvl >= 7 ? 'Extreme' : 'Hard',
   };
 }
 
@@ -107,72 +222,97 @@ function createEmptyEvents() {
     destroyed: [],
     tntBoom: 0,
     coinBurst: 0,
+    coinsEarned: 0,
     powerUp: null,
+    waveChanged: 0,
+    bossSpawned: false,
+    bossKilled: false,
     wonNow: false,
     lostNow: false,
   };
 }
 
-function makeCrate(state, forceType = null, customX = 1.06, customY = null) {
-  const cfg = state.config;
+function pickMonsterTypeForWave(state, wave) {
   const r = nextRand(state);
-  let type = forceType;
-  if (!type) {
-    if (r < 0.12) type = 'tnt';
-    else if (r < 0.25) type = 'mystery';
-    else if (r < 0.36) type = 'chest';
-    else if (r < 0.5 && state.level >= 2) type = 'starvault';
-    else if (r < 0.7 && state.level >= 2) type = 'steel';
-    else type = 'wood';
+  if (wave === 1) {
+    if (r < 0.14) return 'boom_germ';
+    if (r < 0.28) return 'orb_germ';
+    if (r < 0.52) return 'slime';
+    if (r < 0.76) return 'spore';
+    return 'hopper';
   }
+  // Wave 2: Scary Nightmare Monsters + occasional explosive/orb mutant
+  if (r < 0.12) return 'boom_germ';
+  if (r < 0.24) return 'orb_germ';
+  if (r < 0.5) return 'fang_demon';
+  if (r < 0.75) return 'shadow_skull';
+  return 'acid_stalker';
+}
 
+function makeMonster(state, forceType = null, customX = 1.05, customY = null, tierOverride = null) {
+  const cfg = state.config;
+  const wave = tierOverride || state.wave || 1;
+  const type = forceType || pickMonsterTypeForWave(state, wave);
+  const style = GUN_MONSTER_TYPES[type] || GUN_MONSTER_TYPES.slime;
   const isBoss = type === 'boss';
-  const w = isBoss ? 0.2 : type === 'steel' || type === 'starvault' ? 0.145 : 0.135;
-  const h = isBoss ? 0.145 : type === 'steel' || type === 'starvault' ? 0.1 : 0.094;
-  const minY = h * 0.5 + 0.13;
-  const maxY = 1 - h * 0.5 - 0.13;
+  const isScary = Boolean(style.isScary || wave >= 2);
+
+  const w = isBoss ? 0.22 : isScary ? 0.15 : 0.125;
+  const h = isBoss ? 0.175 : isScary ? 0.115 : 0.095;
+  const minY = h * 0.5 + 0.14;
+  const maxY = 1 - h * 0.5 - 0.14;
   const y = customY !== null ? customY : minY + nextRand(state) * Math.max(0.05, maxY - minY);
 
   let hp = cfg.baseHp;
-  if (type === 'wood') hp = Math.max(1, Math.round(cfg.baseHp * 0.85));
-  else if (type === 'steel') hp = Math.max(2, Math.round(cfg.baseHp * 1.75));
-  else if (type === 'starvault') hp = Math.max(3, Math.round(cfg.baseHp * 2.1));
-  else if (type === 'chest') hp = Math.max(2, Math.round(cfg.baseHp * 1.45));
-  else if (type === 'tnt') hp = 1;
-  else if (type === 'mystery') hp = Math.max(1, Math.round(cfg.baseHp * 1.1));
-  else if (type === 'boss') hp = Math.max(12, cfg.baseHp * 5 + state.level * 2);
+  if (type === 'slime' || type === 'spore' || type === 'hopper') {
+    hp = Math.max(1, Math.round(cfg.baseHp * 0.9));
+  } else if (type === 'boom_germ') {
+    hp = 1;
+  } else if (type === 'orb_germ') {
+    hp = Math.max(1, Math.round(cfg.baseHp * 1.15));
+  } else if (type === 'fang_demon') {
+    hp = Math.max(3, Math.round(cfg.baseHp * 1.85));
+  } else if (type === 'shadow_skull') {
+    hp = Math.max(3, Math.round(cfg.baseHp * 2.15));
+  } else if (type === 'acid_stalker') {
+    hp = Math.max(4, Math.round(cfg.baseHp * 2.35));
+  } else if (type === 'boss') {
+    hp = Math.max(18, cfg.baseHp * 7 + state.level * 4);
+  }
 
   const speedMult = isBoss
-    ? 0.52
-    : type === 'starvault' || type === 'steel'
-    ? 0.84
-    : type === 'mystery' || type === 'chest'
-    ? 1.04
+    ? 0.36
+    : type === 'shadow_skull' || type === 'acid_stalker'
+    ? 0.86
+    : type === 'fang_demon'
+    ? 0.92
     : 1.0;
 
-  const points =
-    isBoss
-      ? 180
-      : type === 'chest'
-      ? 75
-      : type === 'starvault'
-      ? 55
-      : type === 'steel'
-      ? 40
-      : type === 'mystery'
-      ? 45
-      : type === 'tnt'
-      ? 30
-      : 22;
+  const points = isBoss
+    ? 280 + state.level * 20
+    : isScary
+    ? 58
+    : type === 'orb_germ'
+    ? 45
+    : type === 'boom_germ'
+    ? 36
+    : 24;
+
+  const coinValue = isBoss ? 18 + Math.min(20, state.level) : isScary ? 2 : 1;
 
   return {
     id: state.nextId++,
     type,
+    name: isBoss ? GUN_BOSS_TITLES[(state.level - 1) % GUN_BOSS_TITLES.length] : style.name,
+    waveTier: isBoss ? 3 : isScary ? 2 : 1,
+    isScary,
+    isBoss,
     x: customX,
     y,
     w,
     h,
     vx: -cfg.baseSpeed * speedMult,
+    bobPhase: nextRand(state) * Math.PI * 2,
     knockX: 0,
     knockVx: 0,
     hp,
@@ -180,7 +320,8 @@ function makeCrate(state, forceType = null, customX = 1.06, customY = null) {
     hitFlash: 0,
     wobble: 0,
     points,
-    rot: (nextRand(state) - 0.5) * 0.07,
+    coinValue,
+    rot: 0,
   };
 }
 
@@ -214,7 +355,13 @@ export function applyGunWeaponProfile(state, weaponSpec = null, weaponUpgradeLev
   state.reloadDuration = state.weapon.reloadSec;
 }
 
-export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = null, weaponUpgradeLevel = 0) {
+export function generateGunLevel(
+  level,
+  gunPowerUpgradeLevel = 0,
+  weaponSpec = null,
+  weaponUpgradeLevel = 0,
+  gunBountyLevel = 0
+) {
   const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
   const cfg = getGunLevelConfig(safeLevel);
   const rng = mulberry32(77319 + safeLevel * 4999);
@@ -236,25 +383,35 @@ export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = n
     muzzleFlash: 0,
     screenShake: 0,
     gunPowerLevel: Math.max(0, Number(gunPowerUpgradeLevel) || 0),
+    gunBountyLevel: Math.max(0, Number(gunBountyLevel) || 0),
     damageBoostMult: 1.0,
     weapon: null,
     ammo: maxAmmo,
     maxAmmo,
     reloadTimer: 0,
     reloadDuration: Number.isFinite(spec.reloadSec) ? spec.reloadSec : 0.68,
-    powerUp: null, // null | 'spread' | 'rapid' | 'pierce' | 'magnet' | 'shield'
+    powerUp: null,
     powerUpTimer: 0,
-    crates: [],
+    wave: 1, // 1 = Small Monsters -> 2 = Scary Nightmare Monsters -> 3 = Boss Monster
+    waveBannerTimer: 1.6,
+    waveBannerText: 'WAVE 1 • NEON MONSTERS',
+    bossCountdown: 0,
+    monsters: [],
     bullets: [],
     casings: [],
     splinters: [],
     coinParticles: [],
     pickups: [],
     blasts: [],
-    spawnTimer: 0.42,
-    cratesDestroyed: 0,
-    cratesSpawned: 0,
+    spawnTimer: 0.45,
+    wave1Spawned: 0,
+    wave1Killed: 0,
+    wave2Spawned: 0,
+    wave2Killed: 0,
+    monstersKilled: 0,
     bossSpawned: false,
+    bossKilled: false,
+    coinsCollected: 0,
     score: 0,
     combo: 0,
     comboTimer: 0,
@@ -265,13 +422,13 @@ export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = n
 
   applyGunWeaponProfile(state, spec, weaponUpgradeLevel);
 
-  // Seed initial formation of 3 incoming crates on the RIGHT
-  const startXs = [0.64, 0.79, 0.92];
+  // Seed initial formation of 3 Wave 1 Neon Monsters on the RIGHT
+  const startXs = [0.66, 0.81, 0.94];
   const startYs = [0.3, 0.54, 0.75];
   for (let i = 0; i < startXs.length; i++) {
-    const t = i === 1 ? 'mystery' : i === 2 && rng() < 0.5 ? 'chest' : 'wood';
-    state.crates.push(makeCrate(state, t, startXs[i], startYs[i]));
-    state.cratesSpawned += 1;
+    const t = i === 1 ? 'spore' : i === 2 && rng() < 0.5 ? 'orb_germ' : 'slime';
+    state.monsters.push(makeMonster(state, t, startXs[i], startYs[i], 1));
+    state.wave1Spawned += 1;
   }
 
   return state;
@@ -280,10 +437,15 @@ export function generateGunLevel(level, gunPowerUpgradeLevel = 0, weaponSpec = n
 export function fireGunRound(state) {
   const weapon = state.weapon || DEFAULT_WEAPON_SPEC;
   const powerUpgrade = 1 + (state.gunPowerLevel || 0) * 0.14;
+  const bountyCritBonus = 1 + (state.gunBountyLevel || 0) * 0.15;
   const boostMult = state.damageBoostMult || 1.0;
   const gunDmg = (weapon.damageMult || 1.0) * boostMult;
   const isCrit = nextRand(state) < (weapon.critChance || 0.14);
-  const dmg = (state.powerUp === 'pierce' ? 1.85 : 1) * powerUpgrade * gunDmg * (isCrit ? 1.75 : 1);
+  const dmg =
+    (state.powerUp === 'pierce' ? 1.85 : 1) *
+    powerUpgrade *
+    gunDmg *
+    (isCrit ? 1.75 * bountyCritBonus : 1);
   const baseAng = state.aimAngle || 0;
   const model = weapon.gunModel || 'pistol';
   const longModel =
@@ -334,7 +496,6 @@ export function fireGunRound(state) {
     }
   }
 
-  // Cap casings cleanly for low-end Android phones
   if (state.casings.length < 48) {
     const ejectAng = baseAng - Math.PI * 0.65 + (nextRand(state) - 0.5) * 0.35;
     const ejectSpd = 0.18 + nextRand(state) * 0.12;
@@ -375,9 +536,9 @@ function spawnCoinBurst(state, x, y, count) {
 
 function applyPowerUp(state, kind, events) {
   if (kind === 'shield') {
-    for (const cr of state.crates) {
-      cr.x = Math.min(0.95, cr.x + 0.22);
-      cr.knockVx = 0.18;
+    for (const mon of state.monsters) {
+      mon.x = Math.min(0.95, mon.x + 0.22);
+      mon.knockVx = 0.18;
     }
     state.blasts.push({ x: state.dangerX + 0.04, y: state.gunY, r: 0.3, progress: 0, isShield: true });
     state.powerUp = 'shield';
@@ -391,88 +552,101 @@ function applyPowerUp(state, kind, events) {
   events.powerUp = kind;
 }
 
-// Safe iterative queue-based crate detonation (never mutates array while caller iterates, never infinite-loops)
-function detonateCratesQueue(state, initialCrates, events) {
-  const queue = initialCrates.slice();
+function detonateMonstersQueue(state, initialMonsters, events) {
+  const queue = initialMonsters.slice();
   const detonatedIds = new Set();
+  const bountyMult = 1 + (state.gunBountyLevel || 0) * 0.22;
 
   while (queue.length > 0) {
-    const crate = queue.shift();
-    if (!crate || detonatedIds.has(crate.id)) continue;
-    detonatedIds.add(crate.id);
+    const mon = queue.shift();
+    if (!mon || detonatedIds.has(mon.id)) continue;
+    detonatedIds.add(mon.id);
 
-    state.cratesDestroyed += 1;
+    state.monstersKilled += 1;
+    if (mon.isBoss) {
+      state.bossKilled = true;
+      events.bossKilled = true;
+    } else if (mon.waveTier >= 2) {
+      state.wave2Killed += 1;
+    } else {
+      state.wave1Killed += 1;
+    }
+
     state.combo = state.comboTimer > 0 ? state.combo + 1 : 1;
     state.comboTimer = 2.6;
     if (state.combo > (state.maxCombo || 0)) {
       state.maxCombo = state.combo;
     }
-    const comboBonus = Math.min(40, (state.combo - 1) * 5);
-    const pts = (crate.points || 22) + comboBonus;
+    const comboBonus = Math.min(45, (state.combo - 1) * 5);
+    const pts = (mon.points || 24) + comboBonus;
     state.score += pts;
 
-    const isChestOrBoss = crate.type === 'chest' || crate.type === 'boss' || crate.type === 'starvault';
+    const coins = Math.max(1, Math.round((mon.coinValue || 1) * bountyMult));
+    state.coinsCollected += coins;
+    events.coinsEarned += coins;
+
     events.destroyed.push({
-      x: crate.x,
-      y: crate.y,
-      type: crate.type,
+      x: mon.x,
+      y: mon.y,
+      type: mon.type,
+      isScary: mon.isScary,
+      isBoss: mon.isBoss,
       points: pts,
-      isCoinBurst: isChestOrBoss,
+      coins,
+      isCoinBurst: mon.isBoss || mon.isScary,
     });
 
-    const cStyle = GUN_CRATE_TYPES[crate.type] || GUN_CRATE_TYPES.wood;
-    const count = crate.type === 'boss' ? 16 : 10;
-    const availSplinters = Math.max(0, 72 - state.splinters.length);
-    const emitCount = Math.min(count, availSplinters);
+    const mStyle = GUN_MONSTER_TYPES[mon.type] || GUN_MONSTER_TYPES.slime;
+    const count = mon.isBoss ? 22 : mon.isScary ? 14 : 10;
+    const availSplats = Math.max(0, 76 - state.splinters.length);
+    const emitCount = Math.min(count, availSplats);
     for (let i = 0; i < emitCount; i++) {
       const ang = nextRand(state) * Math.PI * 2;
       const spd = 0.18 + nextRand(state) * 0.36;
       state.splinters.push({
-        x: crate.x + (nextRand(state) - 0.5) * crate.w * 0.6,
-        y: crate.y + (nextRand(state) - 0.5) * crate.h * 0.6,
+        x: mon.x + (nextRand(state) - 0.5) * mon.w * 0.55,
+        y: mon.y + (nextRand(state) - 0.5) * mon.h * 0.55,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.12,
-        size: 0.015 + nextRand(state) * 0.016,
+        vy: Math.sin(ang) * spd - 0.1,
+        size: 0.015 + nextRand(state) * 0.015,
         rot: nextRand(state) * Math.PI * 2,
         vRot: (nextRand(state) - 0.5) * 16,
-        color: i % 2 === 0 ? cStyle.hex : cStyle.light,
+        color: i % 2 === 0 ? mStyle.hex : mStyle.light,
         life: 0.62 + nextRand(state) * 0.22,
         maxLife: 0.84,
       });
     }
 
-    if (crate.type === 'boss') {
-      spawnCoinBurst(state, crate.x, crate.y, 12);
+    if (mon.isBoss) {
+      spawnCoinBurst(state, mon.x, mon.y, 16);
       events.coinBurst += 1;
-      state.screenShake = Math.max(state.screenShake || 0, 0.7);
-    } else if (crate.type === 'chest') {
-      spawnCoinBurst(state, crate.x, crate.y, 8);
-      events.coinBurst += 1;
-    } else if (crate.type === 'starvault' || state.combo % 4 === 0) {
-      spawnCoinBurst(state, crate.x, crate.y, 5);
+      state.screenShake = Math.max(state.screenShake || 0, 0.8);
+    } else if (mon.isScary || state.combo % 3 === 0) {
+      spawnCoinBurst(state, mon.x, mon.y, mon.isScary ? 6 : 4);
+      if (mon.isScary) events.coinBurst += 1;
     }
 
-    if (crate.type === 'mystery' || crate.type === 'starvault') {
+    if (mon.type === 'orb_germ') {
       const kinds = ['spread', 'rapid', 'pierce', 'shield', 'magnet'];
       const kind = kinds[Math.floor(nextRand(state) * kinds.length)];
       state.pickups.push({
         id: state.nextId++,
-        x: crate.x,
-        y: crate.y,
+        x: mon.x,
+        y: mon.y,
         vx: -0.17,
         kind,
         pulse: 0,
       });
     }
 
-    if (crate.type === 'tnt') {
-      state.blasts.push({ x: crate.x, y: crate.y, r: 0.26, progress: 0 });
+    if (mon.type === 'boom_germ') {
+      state.blasts.push({ x: mon.x, y: mon.y, r: 0.27, progress: 0 });
       state.screenShake = Math.max(state.screenShake || 0, 0.55);
       events.tntBoom += 1;
-      const blastR = 0.26;
-      for (const other of state.crates) {
+      const blastR = 0.27;
+      for (const other of state.monsters) {
         if (!other || detonatedIds.has(other.id) || other.hp <= 0) continue;
-        if (Math.hypot((other.x + (other.knockX || 0)) - crate.x, other.y - crate.y) <= blastR) {
+        if (Math.hypot((other.x + (other.knockX || 0)) - mon.x, other.y - mon.y) <= blastR) {
           other.hp -= 6;
           other.hitFlash = 1;
           other.wobble = 1;
@@ -484,9 +658,30 @@ function detonateCratesQueue(state, initialCrates, events) {
     }
   }
 
-  // Filter out all destroyed/detonated crates safely in ONE pass
   if (detonatedIds.size > 0) {
-    state.crates = state.crates.filter((c) => c && c.hp > 0 && !detonatedIds.has(c.id));
+    state.monsters = state.monsters.filter((m) => m && m.hp > 0 && !detonatedIds.has(m.id));
+  }
+
+  // Wave progression transitions
+  if (state.wave === 1 && state.wave1Killed >= state.config.wave1Target) {
+    state.wave = 2;
+    state.waveBannerTimer = 2.0;
+    state.waveBannerText = 'WAVE 2 • SCARY NIGHTMARE MONSTERS!';
+    state.spawnTimer = 0.55;
+    events.waveChanged = 2;
+  } else if (state.wave === 2 && state.wave2Killed >= state.config.wave2Target) {
+    state.wave = 3;
+    state.bossCountdown = 1.6;
+    state.waveBannerTimer = 2.1;
+    state.waveBannerText = 'DANGER • BIG BOSS MONSTER COMING!';
+    events.waveChanged = 3;
+  }
+
+  if (!state.lost && state.bossKilled) {
+    state.score = Math.max(state.score, state.config.targetScore);
+    state.won = true;
+    state.firing = false;
+    events.wonNow = true;
   }
 }
 
@@ -494,31 +689,34 @@ export function triggerGunAirStrike(state) {
   const events = createEmptyEvents();
   if (!state || state.won || state.lost) return events;
 
-  state.crates.sort((a, b) => a.x - b.x);
-  const toClear = state.crates.slice(0, Math.min(5, state.crates.length));
-  for (const c of toClear) {
-    c.hp = 0;
-    state.blasts.push({ x: c.x, y: c.y, r: 0.2, progress: 0 });
+  state.monsters.sort((a, b) => a.x - b.x);
+  const targets = state.monsters.slice(0, Math.min(5, state.monsters.length));
+  const killed = [];
+  for (const m of targets) {
+    const strikeDmg = m.isBoss ? Math.max(8, Math.ceil(m.maxHp * 0.45)) : m.hp + 5;
+    m.hp -= strikeDmg;
+    m.hitFlash = 1;
+    m.wobble = 1;
+    state.blasts.push({ x: m.x, y: m.y, r: m.isBoss ? 0.28 : 0.2, progress: 0 });
+    if (m.hp <= 0) {
+      killed.push(m);
+    }
   }
-  detonateCratesQueue(state, toClear, events);
+  if (killed.length > 0) {
+    detonateMonstersQueue(state, killed, events);
+  }
 
   state.ammo = state.maxAmmo;
   state.reloadTimer = 0;
-  if (state.cratesDestroyed >= state.config.targetCrates) {
-    state.score = Math.max(state.score, state.config.targetScore);
-    state.won = true;
-    events.wonNow = true;
-  }
   return events;
 }
 
 export function reviveGunPlayer(state) {
   if (!state) return;
-  state.crates = (state.crates || []).filter((c) => c && c.x > 0.52);
-  for (const c of state.crates) {
-    c.x = Math.min(0.94, c.x + 0.18);
-    c.knockX = 0;
-    c.knockVx = 0;
+  for (const m of state.monsters || []) {
+    m.x = Math.min(0.95, Math.max(0.68, m.x + 0.32));
+    m.knockX = 0;
+    m.knockVx = 0;
   }
   state.ammo = state.maxAmmo;
   state.reloadTimer = 0;
@@ -533,10 +731,12 @@ export function stepGunSimulation(state, rawDt) {
   if (!state || state.won || state.lost) return events;
   const dt = Math.max(0, Math.min(0.05, Number(rawDt) || 0));
 
-  // 1. Decay timers, screen shake, reload & recoil
   state.recoil = Math.max(0, state.recoil - dt * 7.2);
   state.muzzleFlash = Math.max(0, state.muzzleFlash - dt * 12);
   state.screenShake = Math.max(0, (state.screenShake || 0) - dt * 3.2);
+  if ((state.waveBannerTimer || 0) > 0) {
+    state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+  }
   if (state.comboTimer > 0) {
     state.comboTimer = Math.max(0, state.comboTimer - dt);
     if (state.comboTimer === 0) state.combo = 0;
@@ -553,7 +753,7 @@ export function stepGunSimulation(state, rawDt) {
     }
   }
 
-  // 2. Auto-fire when holding/aiming & ammo available
+  // 1. Auto-fire while holding/aiming
   state.fireCooldown = Math.max(0, state.fireCooldown - dt);
   if (state.firing && state.fireCooldown <= 0 && state.reloadTimer <= 0) {
     if (state.ammo <= 0) {
@@ -576,42 +776,47 @@ export function stepGunSimulation(state, rawDt) {
     }
   }
 
-  // 3. Spawn incoming crates on the RIGHT edge up to mission target
-  state.spawnTimer -= dt;
-  const remainingNeed = Math.max(0, state.config.targetCrates - state.cratesDestroyed - state.crates.length);
-  if (
-    state.spawnTimer <= 0 &&
-    state.crates.length < state.config.maxOnScreen &&
-    remainingNeed > 0
-  ) {
-    state.spawnTimer = state.config.spawnInterval * (0.82 + nextRand(state) * 0.34);
-    if (
-      state.config.hasBoss &&
-      !state.bossSpawned &&
-      state.cratesDestroyed >= Math.floor(state.config.targetCrates * 0.55)
-    ) {
-      state.bossSpawned = true;
-      state.crates.push(makeCrate(state, 'boss', 1.06, 0.52));
-    } else {
-      state.crates.push(makeCrate(state));
+  // 2. Spawn Monsters by Active Wave (Wave 1 Small -> Wave 2 Scary -> Wave 3 Big Boss)
+  if (state.wave === 1) {
+    state.spawnTimer -= dt;
+    const needW1 = Math.max(0, state.config.wave1Target - state.wave1Spawned);
+    if (state.spawnTimer <= 0 && state.monsters.length < state.config.maxOnScreen && needW1 > 0) {
+      state.spawnTimer = state.config.spawnInterval * (0.85 + nextRand(state) * 0.3);
+      state.monsters.push(makeMonster(state, null, 1.05, null, 1));
+      state.wave1Spawned += 1;
     }
-    state.cratesSpawned += 1;
+  } else if (state.wave === 2) {
+    state.spawnTimer -= dt;
+    const needW2 = Math.max(0, state.config.wave2Target - state.wave2Spawned);
+    if (state.spawnTimer <= 0 && state.monsters.length < state.config.maxOnScreen && needW2 > 0) {
+      state.spawnTimer = state.config.spawnInterval * (0.88 + nextRand(state) * 0.3);
+      state.monsters.push(makeMonster(state, null, 1.05, null, 2));
+      state.wave2Spawned += 1;
+    }
+  } else if (state.wave === 3 && !state.bossSpawned) {
+    state.bossCountdown = Math.max(0, (state.bossCountdown || 0) - dt);
+    if (state.bossCountdown <= 0) {
+      state.bossSpawned = true;
+      state.monsters.push(makeMonster(state, 'boss', 1.02, 0.52, 3));
+      state.screenShake = Math.max(state.screenShake || 0, 0.65);
+      events.bossSpawned = true;
+    }
   }
 
-  // 4. Advance bullets rightward & collect destroyed crates cleanly without mid-loop array replacement
+  // 3. Advance bullets rightward & resolve hits
   const nextBullets = [];
-  const newlyDestroyedCrates = [];
+  const newlyKilledMonsters = [];
 
   for (const b of state.bullets) {
-    if (state.powerUp === 'magnet' && state.crates.length > 0) {
+    if (state.powerUp === 'magnet' && state.monsters.length > 0) {
       let nearest = null;
       let bestD = Infinity;
-      for (const cr of state.crates) {
-        if (!cr || cr.hp <= 0 || b.hitIds.has(cr.id) || cr.x < b.x - 0.02) continue;
-        const d = Math.hypot(cr.x - b.x, cr.y - b.y);
+      for (const mon of state.monsters) {
+        if (!mon || mon.hp <= 0 || b.hitIds.has(mon.id) || mon.x < b.x - 0.02) continue;
+        const d = Math.hypot(mon.x - b.x, mon.y - b.y);
         if (d < bestD) {
           bestD = d;
-          nearest = cr;
+          nearest = mon;
         }
       }
       if (nearest && bestD > 0.02) {
@@ -634,36 +839,36 @@ export function stepGunSimulation(state, rawDt) {
     }
 
     let consumed = false;
-    for (let cIdx = state.crates.length - 1; cIdx >= 0; cIdx--) {
-      const cr = state.crates[cIdx];
-      if (!cr || cr.hp <= 0 || b.hitIds.has(cr.id)) continue;
-      const cxEff = cr.x + (cr.knockX || 0);
+    for (let mIdx = state.monsters.length - 1; mIdx >= 0; mIdx--) {
+      const mon = state.monsters[mIdx];
+      if (!mon || mon.hp <= 0 || b.hitIds.has(mon.id)) continue;
+      const mxEff = mon.x + (mon.knockX || 0);
       if (
-        b.x >= cxEff - cr.w * 0.56 &&
-        b.x <= cxEff + cr.w * 0.56 &&
-        b.y >= cr.y - cr.h * 0.58 &&
-        b.y <= cr.y + cr.h * 0.58
+        b.x >= mxEff - mon.w * 0.56 &&
+        b.x <= mxEff + mon.w * 0.56 &&
+        b.y >= mon.y - mon.h * 0.6 &&
+        b.y <= mon.y + mon.h * 0.6
       ) {
-        b.hitIds.add(cr.id);
-        cr.hp -= b.damage;
-        cr.hitFlash = 1.0;
-        cr.wobble = 1.0;
-        cr.knockVx = 0.14;
+        b.hitIds.add(mon.id);
+        mon.hp -= b.damage;
+        mon.hitFlash = 1.0;
+        mon.wobble = 1.0;
+        mon.knockVx = mon.isBoss ? 0.05 : 0.14;
         events.hits += 1;
         if (b.isCrit) {
           events.crits += 1;
         }
         if (events.damagePopups.length < 10) {
           events.damagePopups.push({
-            x: cxEff,
-            y: cr.y - cr.h * 0.4,
+            x: mxEff,
+            y: mon.y - mon.h * 0.45,
             dmg: Math.max(1, Math.round(b.damage * 10)),
             isCrit: !!b.isCrit,
           });
         }
 
-        if (cr.hp <= 0) {
-          newlyDestroyedCrates.push(cr);
+        if (mon.hp <= 0) {
+          newlyKilledMonsters.push(mon);
         }
 
         if (b.pierceLeft > 0) {
@@ -678,12 +883,11 @@ export function stepGunSimulation(state, rawDt) {
   }
   state.bullets = nextBullets;
 
-  // Process all crate deaths + TNT chain reactions in one crash-proof queue!
-  if (newlyDestroyedCrates.length > 0) {
-    detonateCratesQueue(state, newlyDestroyedCrates, events);
+  if (newlyKilledMonsters.length > 0) {
+    detonateMonstersQueue(state, newlyKilledMonsters, events);
   }
 
-  // 5. Advance pickups drifting left
+  // 4. Advance pickups drifting left
   for (let i = state.pickups.length - 1; i >= 0; i--) {
     const pk = state.pickups[i];
     if (!pk) {
@@ -704,27 +908,28 @@ export function stepGunSimulation(state, rawDt) {
     }
   }
 
-  // 6. Advance crates leftward & check Defense Line breach
-  for (const cr of state.crates) {
-    if (!cr) continue;
-    cr.x += cr.vx * dt;
-    if (cr.knockVx !== 0 || cr.knockX !== 0) {
-      cr.knockX += cr.knockVx * dt;
-      cr.knockVx -= 0.72 * dt;
-      if (cr.knockX < 0) {
-        cr.knockX = 0;
-        cr.knockVx = 0;
+  // 5. Advance monsters leftward & check Defense Line breach
+  for (const mon of state.monsters) {
+    if (!mon) continue;
+    mon.x += mon.vx * dt;
+    mon.bobPhase = (mon.bobPhase || 0) + dt * (mon.isBoss ? 3.4 : mon.isScary ? 4.8 : 6.0);
+    if (mon.knockVx !== 0 || mon.knockX !== 0) {
+      mon.knockX += mon.knockVx * dt;
+      mon.knockVx -= 0.72 * dt;
+      if (mon.knockX < 0) {
+        mon.knockX = 0;
+        mon.knockVx = 0;
       }
     }
-    if (cr.hitFlash > 0) cr.hitFlash = Math.max(0, cr.hitFlash - dt * 5.5);
-    if (cr.wobble > 0) cr.wobble = Math.max(0, cr.wobble - dt * 6.0);
-    if (cr.x + (cr.knockX || 0) - cr.w * 0.5 <= state.dangerX) {
+    if (mon.hitFlash > 0) mon.hitFlash = Math.max(0, mon.hitFlash - dt * 5.5);
+    if (mon.wobble > 0) mon.wobble = Math.max(0, mon.wobble - dt * 6.0);
+    if (mon.x + (mon.knockX || 0) - mon.w * 0.48 <= state.dangerX) {
       if (state.powerUp === 'shield') {
-        cr.x = state.dangerX + cr.w * 0.5 + 0.16;
-        cr.knockVx = 0.16;
+        mon.x = state.dangerX + mon.w * 0.5 + 0.18;
+        mon.knockVx = 0.16;
         state.powerUp = null;
         state.powerUpTimer = 0;
-        state.blasts.push({ x: state.dangerX + 0.04, y: cr.y, r: 0.25, progress: 0, isShield: true });
+        state.blasts.push({ x: state.dangerX + 0.04, y: mon.y, r: 0.25, progress: 0, isShield: true });
       } else {
         state.lost = true;
         state.firing = false;
@@ -734,7 +939,7 @@ export function stepGunSimulation(state, rawDt) {
     }
   }
 
-  // 7. Advance casings, splinters, coins & blasts
+  // 6. Advance casings, splats, coins & blasts
   for (let i = state.casings.length - 1; i >= 0; i--) {
     const cs = state.casings[i];
     cs.vy += 0.85 * dt;
@@ -766,14 +971,6 @@ export function stepGunSimulation(state, rawDt) {
     const bl = state.blasts[i];
     bl.progress += dt * 2.8;
     if (bl.progress >= 1) state.blasts.splice(i, 1);
-  }
-
-  // 8. Check Mission Completion cleanly whenever targetCrates are blasted!
-  if (!state.lost && state.cratesDestroyed >= state.config.targetCrates) {
-    state.score = Math.max(state.score, state.config.targetScore);
-    state.won = true;
-    state.firing = false;
-    events.wonNow = true;
   }
 
   return events;

@@ -133,12 +133,6 @@ import {
   stepGunSimulation,
   triggerGunAirStrike,
 } from './gunBlasterEngine.js';
-import {
-  generateBeatMonsterLevel,
-  stepBeatMonsterSimulation,
-  tapBeatMonster,
-  triggerSonicBoomWave,
-} from './monsterBeatEngine.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -674,7 +668,9 @@ class ColorSortManiaApp {
         screenName === 'game' && storage.data.settings.showFps !== false ? 'block' : 'none';
     }
     audio.setMusicMode(
-      screenName === 'game' && this.gameState?.modeId === 'musicmonster' ? 'beatmonsters' : 'arcade'
+      screenName === 'game' && this.gameState?.modeId === 'gunblaster' && this.gameState?.wave === 3
+        ? 'beatmonsters'
+        : 'arcade'
     );
   }
 
@@ -1526,11 +1522,11 @@ class ColorSortManiaApp {
       const sw = generateStateWarLevel(level);
       const swSurgeLv = storage.getUpgradeLevel('sw_surge');
       const swStartLv = storage.getUpgradeLevel('sw_start');
-      const playerSpeedMult = 1 + swSurgeLv * 0.30;
+      const playerSpeedMult = 1 + swSurgeLv * 0.22;
       if (swSurgeLv > 0) {
-        sw.config.playerRegenMult *= 1 + swSurgeLv * 0.32;
+        sw.config.playerRegenMult *= 1 + swSurgeLv * 0.14;
       }
-      const startBonus = swStartLv * 20 + swSurgeLv * 12;
+      const startBonus = swStartLv * 10;
       if (startBonus > 0) {
         for (const s of sw.states) {
           if (s.owner === 1) s.troops += startBonus;
@@ -1612,8 +1608,9 @@ class ColorSortManiaApp {
       this.gameState.agarioLeaderboard = getAgarioStats(this.gameState).leaderboard;
     } else if (modeId === 'gunblaster') {
       const gunPowerLv = storage.getUpgradeLevel('gun_power');
+      const gunBountyLv = storage.getUpgradeLevel('gun_bounty');
       const weaponLv = storage.getWeaponLevel(skinId);
-      const gb = generateGunLevel(level, gunPowerLv, skin, weaponLv);
+      const gb = generateGunLevel(level, gunPowerLv, skin, weaponLv, gunBountyLv);
       gb.damageBoostMult = activeBoosters.dmgBoost ? 1.25 : 1.0;
       this.gameState = {
         ...gb,
@@ -1648,29 +1645,6 @@ class ColorSortManiaApp {
         isDailyChallenge: Boolean(isDailyChallenge),
         elapsedSec: 0,
         hudSyncAccum: 0,
-        extraTubeUsed: false,
-        winModalShown: false,
-        loseModalShown: false,
-        colorBlind: storage.data.settings.colorBlind,
-        revealed: [],
-      };
-    } else if (modeId === 'musicmonster') {
-      const mmPowerLv = storage.getUpgradeLevel('mm_power');
-      const mmRewardLv = storage.getUpgradeLevel('mm_reward');
-      const mm = generateBeatMonsterLevel(level, {
-        tapDamage: 1 + mmPowerLv,
-        coinMult: 1 + mmRewardLv * 0.25,
-      });
-      this.gameState = {
-        ...mm,
-        modeId: 'musicmonster',
-        skinId,
-        isDailyChallenge: Boolean(isDailyChallenge),
-        elapsedSec: 0,
-        hudSyncAccum: 0,
-        movesCount: 0,
-        undoStack: [],
-        undosLeft: 0,
         extraTubeUsed: false,
         winModalShown: false,
         loseModalShown: false,
@@ -1740,8 +1714,7 @@ class ColorSortManiaApp {
       modeId === 'statewar' ||
       modeId === 'agario' ||
       modeId === 'gunblaster' ||
-      modeId === 'arrows' ||
-      modeId === 'musicmonster'
+      modeId === 'arrows'
     ) {
       candyHud.classList.add('visible');
       candyHud.innerHTML = '';
@@ -1757,8 +1730,7 @@ class ColorSortManiaApp {
       modeId === 'ludo' ||
       modeId === 'statewar' ||
       modeId === 'agario' ||
-      modeId === 'gunblaster' ||
-      modeId === 'musicmonster'
+      modeId === 'gunblaster'
         ? 'none'
         : 'flex';
     $('btn-candy-hammer').style.display =
@@ -1768,7 +1740,8 @@ class ColorSortManiaApp {
     $('btn-agario-split').style.display = modeId === 'agario' ? 'flex' : 'none';
     $('btn-agario-eject').style.display = 'none';
     $('btn-hint').style.display = modeId === 'ludo' ? 'none' : 'flex';
-    $('btn-extra-tube').style.display = modeId === 'flow' || modeId === 'ludo' ? 'none' : 'flex';
+    $('btn-extra-tube').style.display =
+      modeId === 'flow' || modeId === 'ludo' || modeId === 'statewar' ? 'none' : 'flex';
 
     const gameShopBtn = $('btn-game-shop');
     if (gameShopBtn) {
@@ -2065,17 +2038,39 @@ class ColorSortManiaApp {
     }
 
     if (st.modeId === 'gunblaster') {
-      const cratesPct = Math.round((st.cratesDestroyed / Math.max(1, st.config.targetCrates)) * 100);
-      const pct = Math.max(4, Math.min(100, cratesPct));
+      const boss = (st.monsters || []).find((m) => m.isBoss);
+      let waveLabel = `W1 Germs ${st.wave1Killed || 0}/${st.config.wave1Target}`;
+      let barPct = Math.round(((st.wave1Killed || 0) / Math.max(1, st.config.wave1Target)) * 100);
+      let barBg = 'linear-gradient(90deg,#00FF9D,#00E5FF)';
+      let leftCol = '#00FF9D';
+
+      if (st.wave === 2) {
+        waveLabel = `W2 Scary ${st.wave2Killed || 0}/${st.config.wave2Target}`;
+        barPct = Math.round(((st.wave2Killed || 0) / Math.max(1, st.config.wave2Target)) * 100);
+        barBg = 'linear-gradient(90deg,#FF6B00,#FF1E56)';
+        leftCol = '#FF6B00';
+      } else if (st.wave === 3) {
+        if (boss) {
+          waveLabel = `BOSS ${Math.ceil(boss.hp)}/${boss.maxHp}`;
+          barPct = Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100);
+        } else {
+          waveLabel = 'BOSS INCOMING!';
+          barPct = 100;
+        }
+        barBg = 'linear-gradient(90deg,#FF1E56,#FFE600)';
+        leftCol = '#FFE600';
+      }
+
+      const pct = Math.max(4, Math.min(100, barPct));
       const reloading = st.reloadTimer > 0;
       const ammoText = reloading ? 'RELOAD...' : `${st.ammo}/${st.maxAmmo}`;
       if (!hud.querySelector('[data-gun-hud]')) {
         hud.innerHTML = `
-          <div data-gun-hud="1" class="arcade-pill-stat" style="color:#FF9500;border-color:rgba(255,149,0,0.5);">
-            <span id="gun-hud-crates">Targets ${st.cratesDestroyed}/${st.config.targetCrates}</span>
+          <div data-gun-hud="1" class="arcade-pill-stat" style="color:${leftCol};border-color:${leftCol}88;">
+            <span id="gun-hud-crates">${waveLabel}</span>
           </div>
           <div class="arcade-bar-wrap" style="min-width:60px;">
-            <div id="gun-hud-bar" class="arcade-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#FF6B00,#FFE600);"></div>
+            <div id="gun-hud-bar" class="arcade-bar-fill" style="width:${pct}%;background:${barBg};"></div>
           </div>
           <div class="arcade-pill-stat" style="color:${reloading ? '#FFE600' : '#00F5D4'};border-color:rgba(0,245,212,0.45);">
             <span id="gun-hud-score">${ammoText}</span>
@@ -2085,8 +2080,15 @@ class ColorSortManiaApp {
         const cEl = $('gun-hud-crates');
         const bEl = $('gun-hud-bar');
         const sEl = $('gun-hud-score');
-        if (cEl) cEl.textContent = `Targets ${st.cratesDestroyed}/${st.config.targetCrates}`;
-        if (bEl) bEl.style.width = `${pct}%`;
+        if (cEl) {
+          cEl.textContent = waveLabel;
+          cEl.parentElement.style.color = leftCol;
+          cEl.parentElement.style.borderColor = `${leftCol}88`;
+        }
+        if (bEl) {
+          bEl.style.width = `${pct}%`;
+          bEl.style.background = barBg;
+        }
         if (sEl) {
           sEl.textContent = ammoText;
           sEl.parentElement.style.color = reloading ? '#FFE600' : '#00F5D4';
@@ -2113,62 +2115,6 @@ class ColorSortManiaApp {
           <span>${rightTxt}</span>
         </div>
       `;
-      return;
-    }
-
-    if (st.modeId === 'musicmonster') {
-      let leftText = `Germs ${st.smallKilled}/${st.totalSmallMonsters}`;
-      let barPct = Math.round((st.smallKilled / Math.max(1, st.totalSmallMonsters)) * 100);
-      let barGradient = 'linear-gradient(90deg,#00FF9D,#00F5E9)';
-      let leftCol = '#00FF9D';
-
-      if (st.phase === 'boss_countdown') {
-        const sec = Math.max(1, Math.ceil(st.bossCountdown || 0));
-        leftText = `BOSS IN ${sec}s`;
-        barPct = 100;
-        barGradient = 'linear-gradient(90deg,#FF1E56,#FFE600)';
-        leftCol = '#FFE600';
-      } else if (st.phase === 'boss' && st.boss) {
-        leftText = `BOSS ${Math.ceil(st.boss.hp)}/${st.boss.maxHp}`;
-        barPct = Math.round((st.boss.hp / Math.max(1, st.boss.maxHp)) * 100);
-        barGradient = 'linear-gradient(90deg,#FF1E56,#FF6B00)';
-        leftCol = '#FF2EA6';
-      } else if (st.phase === 'won') {
-        leftText = 'BOSS SLAIN!';
-        barPct = 100;
-        barGradient = 'linear-gradient(90deg,#FFE600,#00FF9D)';
-        leftCol = '#FFE600';
-      }
-      barPct = Math.max(4, Math.min(100, barPct));
-      const rightText = `${st.score} • +${st.coinsCollected}C`;
-
-      if (!hud.querySelector('[data-mm-hud]')) {
-        hud.innerHTML = `
-          <div data-mm-hud="1" class="arcade-pill-stat" style="color:${leftCol};border-color:${leftCol}88;">
-            <span id="mm-hud-phase">${leftText}</span>
-          </div>
-          <div class="arcade-bar-wrap" style="min-width:60px;">
-            <div id="mm-hud-bar" class="arcade-bar-fill" style="width:${barPct}%;background:${barGradient};"></div>
-          </div>
-          <div class="arcade-pill-stat" style="color:#FFE600;border-color:rgba(255,230,0,0.45);">
-            <span id="mm-hud-score">${rightText}</span>
-          </div>
-        `;
-      } else {
-        const pEl = $('mm-hud-phase');
-        const bEl = $('mm-hud-bar');
-        const sEl = $('mm-hud-score');
-        if (pEl) {
-          pEl.textContent = leftText;
-          pEl.parentElement.style.color = leftCol;
-          pEl.parentElement.style.borderColor = `${leftCol}88`;
-        }
-        if (bEl) {
-          bEl.style.width = `${barPct}%`;
-          bEl.style.background = barGradient;
-        }
-        if (sEl) sEl.textContent = rightText;
-      }
       return;
     }
 
@@ -2277,8 +2223,7 @@ class ColorSortManiaApp {
       ? `<span class="action-badge ad-badge"><span class="icon">${ICONS.adTv}</span></span>`
       : `<span class="action-badge">${COIN_PRICES.hint}</span>`;
     const isGun = st.modeId === 'gunblaster';
-    const isBeat = st.modeId === 'musicmonster';
-    $('btn-hint').innerHTML = `<span class="icon">${isGun || isBeat ? ICONS.bolt : ICONS.bulb}</span><span class="action-label">${isGun ? 'Power 3X' : isBeat ? 'Power 2X' : 'Hint'}</span>${hintBadge}`;
+    $('btn-hint').innerHTML = `<span class="icon">${isGun ? ICONS.bolt : ICONS.bulb}</span><span class="action-label">${isGun ? 'Power 3X' : 'Hint'}</span>${hintBadge}`;
 
     // Reveal All (Mystery mode)
     const revBtn = $('btn-reveal-all');
@@ -2289,7 +2234,7 @@ class ColorSortManiaApp {
       : `<span class="action-badge">${COIN_PRICES.revealAll}</span>`;
     revBtn.innerHTML = `<span class="icon">${ICONS.eye}</span><span class="action-label">Reveal</span>${revBadge}`;
 
-    // Extra Tube / Extra Buffer Hole / +5 Moves / Refresh Tray / Shuffle 2048 / +Troops / +45 Mass / Air Strike / Sonic Boom
+    // Extra Tube / Extra Buffer Hole / +5 Moves / Refresh Tray / Shuffle 2048 / +45 Mass / Air Strike
     const tubeBtn = $('btn-extra-tube');
     tubeBtn.disabled = st.extraTubeUsed || st.won || st.lost;
     const tubeBadge = st.extraTubeUsed
@@ -2306,25 +2251,19 @@ class ColorSortManiaApp {
         ? 'Refresh'
         : st.modeId === 'cube2048'
         ? 'Shuffle'
-        : st.modeId === 'statewar'
-        ? '+Troops'
         : st.modeId === 'agario'
         ? '+45 Mass'
         : st.modeId === 'gunblaster'
         ? 'Air Strike'
         : st.modeId === 'arrows'
         ? '+2 Lives'
-        : st.modeId === 'musicmonster'
-        ? 'Sonic Boom'
         : '+Tube';
     const extraIcon =
       st.modeId === 'blocks' || st.modeId === 'cube2048'
         ? ICONS.refresh
-        : st.modeId === 'statewar'
-        ? ICONS.troopPlus
         : st.modeId === 'agario'
         ? ICONS.bolt
-        : st.modeId === 'gunblaster' || st.modeId === 'musicmonster'
+        : st.modeId === 'gunblaster'
         ? ICONS.bomb
         : st.modeId === 'arrows'
         ? ICONS.shield
@@ -2404,11 +2343,6 @@ class ColorSortManiaApp {
 
     if (st.modeId === 'arrows') {
       this.handleArrowTap(px, py);
-      return;
-    }
-
-    if (st.modeId === 'musicmonster') {
-      this.handleBeatMonsterTap(px, py);
       return;
     }
 
@@ -4245,6 +4179,7 @@ class ColorSortManiaApp {
     if (expectedOwner === 1) {
       if (!st.streams) st.streams = [];
       st.streams = st.streams.filter((s) => !(s.owner === 1 && s.fromId === fromId));
+      fromS.troops = available;
       const totalToSend = Math.max(1, available - 1);
       const waveCount = totalToSend <= 10 ? Math.min(totalToSend, 5) : 16;
       const waveSize = Math.max(1, Math.ceil(totalToSend / waveCount));
@@ -4269,7 +4204,7 @@ class ColorSortManiaApp {
       return true;
     }
 
-    const sendAmt = Math.max(1, Math.floor(available * 0.5));
+    const sendAmt = Math.max(1, Math.floor(available * 0.58));
     fromS.troops = Math.max(1, fromS.troops - sendAmt);
     fromS.pulseAnim = 0.65;
 
@@ -4304,12 +4239,13 @@ class ColorSortManiaApp {
       if (st.captureStreakTimer === 0) st.captureStreak = 0;
     }
 
-    // 1. Troop Growth & Visual Flash Decay (ONLY player gets upgrade & relic growth surge)
+    // 1. Troop Growth & Visual Flash Decay (no passive regen on states currently streaming troops out!)
+    const streamingOutIds = new Set((st.streams || []).map((sr) => sr.fromId));
     const pRegenBonus = (st.artifactRegenTimer || 0) > 0 ? 1.28 : 1;
     for (const s of st.states) {
       if (s.captureFlash > 0) s.captureFlash = Math.max(0, s.captureFlash - simDt * 2.6);
       if (s.pulseAnim > 0) s.pulseAnim = Math.max(0, s.pulseAnim - simDt * 3.2);
-      if (s.owner > 0) {
+      if (s.owner > 0 && !streamingOutIds.has(s.id)) {
         const mult = s.owner === 1 ? st.config.playerRegenMult * pRegenBonus : st.config.enemyRegenMult;
         if (s.troops < s.maxTroops) {
           s.troops = Math.min(s.maxTroops, s.troops + s.regenBase * mult * simDt);
@@ -4317,17 +4253,17 @@ class ColorSortManiaApp {
       }
     }
 
-    // 1a. Fast 1-second Troop Point Surge for Player bases (scales with sw_surge upgrade)
+    // 1a. 1-second Troop Point Surge ONLY if player bought the Troop Surge coin upgrade!
     st.playerTickAccum = (st.playerTickAccum || 0) + simDt;
     if (st.playerTickAccum >= 1.0) {
       st.playerTickAccum -= 1.0;
       const surgeLv = storage.getUpgradeLevel('sw_surge');
-      const tickBonus = 2 + surgeLv * 2;
-      for (const s of st.states) {
-        if (s.owner === 1) {
-          s.troops = Math.min(s.maxTroops + 80, s.troops + tickBonus);
-          s.pulseAnim = Math.max(s.pulseAnim, 0.45);
-          if (surgeLv > 0) {
+      if (surgeLv > 0) {
+        const tickBonus = surgeLv * 2;
+        for (const s of st.states) {
+          if (s.owner === 1 && !streamingOutIds.has(s.id)) {
+            s.troops = Math.min(s.maxTroops + surgeLv * 12, s.troops + tickBonus);
+            s.pulseAnim = Math.max(s.pulseAnim, 0.45);
             const scr = this.renderer.worldToScreenStateWar(s.cx, s.cy, st);
             this.renderer.spawnPopup(scr.x, scr.y - 22, `+${tickBonus}/s`, '#00FF9D');
           }
@@ -4335,8 +4271,8 @@ class ColorSortManiaApp {
       }
     }
 
-    // 1b. Emit Calm Troop Stream Waves (always leaving >= 1 troop behind; player speed boosted ONLY)
-    const playerMoveSpeed = 0.36 * (st.playerSpeedMult || 1) * ((st.artifactSpeedTimer || 0) > 0 ? 1.28 : 1);
+    // 1b. Emit Calm Troop Stream Waves (exact 1-for-1 troop transfer; speed boosted ONLY by sw_surge upgrade)
+    const playerMoveSpeed = 0.28 * (st.playerSpeedMult || 1) * ((st.artifactSpeedTimer || 0) > 0 ? 1.22 : 1);
     if (st.streams && st.streams.length > 0) {
       for (let i = st.streams.length - 1; i >= 0; i--) {
         const stream = st.streams[i];
@@ -4360,7 +4296,7 @@ class ColorSortManiaApp {
           stream.remaining -= chunk;
 
           const dist = Math.hypot(toS.cx - fromS.cx, toS.cy - fromS.cy);
-          const duration = Math.max(0.22, dist / (stream.owner === 1 ? playerMoveSpeed : 0.25));
+          const duration = Math.max(0.24, dist / (stream.owner === 1 ? playerMoveSpeed : 0.25));
           st.marches.push({
             owner: stream.owner,
             fromId: stream.fromId,
@@ -4377,7 +4313,7 @@ class ColorSortManiaApp {
       }
     }
 
-    // 2. Advance Marching Troops & Resolve Combat
+    // 2. Advance Marching Troops & Resolve Combat (exact troop counts, no artificial inflation)
     for (let i = st.marches.length - 1; i >= 0; i--) {
       const m = st.marches[i];
       m.progress += simDt / m.duration;
@@ -4389,7 +4325,8 @@ class ColorSortManiaApp {
         const atkFac = STATE_FACTIONS[m.owner] || STATE_FACTIONS[1];
 
         if (dst.owner === m.owner) {
-          dst.troops = Math.min(dst.maxTroops + 80, dst.troops + m.amount);
+          const maxFriendlyCap = m.owner === 1 ? dst.maxTroops + (st.swSurgeLv || 0) * 12 : dst.maxTroops;
+          dst.troops = Math.min(maxFriendlyCap, dst.troops + m.amount);
           dst.pulseAnim = 0.7;
           if (m.owner === 1) {
             this.renderer.spawnSparkles(scr.x, scr.y, atkFac.light, 5);
@@ -4759,7 +4696,7 @@ class ColorSortManiaApp {
   }
 
   // -------------------------
-  // SHOOT THE BOX: GUN GAME (SIDE-VIEW) GAMEPLAY
+  // GUN MONSTERS: 3-WAVE HORROR SHOOTER (SIDE-VIEW) GAMEPLAY
   // -------------------------
   aimGunAt(px, py) {
     const st = this.gameState;
@@ -4792,87 +4729,6 @@ class ColorSortManiaApp {
     st.firing = false;
   }
 
-  // -------------------------
-  // BEAT MONSTERS (MUSIC GERMS & BOSSES)
-  // -------------------------
-  handleBeatMonsterTap(px, py) {
-    const st = this.gameState;
-    if (!st || st.modeId !== 'musicmonster' || st.won || st.lost) return;
-    const m = this.renderer.computeBeatMonsterMetrics();
-    const normX = (px - m.x) / Math.max(1, m.w);
-    const normY = (py - m.y) / Math.max(1, m.h);
-
-    const ev = tapBeatMonster(st, normX, normY, { damageMult: 1 });
-    if (!ev.hit) {
-      this.renderer.spawnShockwave(px, py, 'rgba(255,255,255,0.45)', 24);
-      audio.playTap();
-      return;
-    }
-
-    const hx = m.x + ev.hitX * m.w;
-    const hy = m.y + ev.hitY * m.h;
-    if (ev.coinsEarned > 0) {
-      storage.addCoins(ev.coinsEarned);
-      this.syncCoinsUI();
-    }
-
-    this.renderer.spawnShockwave(hx, hy, ev.hitColor || '#00FF9D', ev.bossKilled ? 115 : ev.killed ? 74 : 46);
-    this.renderer.spawnSparkles(hx, hy, ev.hitColor || '#00FF9D', ev.bossKilled ? 28 : ev.killed ? 18 : 9);
-    this.renderer.spawnPopup(
-      hx,
-      hy - 18,
-      `+${ev.pointsEarned}  +${ev.coinsEarned}C`,
-      ev.bossKilled ? '#FFE600' : '#00FF9D'
-    );
-
-    if (ev.bossKilled) {
-      audio.playBossKill();
-      this.updateArcadeHud();
-      if (!st.winModalShown) {
-        this.handleLevelWin();
-      }
-      return;
-    }
-
-    if (ev.killed) {
-      audio.playMonsterKill();
-    } else {
-      audio.playMonsterHit(st.combo);
-    }
-
-    if (ev.waveCleared) {
-      this.showToast('Wave Cleared! Big Boss incoming in 3s!');
-    }
-    this.updateArcadeHud();
-  }
-
-  updateBeatMonsterSimulation(dt) {
-    const st = this.gameState;
-    if (!st || st.modeId !== 'musicmonster' || st.won || st.lost || this.modalOpen || this.paused) return;
-
-    st.elapsedSec += dt;
-    const ev = stepBeatMonsterSimulation(st, dt);
-
-    if (ev.countdownTick > 0) {
-      audio.playBossWarningTick(ev.countdownTick);
-      this.updateArcadeHud();
-    }
-    if (ev.bossSpawned) {
-      audio.playBossSpawn();
-      const m = this.renderer.computeBeatMonsterMetrics();
-      this.renderer.spawnShockwave(m.cx, m.cy, '#FF1E56', 110);
-      this.renderer.spawnSparkles(m.cx, m.cy, '#FFE600', 24);
-      this.showToast('BIG BOSS MONSTER APPEARED!');
-      this.updateArcadeHud();
-    }
-
-    st.hudSyncAccum = (st.hudSyncAccum || 0) + dt;
-    if (st.hudSyncAccum >= 0.22) {
-      st.hudSyncAccum = 0;
-      this.updateArcadeHud();
-    }
-  }
-
   updateGunSimulation(dt) {
     const st = this.gameState;
     if (!st || st.modeId !== 'gunblaster' || st.won || st.lost || this.modalOpen) return;
@@ -4893,28 +4749,58 @@ class ColorSortManiaApp {
     }
     if (events.hits > 0 && st.gunHitSfxCooldown <= 0) {
       st.gunHitSfxCooldown = 0.06;
-      audio.playCrateHit();
+      audio.playMonsterHit(st.combo || 1);
     }
     if ((events.crits || 0) > 0) {
       audio.playCritHit();
     }
+    if (events.coinsEarned > 0) {
+      storage.addCoins(events.coinsEarned);
+      this.syncCoinsUI();
+    }
     if (events.coinBurst > 0) {
       audio.playChestCoinBurst();
+    }
+    if (events.waveChanged === 2) {
+      audio.playBossWarningTick(2);
+      this.showToast('Wave 2: Scary Nightmare Monsters!');
+      this.updateArcadeHud();
+    } else if (events.waveChanged === 3) {
+      audio.playBossWarningTick(3);
+      audio.setMusicMode('beatmonsters');
+      this.showToast('WARNING: Big Boss Monster Incoming!');
+      this.updateArcadeHud();
+    }
+    if (events.bossSpawned) {
+      audio.playBossSpawn();
+      const m = this.renderer.computeGunMetrics();
+      this.renderer.spawnShockwave(m.x + m.w * 0.85, m.y + m.h * 0.5, '#FF1E56', 110);
+      this.renderer.spawnSparkles(m.x + m.w * 0.85, m.y + m.h * 0.5, '#FFE600', 22);
+      this.showToast('NIGHTMARE BOSS APPEARED!');
+      this.updateArcadeHud();
     }
     if (events.destroyed.length > 0) {
       const m = this.renderer.computeGunMetrics();
       for (const d of events.destroyed) {
         const fx = m.x + d.x * m.w;
         const fy = m.y + d.y * m.h;
-        audio.playCrateBreak(d.type === 'tnt' || d.type === 'boss');
-        const sparkCol =
-          d.isCoinBurst || d.type === 'chest' || d.type === 'mystery' || d.type === 'boss'
-            ? '#FFE600'
-            : d.type === 'starvault'
-            ? '#38BDF8'
-            : '#00F5D4';
-        this.renderer.spawnSparkles(fx, fy, sparkCol, d.type === 'boss' ? 22 : 12);
-        this.renderer.spawnPopup(fx, fy - 12, `+${d.points}`, d.type === 'tnt' ? '#FF4D79' : '#FFE11D');
+        if (d.isBoss) {
+          audio.playBossKill();
+        } else if (d.type === 'boom_germ') {
+          audio.playCrateBreak(true);
+        } else {
+          audio.playMonsterKill();
+        }
+        const sparkCol = d.isBoss
+          ? '#FFE600'
+          : d.isScary
+          ? '#FF2E63'
+          : d.type === 'orb_germ'
+          ? '#00F5E9'
+          : '#00FF9D';
+        this.renderer.spawnSparkles(fx, fy, sparkCol, d.isBoss ? 28 : d.isScary ? 16 : 11);
+        const popLabel = d.coins > 0 ? `+${d.points}  +${d.coins}C` : `+${d.points}`;
+        this.renderer.spawnPopup(fx, fy - 12, popLabel, d.isBoss ? '#FFE600' : d.isScary ? '#FF5A79' : '#00FF9D');
       }
       if (events.tntBoom > 0) {
         this.renderer.spawnShockwave(m.x + m.w * 0.55, m.y + m.h * 0.5, '#FF5A1F', 88);
@@ -4970,7 +4856,7 @@ class ColorSortManiaApp {
       'gun-lose',
       `
       <h2 class="modal-title">Defense Breached!</h2>
-      <p class="modal-sub">Crates reached your defense line at ${st.cratesDestroyed}/${st.config.targetCrates} destroyed. Blast wave revive or retry!</p>
+      <p class="modal-sub">Monsters reached your defense line at ${st.monstersKilled || 0}/${st.config.targetMonsters} slain. Blast wave revive or retry!</p>
       <div class="modal-stack">
         <button id="btn-gun-revive" type="button" class="btn-primary">
           <span class="icon">${adsOn ? ICONS.adTv : ICONS.bomb}</span>
@@ -4987,7 +4873,7 @@ class ColorSortManiaApp {
       const paid = await this.resolveCoinOrAd(
         100,
         'Revive Defense Line?',
-        'Clear dangerous crates and activate 3X Spread Shot for 8s!'
+        'Push back monsters and activate 3X Spread Shot for 8s!'
       );
       if (!paid) return;
       reviveGunPlayer(st);
@@ -5137,9 +5023,6 @@ class ColorSortManiaApp {
     } else if (st.modeId === 'arrows') {
       if ((st.mistakes || 0) === 0) stars = 3;
       else if ((st.mistakes || 0) === 1) stars = 2;
-    } else if (st.modeId === 'musicmonster') {
-      if ((st.maxCombo || 0) >= 8) stars = 3;
-      else if ((st.maxCombo || 0) >= 4) stars = 2;
     } else {
       if (st.movesCount <= Math.ceil(st.parMoves * 1.3)) stars = 3;
       else if (st.movesCount <= Math.ceil(st.parMoves * 1.8)) stars = 2;
@@ -5148,7 +5031,7 @@ class ColorSortManiaApp {
     storage.recordRunMetrics({
       modeId: st.modeId,
       score: st.score || 0,
-      boxesDestroyed: st.modeId === 'gunblaster' ? st.cratesDestroyed || 0 : 0,
+      boxesDestroyed: st.modeId === 'gunblaster' ? st.monstersKilled || 0 : 0,
       combo: st.maxCombo || st.combo || st.streak || 0,
     });
     const rawBaseCoins = COIN_PRICES.winBase + stars * COIN_PRICES.winPerStar;
@@ -5391,20 +5274,6 @@ class ColorSortManiaApp {
       audio.playPowerUp();
       this.updateActionButtons();
       this.showToast('Power 3X Spread Shot active!');
-      return;
-    }
-
-    if (st.modeId === 'musicmonster') {
-      const paid = await this.resolveCoinOrAd(
-        COIN_PRICES.hint,
-        'Sonic Beat Power 2X',
-        'Deal 2X smash damage to Germs and Boss Monsters for 10 seconds!'
-      );
-      if (!paid) return;
-      st.overdriveTimer = 10;
-      audio.playPowerUp();
-      this.updateActionButtons();
-      this.showToast('Power 2X Overdrive active for 10s!');
       return;
     }
 
@@ -5659,12 +5528,8 @@ class ColorSortManiaApp {
     const boosterTitle =
       st.modeId === 'gunblaster'
         ? 'Call Air Strike?'
-        : st.modeId === 'musicmonster'
-        ? 'Release Sonic Boom?'
         : st.modeId === 'arrows'
         ? 'Restore +2 Lives?'
-        : st.modeId === 'statewar'
-        ? 'Deploy +15 Troops?'
         : st.modeId === 'agario'
         ? 'Inject +45 Mass?'
         : st.modeId === 'cube2048'
@@ -5706,17 +5571,6 @@ class ColorSortManiaApp {
       st.maxTile = getMaxTile2048(st.board);
       this.updateArcadeHud();
       this.showToast('Board shuffled!');
-    } else if (st.modeId === 'statewar') {
-      for (const s of st.states) {
-        if (s.owner === 1) {
-          s.troops += 15;
-          s.pulseAnim = 1;
-          const scr = this.renderer.worldToScreenStateWar(s.cx, s.cy, st);
-          this.renderer.spawnShockwave(scr.x, scr.y, '#00E5FF', 42);
-          this.renderer.spawnPopup(scr.x, scr.y - 16, '+15', '#00E5FF');
-        }
-      }
-      this.showToast('+15 Reinforcements deployed!');
     } else if (st.modeId === 'agario') {
       const pSnake = st.snakes.find((s) => s.isPlayer);
       if (pSnake) {
@@ -5742,16 +5596,24 @@ class ColorSortManiaApp {
     } else if (st.modeId === 'gunblaster') {
       const ev = triggerGunAirStrike(st);
       const m = this.renderer.computeGunMetrics();
+      if (ev.coinsEarned > 0) {
+        storage.addCoins(ev.coinsEarned);
+        this.syncCoinsUI();
+      }
       for (const d of ev.destroyed) {
         const fx = m.x + d.x * m.w;
         const fy = m.y + d.y * m.h;
-        this.renderer.spawnSparkles(fx, fy, '#FFE600', 12);
+        this.renderer.spawnSparkles(fx, fy, '#FFE600', d.isBoss ? 24 : 12);
         this.renderer.spawnPopup(fx, fy - 12, `+${d.points}`, '#FFE11D');
       }
       this.renderer.spawnShockwave(m.x + m.w * 0.5, m.y + m.h * 0.45, '#FF5A1F', 110);
-      audio.playCrateBreak(true);
+      if (ev.bossKilled) {
+        audio.playBossKill();
+      } else {
+        audio.playCrateBreak(true);
+      }
       this.updateArcadeHud();
-      this.showToast('Air Strike destroyed nearest crates!');
+      this.showToast('Air Strike blasted nearby monsters!');
       if (ev.wonNow && !st.winModalShown) {
         this.updateActionButtons();
         this.handleLevelWin();
@@ -5762,29 +5624,6 @@ class ColorSortManiaApp {
       st.loseModalShown = false;
       this.updateArcadeHud();
       this.showToast('+2 Lives restored!');
-    } else if (st.modeId === 'musicmonster') {
-      const ev = triggerSonicBoomWave(st);
-      const m = this.renderer.computeBeatMonsterMetrics();
-      if (ev.coinsEarned > 0) {
-        storage.addCoins(ev.coinsEarned);
-        this.syncCoinsUI();
-      }
-      for (const h of ev.hits) {
-        const fx = m.x + h.x * m.w;
-        const fy = m.y + h.y * m.h;
-        this.renderer.spawnSparkles(fx, fy, h.color || '#FF2EA6', 14);
-      }
-      this.renderer.spawnShockwave(m.cx, m.cy, '#FF2EA6', 120);
-      if (ev.bossKilled) {
-        audio.playBossKill();
-        this.updateArcadeHud();
-        this.updateActionButtons();
-        if (!st.winModalShown) this.handleLevelWin();
-        return;
-      }
-      audio.playMonsterKill();
-      this.updateArcadeHud();
-      this.showToast(ev.waveCleared ? 'Sonic Boom cleared wave! Boss in 3s!' : 'Sonic Boom hit all monsters!');
     } else {
       st.tubes.push([]);
       st.revealed.push([]);
@@ -6614,7 +6453,7 @@ class ColorSortManiaApp {
           <div class="profile-stats-grid">
             <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalWins || 0}</div><div class="profile-stat-lbl">Total Wins</div></div>
             <div class="profile-stat-tile"><div class="profile-stat-val">${totalStars}</div><div class="profile-stat-lbl">Total Stars</div></div>
-            <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalBoxesDestroyed || 0}</div><div class="profile-stat-lbl">Crates Broken</div></div>
+            <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalBoxesDestroyed || 0}</div><div class="profile-stat-lbl">Monsters Slain</div></div>
             <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.maxCombo || 0}x</div><div class="profile-stat-lbl">Best Combo</div></div>
             <div class="profile-stat-tile"><div class="profile-stat-val">${gunsOwned}/${gunMode.skins.length}</div><div class="profile-stat-lbl">Guns Owned</div></div>
             <div class="profile-stat-tile"><div class="profile-stat-val">${storage.data.totalGamesPlayed || 0}</div><div class="profile-stat-lbl">Games Played</div></div>
@@ -7044,11 +6883,11 @@ class ColorSortManiaApp {
       const surgeLv = storage.getUpgradeLevel('sw_surge');
       const startLv = storage.getUpgradeLevel('sw_start');
       st.swSurgeLv = surgeLv;
-      st.playerSpeedMult = 1 + surgeLv * 0.30;
+      st.playerSpeedMult = 1 + surgeLv * 0.22;
       if (upId === 'sw_surge') {
-        st.config.playerRegenMult *= 1.24;
+        st.config.playerRegenMult *= 1.14;
       }
-      const addTroops = upId === 'sw_start' ? 20 : 12;
+      const addTroops = upId === 'sw_start' ? 10 : 4;
       for (const s of st.states) {
         if (s.owner === 1) {
           s.troops += addTroops;
@@ -7077,12 +6916,6 @@ class ColorSortManiaApp {
       st.playerTotalMass = agStats.playerMass;
       this.updateArcadeHud();
       this.updateActionButtons();
-    } else if (st.modeId === 'musicmonster') {
-      const powerLv = storage.getUpgradeLevel('mm_power');
-      const rewardLv = storage.getUpgradeLevel('mm_reward');
-      st.tapDamage = 1 + powerLv;
-      st.coinMult = 1 + rewardLv * 0.25;
-      this.updateArcadeHud();
     } else if (st.modeId === 'screw') {
       if (upId === 'screw_slot') {
         st.bufferMax = SCREW_BUFFER_BASE + storage.getUpgradeLevel('screw_slot');
@@ -7140,8 +6973,8 @@ class ColorSortManiaApp {
       this.updateArcadeHud();
       this.updateActionButtons();
     } else if (st.modeId === 'gunblaster') {
-      const gunPowerLv = storage.getUpgradeLevel('gun_power');
-      st.gunPowerMult = 1 + gunPowerLv * 0.14;
+      st.gunPowerLevel = storage.getUpgradeLevel('gun_power');
+      st.gunBountyLevel = storage.getUpgradeLevel('gun_bounty');
       this.updateArcadeHud();
     } else if (['classic', 'water', 'mystery', 'timerush'].includes(st.modeId)) {
       const sortTimerLv = storage.getUpgradeLevel('sort_timer');
@@ -7976,8 +7809,6 @@ class ColorSortManiaApp {
           this.updateAgarioSimulation(dt);
         } else if (st.modeId === 'gunblaster') {
           this.updateGunSimulation(dt);
-        } else if (st.modeId === 'musicmonster') {
-          this.updateBeatMonsterSimulation(dt);
         } else if (st.modeId === 'arrows') {
           if (!st.lost && !this.modalOpen && !this.paused) {
             const ev = stepArrowAnimations(st, dt);

@@ -25,9 +25,8 @@ import { isPlateAttached, isScrewBlocked } from './screwSolver.js';
 import { isTubeComplete } from './solver.js';
 import { pointInPolygon, STATE_FACTIONS } from './stateWarEngine.js';
 import { AGARIO_CELL_COLORS } from './agarioEngine.js';
-import { GUN_CRATE_TYPES } from './gunBlasterEngine.js';
+import { GUN_MONSTER_TYPES } from './gunBlasterEngine.js';
 import { ARROW_DIRS } from './arrowEngine.js';
-import { GERM_MONSTER_TYPES } from './monsterBeatEngine.js';
 
 const BLOCK_COLOR_IDS = [0, 1, 2, 4, 6, 7, 9]; // Red, Orange, Yellow, Green, Cyan, Blue, Purple
 
@@ -2293,10 +2292,6 @@ export class GameRenderer {
     }
     if (state.modeId === 'arrows') {
       this.renderArrowEscapeMode(state, dt, timeSec);
-      return;
-    }
-    if (state.modeId === 'musicmonster') {
-      this.renderBeatMonstersMode(state, dt, timeSec);
       return;
     }
 
@@ -4805,9 +4800,9 @@ export class GameRenderer {
       targetCtx.closePath();
     };
 
-    // 1. Cached Full-Screen Ocean + Tactical Sea Lanes + Extruded 3D Continents Layer
+    // 1. Cached Full-Screen Sunlit Ocean + Coastal Contours + Extruded 3D Territories
     const ownersSig = state.states.map((s) => s.owner).join('');
-    const swCacheKey = `sw_fs|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
+    const swCacheKey = `sw_v2|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
     if (this.boardCacheKey !== swCacheKey) {
       this.boardCacheKey = swCacheKey;
       const bc = this.boardCacheCanvas;
@@ -4817,31 +4812,31 @@ export class GameRenderer {
       bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       bctx.save();
-      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.45, 20, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.8);
+      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.42, 24, m.w * 0.5, m.h * 0.52, Math.max(m.w, m.h) * 0.85);
       if (isRoyal) {
-        seaGrad.addColorStop(0, '#352D8C');
-        seaGrad.addColorStop(0.55, '#1D185C');
-        seaGrad.addColorStop(1, '#0E0B3B');
+        seaGrad.addColorStop(0, '#4639B8');
+        seaGrad.addColorStop(0.55, '#251B7E');
+        seaGrad.addColorStop(1, '#120C4C');
       } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#751C68');
-        seaGrad.addColorStop(0.55, '#451047');
-        seaGrad.addColorStop(1, '#1F0626');
+        seaGrad.addColorStop(0, '#8E2480');
+        seaGrad.addColorStop(0.55, '#551257');
+        seaGrad.addColorStop(1, '#28072E');
       } else {
-        seaGrad.addColorStop(0, '#176CE0');
-        seaGrad.addColorStop(0.55, '#0B3F9E');
-        seaGrad.addColorStop(1, '#051E61');
+        seaGrad.addColorStop(0, '#29B6FF');
+        seaGrad.addColorStop(0.55, '#0F76E8');
+        seaGrad.addColorStop(1, '#0744AD');
       }
       bctx.fillStyle = seaGrad;
       bctx.fillRect(0, 0, m.w, m.h);
 
-      const gridStep = 34 * zoom;
+      const gridStep = 36 * zoom;
       const panShiftX = (-panX * m.w * zoom) % gridStep;
       const panShiftY = (-panY * m.h * zoom) % gridStep;
       bctx.strokeStyle = isRoyal
-        ? 'rgba(255, 212, 38, 0.085)'
+        ? 'rgba(255, 224, 102, 0.08)'
         : isCrimson
-        ? 'rgba(255, 64, 129, 0.1)'
-        : 'rgba(120, 232, 255, 0.095)';
+        ? 'rgba(255, 110, 168, 0.09)'
+        : 'rgba(210, 246, 255, 0.11)';
       bctx.lineWidth = 1;
       for (let gx = panShiftX; gx < m.w; gx += gridStep) {
         bctx.beginPath();
@@ -4856,21 +4851,11 @@ export class GameRenderer {
         bctx.stroke();
       }
 
-      // Tactical Bathymetric Rings & Sea-Lane Routes between neighbors
-      const centerSeaX = m.w * 0.5 - panX * m.w * zoom;
-      const centerSeaY = m.h * 0.5 - panY * m.h * zoom;
-      bctx.strokeStyle = isRoyal ? 'rgba(255, 212, 38, 0.08)' : 'rgba(110, 248, 255, 0.09)';
-      bctx.lineWidth = 1.4;
-      for (let ringR = 110; ringR <= Math.max(m.w, m.h) * 0.65; ringR += 110) {
-        bctx.beginPath();
-        bctx.arc(centerSeaX, centerSeaY, ringR * zoom, 0, Math.PI * 2);
-        bctx.stroke();
-      }
-
+      // Tactical Sea-Lane Bridges between neighboring territories
       bctx.save();
-      bctx.setLineDash([4, 7]);
-      bctx.lineWidth = 1.7;
-      bctx.strokeStyle = 'rgba(205, 240, 255, 0.22)';
+      bctx.setLineDash([5, 7]);
+      bctx.lineWidth = 2.0;
+      bctx.strokeStyle = 'rgba(235, 249, 255, 0.28)';
       for (const s of state.states) {
         const ax = m.w * 0.5 + (s.cx - 0.5 - panX) * m.w * zoom;
         const ay = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
@@ -4888,23 +4873,34 @@ export class GameRenderer {
       }
       bctx.restore();
 
-      const extrudeY = 14 * Math.min(1.4, Math.sqrt(zoom));
+      const extrudeY = 15 * Math.min(1.4, Math.sqrt(zoom));
+      // Soft coastal shoreline foam & extruded 3D island cliff walls
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
-        tracePoly(bctx, s.poly, 1.5, extrudeY + 5, 0, 0);
-        bctx.fillStyle = 'rgba(6, 20, 68, 0.24)';
-        bctx.fill();
 
+        // Shallow turquoise water halo around island perimeter
+        tracePoly(bctx, s.poly, 0, extrudeY * 0.55, 0, 0);
+        bctx.lineJoin = 'round';
+        bctx.lineWidth = 11 * Math.min(1.3, Math.sqrt(zoom));
+        bctx.strokeStyle = isRoyal
+          ? 'rgba(170, 150, 255, 0.22)'
+          : isCrimson
+          ? 'rgba(255, 130, 190, 0.2)'
+          : 'rgba(165, 246, 255, 0.34)';
+        bctx.stroke();
+
+        // Crisp 3D extruded bevel base
         tracePoly(bctx, s.poly, 0, extrudeY, 0, 0);
         bctx.fillStyle = fac.dark;
         bctx.fill();
-        bctx.lineWidth = 2.0;
+        bctx.lineWidth = 2.2;
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        bctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
         bctx.stroke();
       }
 
+      // Top glossy territory surface with diagonal satin specular shine
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
@@ -4912,41 +4908,41 @@ export class GameRenderer {
         const cpY = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
-        const polyGrad = bctx.createRadialGradient(
-          cpX - 18 * badgeScale,
-          cpY - 18 * badgeScale,
-          4,
-          cpX,
-          cpY,
-          74 * zoom
+        const polyGrad = bctx.createLinearGradient(
+          cpX - 46 * zoom,
+          cpY - 46 * zoom,
+          cpX + 52 * zoom,
+          cpY + 52 * zoom
         );
         polyGrad.addColorStop(0, fac.light);
-        polyGrad.addColorStop(0.52, fac.hex);
+        polyGrad.addColorStop(0.45, fac.hex);
         polyGrad.addColorStop(1, fac.dark);
         bctx.fillStyle = polyGrad;
         bctx.fill();
 
         bctx.save();
         bctx.clip();
-        bctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-        bctx.fillRect(0, cpY - 52 * zoom, m.w, 30 * zoom);
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        bctx.lineWidth = 1.4;
+        // Diagonal glossy satin sheen
+        bctx.translate(cpX, cpY);
+        bctx.rotate(-0.45);
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        bctx.fillRect(-140 * zoom, -52 * zoom, 280 * zoom, 26 * zoom);
+        bctx.rotate(0.45);
+        // Subtle fortification bastion ring at state center
+        bctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        bctx.lineWidth = 1.6;
         bctx.beginPath();
-        bctx.arc(cpX, cpY, 26 * zoom, 0, Math.PI * 2);
-        bctx.stroke();
-        bctx.beginPath();
-        bctx.arc(cpX, cpY, 44 * zoom, 0, Math.PI * 2);
+        bctx.arc(0, 0, 24 * zoom, 0, Math.PI * 2);
         bctx.stroke();
         bctx.restore();
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         bctx.lineJoin = 'round';
         bctx.strokeStyle = isRoyal
-          ? 'rgba(255, 236, 140, 0.92)'
+          ? 'rgba(255, 240, 160, 0.94)'
           : isCrimson
-          ? 'rgba(255, 180, 204, 0.92)'
-          : 'rgba(255, 255, 255, 0.72)';
+          ? 'rgba(255, 198, 220, 0.92)'
+          : 'rgba(255, 255, 255, 0.88)';
         bctx.lineWidth = 2.8;
         bctx.stroke();
       }
@@ -5077,40 +5073,55 @@ export class GameRenderer {
       ctx.lineTo(p2.x, p2.y);
       ctx.stroke();
 
+      const ang = Math.atan2(dy, dx);
       const prog = Math.max(0, Math.min(1, march.progress));
       const squadCount = Math.min(5, Math.max(2, Math.ceil(march.amount / 3)));
       for (let i = squadCount - 1; i >= 0; i--) {
         const tUnit = Math.max(0, prog - i * 0.055);
-        const lateral = i === 0 ? 0 : (i % 2 === 0 ? 1 : -1) * 5.5 * badgeScale;
-        const bob = Math.sin(timeSec * 18 + i * 1.4) * 2;
+        const lateral = i === 0 ? 0 : (i % 2 === 0 ? 1 : -1) * 5.8 * badgeScale;
+        const bob = Math.sin(timeSec * 18 + i * 1.4) * 1.8;
         const mx = p1.x + dx * tUnit + pxN * lateral;
         const my = p1.y + dy * tUnit + pyN * lateral + bob;
-        const cs = (i === 0 ? 11.5 : 8.5) * badgeScale;
+        const cs = (i === 0 ? 7.2 : 5.4) * badgeScale;
 
-        // Mini 3D soldier cube
-        ctx.fillStyle = 'rgba(10, 22, 68, 0.20)';
-        roundedRectPath(ctx, mx - cs / 2 + 1, my - cs / 2 + 2, cs, cs, cs * 0.28);
+        // Directional 3D Soldier Chevron / Dart Squad Unit
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(6, 16, 48, 0.24)';
+        ctx.beginPath();
+        ctx.moveTo(cs * 1.25, 2);
+        ctx.lineTo(-cs * 0.85, -cs * 0.85 + 2);
+        ctx.lineTo(-cs * 0.35, 2);
+        ctx.lineTo(-cs * 0.85, cs * 0.85 + 2);
+        ctx.closePath();
         ctx.fill();
 
-        roundedRectPath(ctx, mx - cs / 2, my - cs / 2, cs, cs, cs * 0.28);
+        ctx.beginPath();
+        ctx.moveTo(cs * 1.25, 0);
+        ctx.lineTo(-cs * 0.85, -cs * 0.85);
+        ctx.lineTo(-cs * 0.35, 0);
+        ctx.lineTo(-cs * 0.85, cs * 0.85);
+        ctx.closePath();
         ctx.fillStyle = fac.hex;
         ctx.fill();
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.5;
         ctx.strokeStyle = '#FFFFFF';
         ctx.stroke();
+        ctx.restore();
       }
 
       // Floating squad strength pill on lead unit
       const lx = p1.x + dx * prog;
-      const ly = p1.y + dy * prog - 14 * badgeScale;
+      const ly = p1.y + dy * prog - 15 * badgeScale;
       ctx.font = `900 ${Math.round(10 * badgeScale)}px system-ui, -apple-system, sans-serif`;
       const txt = String(march.amount);
       const pw = Math.max(20, ctx.measureText(txt).width + 10);
       roundedRectPath(ctx, lx - pw / 2, ly - 8, pw, 16, 8);
       ctx.fillStyle = fac.dark;
       ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = fac.light;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#FFFFFF';
       ctx.stroke();
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
@@ -5119,19 +5130,19 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 6. State Troop Count Badges
+    // 6. State Fortress Base Badges & Fluttering Pennant Flags
     for (const s of state.states) {
       const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
       const cp = this.worldToScreenStateWar(s.cx, s.cy, state);
       const pulseScale = 1 + (s.pulseAnim || 0) * 0.22;
-      const r = 17 * badgeScale * pulseScale;
+      const r = 17.5 * badgeScale * pulseScale;
 
       ctx.save();
       ctx.translate(cp.x, cp.y);
 
       if (s.owner === 1) {
         const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.65);
-        halo.addColorStop(0, 'rgba(0, 229, 255, 0.52)');
+        halo.addColorStop(0, 'rgba(0, 229, 255, 0.48)');
         halo.addColorStop(1, 'rgba(0, 229, 255, 0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
@@ -5139,10 +5150,37 @@ export class GameRenderer {
         ctx.fill();
       }
 
-      // Badge soft cushion
+      // Fluttering Faction Pennant Flag above owned bases
+      if (s.owner > 0) {
+        const wave = Math.sin(timeSec * 5.2 + s.id * 1.3) * 2.2 * badgeScale;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.0 * badgeScale;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(0, -r * 1.72);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.72);
+        ctx.quadraticCurveTo(8 * badgeScale, -r * 1.56 + wave, 14 * badgeScale, -r * 1.46 - wave * 0.5);
+        ctx.lineTo(0, -r * 1.24);
+        ctx.closePath();
+        ctx.fillStyle = s.owner === 1 ? '#FFD426' : fac.light;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = fac.dark;
+        ctx.stroke();
+      }
+
+      // 3D Bastion Base Ring
       ctx.beginPath();
-      ctx.arc(0, 2.5, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(10, 22, 68, 0.20)';
+      ctx.arc(0, 3, r + 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6, 18, 56, 0.28)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = fac.dark;
       ctx.fill();
 
       // Badge 3D sphere
@@ -5155,23 +5193,25 @@ export class GameRenderer {
       ctx.fillStyle = bGrad;
       ctx.fill();
 
-      ctx.lineWidth = s.owner === 1 ? 2.4 : 1.8;
+      ctx.lineWidth = s.owner === 1 ? 2.5 : 1.9;
       ctx.strokeStyle = state.selectedStateId === s.id ? '#FFD426' : '#FFFFFF';
       ctx.stroke();
 
-      // Crown star dot on player capitals
-      if (s.owner === 1) {
+      // Subtle capacity fill arc for active bases
+      if (s.owner > 0 && s.maxTroops > 0) {
+        const capPct = Math.min(1, s.troops / s.maxTroops);
         ctx.beginPath();
-        ctx.arc(0, -r + 2, 3.2 * badgeScale, 0, Math.PI * 2);
-        ctx.fillStyle = '#FFD426';
-        ctx.fill();
+        ctx.arc(0, 0, r + 3.8, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * capPct);
+        ctx.strokeStyle = s.owner === 1 ? '#00FF9D' : fac.light;
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
       }
 
       const countTxt = String(Math.floor(s.troops));
       ctx.font = `900 ${Math.round((countTxt.length >= 3 ? 11.5 : 13.5) * badgeScale)}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(10, 20, 62, 0.24)';
+      ctx.fillStyle = 'rgba(10, 20, 62, 0.26)';
       ctx.fillText(countTxt, 0, 1.5);
       ctx.fillStyle = fac.text;
       ctx.fillText(countTxt, 0, 0.6);
@@ -6481,17 +6521,17 @@ export class GameRenderer {
     ctx.stroke();
     ctx.restore();
 
-    // Raycast rightward against crates to place reticle cleanly on target
-    let rayMaxDist = m.w * 0.8;
+    // Raycast rightward against monsters to place reticle cleanly on target
+    let rayMaxDist = m.w * 0.82;
     let reticleHit = false;
-    for (const cr of state.crates) {
-      const crPx = toPxX(cr.x + (cr.knockX || 0));
-      const crPy = toPxY(cr.y);
-      const t = (crPx - gx) * dirX + (crPy - gy) * dirY;
+    for (const mon of state.monsters || []) {
+      const mxPx = toPxX(mon.x + (mon.knockX || 0));
+      const myPx = toPxY(mon.y);
+      const t = (mxPx - gx) * dirX + (myPx - gy) * dirY;
       if (t > 24 && t < rayMaxDist) {
         const pxAt = gx + dirX * t;
         const pyAt = gy + dirY * t;
-        if (Math.abs(pxAt - crPx) <= cr.w * m.w * 0.56 && Math.abs(pyAt - crPy) <= cr.h * m.h * 0.6) {
+        if (Math.abs(pxAt - mxPx) <= mon.w * m.w * 0.56 && Math.abs(pyAt - myPx) <= mon.h * m.h * 0.6) {
           rayMaxDist = t;
           reticleHit = true;
         }
@@ -6565,155 +6605,105 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // 5. All 7 Detailed 3D 'M' & Crown Crates (matching user's crate sprite sheet!)
-    for (const cr of state.crates) {
-      const cx = toPxX(cr.x + (cr.knockX || 0));
-      const cy = toPxY(cr.y);
-      const cw = cr.w * m.w;
-      const ch = cr.h * m.h;
-      const style = GUN_CRATE_TYPES[cr.type] || GUN_CRATE_TYPES.wood;
-      const wob = cr.wobble > 0 ? Math.sin(cr.wobble * 24) * 0.08 * cr.wobble : 0;
+    // 5. 3-Wave Neon Germs, Scary Nightmare Beasts & Giant Boss Monster
+    let activeBoss = null;
+    for (const mon of state.monsters || []) {
+      const mx = toPxX(mon.x + (mon.knockX || 0));
+      const bobY = Math.sin((mon.bobPhase || 0) + timeSec * 1.4) * (mon.isBoss ? 5 : 3.5);
+      const my = toPxY(mon.y) + bobY;
+      const mr = Math.min(mon.w * m.w, mon.h * m.h) * 0.52;
+      const style = GUN_MONSTER_TYPES[mon.type] || GUN_MONSTER_TYPES.slime;
+      const wob = mon.wobble > 0 ? Math.sin(mon.wobble * 24) * 0.08 * mon.wobble : 0;
+
+      if (mon.isBoss) activeBoss = mon;
 
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(cr.rot + wob);
-
-      // Soft 3D drop cushion
-      roundedRectPath(ctx, -cw / 2 + 1.5, -ch / 2 + 4, cw, ch, 9);
-      ctx.fillStyle = 'rgba(12, 24, 68, 0.20)';
+      ctx.translate(mx, my);
+      ctx.rotate(wob);
+      // Soft ground shadow under floating monster
+      ctx.fillStyle = 'rgba(4, 10, 28, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, mr * 1.05, mr * 0.82, mr * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Main 3D beveled crate body
-      roundedRectPath(ctx, -cw / 2, -ch / 2, cw, ch, 9);
-      const cGrad = ctx.createLinearGradient(0, -ch / 2, 0, ch / 2);
-      cGrad.addColorStop(0, style.light);
-      cGrad.addColorStop(0.42, style.hex);
-      cGrad.addColorStop(1, style.dark);
-      ctx.fillStyle = cGrad;
+      this.drawGermCreature(
+        ctx,
+        0,
+        0,
+        mr,
+        {
+          ...style,
+          hp: mon.hp,
+          maxHp: mon.maxHp,
+          hitFlash: mon.hitFlash || 0,
+          scalePop: mon.wobble ? mon.wobble * 0.09 : 0,
+          phase: mon.bobPhase || 0,
+          type: mon.type,
+        },
+        timeSec,
+        !!mon.isBoss,
+        !!mon.isScary
+      );
+      ctx.restore();
+    }
+
+    // Boss Top Health Bar (Wave 3)
+    if (activeBoss) {
+      const barW = Math.min(276, m.w - 44);
+      const barX = m.x + m.w * 0.5 - barW * 0.5;
+      const barY = m.y + 12;
+      const hpPct = Math.max(0, Math.min(1, activeBoss.hp / Math.max(1, activeBoss.maxHp)));
+      ctx.save();
+      roundedRectPath(ctx, barX - 6, barY - 4, barW + 12, 38, 12);
+      ctx.fillStyle = 'rgba(14, 6, 22, 0.88)';
       ctx.fill();
-      ctx.lineWidth = cr.type === 'boss' ? 2.8 : 2.1;
-      ctx.strokeStyle = style.border;
+      ctx.strokeStyle = '#FF1E56';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      if (cr.type === 'wood') {
-        // Wood crate frame + 'M' plaque
-        ctx.strokeStyle = 'rgba(72, 28, 0, 0.55)';
-        ctx.lineWidth = 2;
-        roundedRectPath(ctx, -cw * 0.38, -ch * 0.36, cw * 0.76, ch * 0.72, 4);
-        ctx.stroke();
-        ctx.fillStyle = '#FFF5D6';
-        ctx.font = '900 15px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('M', 0, 1);
-      } else if (cr.type === 'steel') {
-        // Steel armored box with 24K gold corners + gold 'M'
-        ctx.fillStyle = '#FFC800';
-        const cs = 7;
-        ctx.fillRect(-cw / 2 + 1, -ch / 2 + 1, cs, cs);
-        ctx.fillRect(cw / 2 - cs - 1, -ch / 2 + 1, cs, cs);
-        ctx.fillRect(-cw / 2 + 1, ch / 2 - cs - 1, cs, cs);
-        ctx.fillRect(cw / 2 - cs - 1, ch / 2 - cs - 1, cs, cs);
-        ctx.fillStyle = '#FFE600';
-        ctx.font = '900 16px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('M', 0, 1);
-      } else if (cr.type === 'starvault') {
-        // Purple Cyber 'M' Shield Box
-        roundedRectPath(ctx, -cw * 0.32, -ch * 0.32, cw * 0.64, ch * 0.64, 5);
-        ctx.fillStyle = '#1E1B4B';
-        ctx.fill();
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.fillStyle = '#38BDF8';
-        ctx.font = '900 15px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('M', 0, 1);
-      } else if (cr.type === 'chest') {
-        // Red & Gold Royal Crown Chest
-        ctx.fillStyle = '#FFE600';
-        ctx.fillRect(-cw * 0.48, -3, cw * 0.96, 5.5);
-        ctx.fillRect(-cw * 0.48, -ch * 0.48, cw * 0.96, 6);
-        // Crown Emblem on Chest Front
-        ctx.fillStyle = '#FFE600';
-        ctx.beginPath();
-        ctx.moveTo(-8, 10);
-        ctx.lineTo(-9, 2);
-        ctx.lineTo(-4, 6);
-        ctx.lineTo(0, 0);
-        ctx.lineTo(4, 6);
-        ctx.lineTo(9, 2);
-        ctx.lineTo(8, 10);
-        ctx.closePath();
-        ctx.fill();
-      } else if (cr.type === 'tnt') {
-        ctx.fillStyle = '#FFE600';
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.min(cw, ch) * 0.32, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#520014';
-        ctx.font = '900 10px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('TNT', 0, 0.5);
-      } else if (cr.type === 'mystery') {
-        // Cyan/Gold Glowing Mystery Cube
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 19px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(12, 74, 110, 0.9)';
-        ctx.strokeText('?', 0, 1);
-        ctx.fillText('?', 0, 1);
-      } else if (cr.type === 'boss') {
-        ctx.fillStyle = '#22D3EE';
-        ctx.beginPath();
-        ctx.moveTo(0, -14);
-        ctx.lineTo(13, 0);
-        ctx.lineTo(0, 14);
-        ctx.lineTo(-13, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-      }
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '900 10px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(activeBoss.name || 'NIGHTMARE OVERLORD', barX + 4, barY + 7);
 
-      if (cr.hitFlash > 0) {
-        roundedRectPath(ctx, -cw / 2, -ch / 2, cw, ch, 9);
-        ctx.fillStyle = `rgba(255, 255, 255, ${(cr.hitFlash * 0.56).toFixed(2)})`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`, barX + barW - 4, barY + 7);
+
+      roundedRectPath(ctx, barX + 2, barY + 17, barW - 4, 10, 5);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fill();
+      if (hpPct > 0) {
+        const hpGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        hpGrad.addColorStop(0, '#FF1E56');
+        hpGrad.addColorStop(1, '#FFE600');
+        roundedRectPath(ctx, barX + 3, barY + 18, Math.max(6, (barW - 6) * hpPct), 8, 4);
+        ctx.fillStyle = hpGrad;
         ctx.fill();
       }
+      ctx.restore();
+    }
 
-      // HP badge pill
-      const hpVal = Math.max(1, Math.ceil(cr.hp));
-      if (cr.type === 'boss') {
-        const bw = cw * 0.82;
-        ctx.fillStyle = 'rgba(0,0,0,0.68)';
-        roundedRectPath(ctx, -bw / 2, ch * 0.22, bw, 9, 4.5);
-        ctx.fill();
-        ctx.fillStyle = '#FFE600';
-        roundedRectPath(ctx, -bw / 2 + 1.5, ch * 0.22 + 1.5, Math.max(4, (bw - 3) * (cr.hp / cr.maxHp)), 6, 3);
-        ctx.fill();
-      } else if (cr.type !== 'tnt') {
-        const badgeW = 24;
-        roundedRectPath(ctx, -badgeW / 2, -ch / 2 - 7, badgeW, 15, 7);
-        ctx.fillStyle = 'rgba(6, 12, 32, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = style.border;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 10px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(hpVal), 0, -ch / 2 + 0.5);
-      }
-
+    // Wave / Boss Transition Alert Banner
+    if ((state.waveBannerTimer || 0) > 0 && state.waveBannerText) {
+      ctx.save();
+      const bAlpha = Math.min(1, state.waveBannerTimer * 1.4);
+      ctx.globalAlpha = bAlpha;
+      const bw = Math.min(310, m.w - 30);
+      const bx = m.x + m.w * 0.5 - bw * 0.5;
+      const by = m.y + (activeBoss ? 58 : 18);
+      roundedRectPath(ctx, bx, by, bw, 32, 16);
+      ctx.fillStyle = state.wave === 3 ? 'rgba(130, 10, 32, 0.92)' : state.wave === 2 ? 'rgba(65, 16, 102, 0.9)' : 'rgba(6, 26, 62, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = state.wave === 3 ? '#FFE600' : state.wave === 2 ? '#FF2E63' : '#00E5FF';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(state.waveBannerText, m.x + m.w * 0.5, by + 16);
       ctx.restore();
     }
 
@@ -6957,7 +6947,7 @@ export class GameRenderer {
     ctx.textBaseline = 'middle';
     const gunCaption = state.powerUp
       ? `${state.powerUp.toUpperCase()} MODE ACTIVE (${Math.ceil(state.powerUpTimer)}s)`
-      : `${weapon.name || 'Pistol'} • Drag & Hold to Shoot Crates!`;
+      : `${weapon.name || 'Pistol'} • Drag & Hold to Shoot Monsters!`;
     ctx.fillText(gunCaption, w / 2, tipY + 12);
     ctx.restore();
 
@@ -7254,72 +7244,99 @@ export class GameRenderer {
     this.drawParticlesAndPopups(ctx);
   }
 
-  // -------------------------
-  // BEAT MONSTERS (MUSIC GERMS & BOSS STAGE — ZERO BOXES)
-  // -------------------------
-  computeBeatMonsterMetrics() {
-    const w = Math.max(1, this.width);
-    const h = Math.max(1, this.height);
-    const padX = Math.max(10, w * 0.025);
-    const topY = 8;
-    const availH = Math.max(240, h - topY - 12);
-    return {
-      x: padX,
-      y: topY,
-      w: Math.max(220, w - padX * 2),
-      h: availH,
-      cx: w * 0.5,
-      cy: topY + availH * 0.48,
-    };
-  }
-
-  drawGermCreature(ctx, x, y, r, m, timeSec, isBoss = false) {
+  drawGermCreature(ctx, x, y, r, m, timeSec, isBoss = false, isScary = false) {
     const hitFlash = m.hitFlash || 0;
     const popScale = 1 + (m.scalePop || 0);
-    const wobble = 1 + Math.sin(timeSec * (isBoss ? 5.5 : 7.5) + (m.phase || 0)) * 0.045;
+    const wobble = 1 + Math.sin(timeSec * (isBoss ? 5.5 : isScary ? 6.8 : 7.5) + (m.phase || 0)) * 0.045;
     const drawR = r * popScale * wobble;
     const spikes = m.spikes || 8;
+    const scaryMode = isBoss || isScary || m.isScary;
 
     ctx.save();
     ctx.translate(x, y);
 
-    // Outer bioluminescent aura
-    const aura = ctx.createRadialGradient(0, 0, drawR * 0.3, 0, 0, drawR * (isBoss ? 1.85 : 1.55));
+    // Outer bioluminescent / menace aura
+    const aura = ctx.createRadialGradient(0, 0, drawR * 0.3, 0, 0, drawR * (isBoss ? 1.9 : scaryMode ? 1.65 : 1.5));
     aura.addColorStop(0, `${m.aura || m.hex}88`);
     aura.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, drawR * (isBoss ? 1.85 : 1.55), 0, Math.PI * 2);
+    ctx.arc(0, 0, drawR * (isBoss ? 1.9 : scaryMode ? 1.65 : 1.5), 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotating germ tentacles / spikes (organic wavy silhouette, zero boxes!)
+    // Bat / Demon Wings for Scary Wave 2 Nightmare Beasts & Wave 3 Boss
+    if (scaryMode) {
+      const flap = Math.sin(timeSec * (isBoss ? 8 : 11) + (m.phase || 0)) * 0.14;
+      for (const s of [-1, 1]) {
+        ctx.save();
+        ctx.scale(s, 1);
+        ctx.rotate(flap);
+        ctx.beginPath();
+        ctx.moveTo(drawR * 0.45, -drawR * 0.18);
+        ctx.quadraticCurveTo(drawR * 1.15, -drawR * 1.18, drawR * 1.72, -drawR * 0.72);
+        ctx.quadraticCurveTo(drawR * 1.38, -drawR * 0.18, drawR * 1.56, drawR * 0.25);
+        ctx.quadraticCurveTo(drawR * 1.15, drawR * 0.12, drawR * 1.18, drawR * 0.46);
+        ctx.quadraticCurveTo(drawR * 0.85, drawR * 0.22, drawR * 0.55, drawR * 0.42);
+        ctx.closePath();
+        const wingGrad = ctx.createLinearGradient(drawR * 0.4, -drawR * 0.8, drawR * 1.7, drawR * 0.4);
+        wingGrad.addColorStop(0, m.dark || '#2A0418');
+        wingGrad.addColorStop(1, m.border || '#FF245B');
+        ctx.fillStyle = wingGrad;
+        ctx.globalAlpha = 0.88;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = isBoss ? 2.2 : 1.5;
+        ctx.strokeStyle = isBoss ? '#FFE600' : (m.light || '#FF85A6');
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Rotating spiky germ/monster silhouette
     ctx.save();
-    ctx.rotate(timeSec * (isBoss ? 0.8 : 1.2) + (m.phase || 0));
+    ctx.rotate(timeSec * (isBoss ? 0.75 : scaryMode ? -1.1 : 1.15) + (m.phase || 0));
     ctx.beginPath();
     const steps = spikes * 2;
     for (let i = 0; i <= steps; i++) {
       const ang = (i / steps) * Math.PI * 2;
       const isTip = i % 2 === 0;
       const wave = Math.sin(timeSec * 8 + i * 1.3) * drawR * 0.06;
-      const rad = isTip ? drawR * 1.26 + wave : drawR * 0.86;
+      const tipMult = scaryMode ? 1.34 : 1.24;
+      const rad = isTip ? drawR * tipMult + wave : drawR * 0.84;
       const px = Math.cos(ang) * rad;
       const py = Math.sin(ang) * rad;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.closePath();
-    const spikeGrad = ctx.createRadialGradient(0, 0, drawR * 0.2, 0, 0, drawR * 1.3);
+    const spikeGrad = ctx.createRadialGradient(0, 0, drawR * 0.2, 0, 0, drawR * 1.34);
     spikeGrad.addColorStop(0, hitFlash > 0.2 ? '#FFFFFF' : m.light);
     spikeGrad.addColorStop(0.55, hitFlash > 0.2 ? '#FFE600' : m.hex);
     spikeGrad.addColorStop(1, m.dark);
     ctx.fillStyle = spikeGrad;
     ctx.fill();
-    ctx.lineWidth = isBoss ? 3 : 2;
-    ctx.strokeStyle = hitFlash > 0.2 ? '#FFFFFF' : 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = isBoss ? 3 : 1.9;
+    ctx.strokeStyle = hitFlash > 0.2 ? '#FFFFFF' : scaryMode ? (m.border || '#FF3B6B') : 'rgba(255,255,255,0.75)';
     ctx.stroke();
     ctx.restore();
 
-    // 3D Spherical Germ Core
+    // Curved Demon Horns for Scary Nightmare Monsters & Boss
+    if (scaryMode) {
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = isBoss ? '#FFE600' : '#1E0826';
+        ctx.strokeStyle = isBoss ? '#FFFFFF' : (m.border || '#FF3B6B');
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(s * drawR * 0.36, -drawR * 0.65);
+        ctx.quadraticCurveTo(s * drawR * 0.92, -drawR * 0.98, s * drawR * 0.72, -drawR * (isBoss ? 1.52 : 1.32));
+        ctx.quadraticCurveTo(s * drawR * 0.56, -drawR * 0.95, s * drawR * 0.16, -drawR * 0.78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 3D Spherical Core
     const bodyGrad = ctx.createRadialGradient(-drawR * 0.28, -drawR * 0.3, drawR * 0.08, 0, 0, drawR);
     bodyGrad.addColorStop(0, '#FFFFFF');
     bodyGrad.addColorStop(0.24, hitFlash > 0.2 ? '#FFF59D' : m.light);
@@ -7327,252 +7344,144 @@ export class GameRenderer {
     bodyGrad.addColorStop(1, m.dark);
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, drawR * 0.92, 0, Math.PI * 2);
+    ctx.arc(0, 0, drawR * 0.9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Boss Golden Horns & Crown
+    // Boss Central Golden Crown Spire
     if (isBoss) {
       ctx.fillStyle = '#FFE600';
       ctx.beginPath();
-      ctx.moveTo(-drawR * 0.5, -drawR * 0.72);
-      ctx.lineTo(-drawR * 0.56, -drawR * 1.28);
-      ctx.lineTo(-drawR * 0.22, -drawR * 0.96);
-      ctx.lineTo(0, -drawR * 1.38);
-      ctx.lineTo(drawR * 0.22, -drawR * 0.96);
-      ctx.lineTo(drawR * 0.56, -drawR * 1.28);
-      ctx.lineTo(drawR * 0.5, -drawR * 0.72);
+      ctx.moveTo(-drawR * 0.3, -drawR * 0.78);
+      ctx.lineTo(-drawR * 0.18, -drawR * 1.24);
+      ctx.lineTo(0, -drawR * 1.44);
+      ctx.lineTo(drawR * 0.18, -drawR * 1.24);
+      ctx.lineTo(drawR * 0.3, -drawR * 0.78);
       ctx.closePath();
       ctx.fill();
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.strokeStyle = '#FFFFFF';
       ctx.stroke();
     }
 
-    // Angry Germ Eyes & Scowl
-    const eyeY = -drawR * 0.1;
+    // Special Bio-Bomb fuse spark or Power Mutant emblem
+    if (m.type === 'boom_germ') {
+      ctx.fillStyle = '#FFE600';
+      ctx.beginPath();
+      ctx.arc(0, -drawR * 0.52, drawR * 0.17, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (m.type === 'orb_germ') {
+      ctx.strokeStyle = '#00F5E9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, drawR * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Monster Eyes (Fierce Slit Eyes for Scary/Boss, Expressive Eyes for Wave 1)
+    const eyeY = -drawR * 0.12;
     const eyeXOff = drawR * 0.32;
-    const eyeR = drawR * (isBoss ? 0.22 : 0.24);
+    const eyeR = drawR * (isBoss ? 0.22 : 0.23);
     for (const sign of [-1, 1]) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = scaryMode ? '#14061E' : '#FFFFFF';
       ctx.beginPath();
       ctx.arc(sign * eyeXOff, eyeY, eyeR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#0B0F26';
+      ctx.fillStyle = scaryMode ? (m.eye || '#FF1E56') : '#0B0F26';
       ctx.beginPath();
-      ctx.arc(sign * (eyeXOff - drawR * 0.04), eyeY + drawR * 0.03, eyeR * 0.54, 0, Math.PI * 2);
+      if (scaryMode) {
+        ctx.ellipse(sign * (eyeXOff - drawR * 0.03), eyeY, eyeR * 0.32, eyeR * 0.72, sign * 0.18, 0, Math.PI * 2);
+      } else {
+        ctx.arc(sign * (eyeXOff - drawR * 0.04), eyeY + drawR * 0.03, eyeR * 0.54, 0, Math.PI * 2);
+      }
       ctx.fill();
 
-      ctx.fillStyle = m.eye || '#FFE600';
-      ctx.beginPath();
-      ctx.arc(sign * (eyeXOff + drawR * 0.05), eyeY - drawR * 0.06, eyeR * 0.22, 0, Math.PI * 2);
-      ctx.fill();
+      if (!scaryMode) {
+        ctx.fillStyle = m.eye || '#FFE600';
+        ctx.beginPath();
+        ctx.arc(sign * (eyeXOff + drawR * 0.05), eyeY - drawR * 0.06, eyeR * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Angry furrowed brow line
+        ctx.strokeStyle = '#090312';
+        ctx.lineWidth = Math.max(2, drawR * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(sign * (eyeXOff - eyeR * 1.05), eyeY - eyeR * 0.85);
+        ctx.lineTo(sign * (eyeXOff + eyeR * 0.75), eyeY - eyeR * 0.35);
+        ctx.stroke();
+      }
     }
 
-    // Zig-zag Tooth Grin
-    ctx.strokeStyle = '#070B1E';
-    ctx.lineWidth = Math.max(2, drawR * 0.085);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    const mw = drawR * 0.42;
-    const my = drawR * 0.34;
-    ctx.moveTo(-mw, my);
-    ctx.lineTo(-mw * 0.4, my + drawR * 0.11);
-    ctx.lineTo(0, my - drawR * 0.04);
-    ctx.lineTo(mw * 0.4, my + drawR * 0.11);
-    ctx.lineTo(mw, my);
-    ctx.stroke();
+    // Fanged Jaw (Scary Monsters & Boss) or Zig-zag Grin (Wave 1)
+    if (scaryMode) {
+      const mw = drawR * 0.5;
+      const my = drawR * 0.27;
+      ctx.fillStyle = '#180212';
+      ctx.beginPath();
+      ctx.ellipse(0, my + drawR * 0.08, mw, drawR * 0.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = m.border || '#FF245B';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
 
-    // Small Monster HP Pill above head
-    if (!isBoss) {
+      // Glowing Toxic Tongue inside Jaw
+      ctx.fillStyle = isBoss ? '#FF245B' : '#FF5C8D';
+      ctx.beginPath();
+      ctx.ellipse(0, my + drawR * 0.2, mw * 0.45, drawR * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Upper & Lower White Sharp Fangs
+      ctx.fillStyle = '#FFFFFF';
+      const fangPos = [-mw * 0.66, -mw * 0.22, mw * 0.22, mw * 0.66];
+      for (const fx of fangPos) {
+        ctx.beginPath();
+        ctx.moveTo(fx - drawR * 0.085, my - drawR * 0.1);
+        ctx.lineTo(fx, my + drawR * 0.14);
+        ctx.lineTo(fx + drawR * 0.085, my - drawR * 0.1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      for (const fx of [-mw * 0.44, 0, mw * 0.44]) {
+        ctx.beginPath();
+        ctx.moveTo(fx - drawR * 0.07, my + drawR * 0.26);
+        ctx.lineTo(fx, my + drawR * 0.07);
+        ctx.lineTo(fx + drawR * 0.07, my + drawR * 0.26);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = '#070B1E';
+      ctx.lineWidth = Math.max(2, drawR * 0.085);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      const mw = drawR * 0.42;
+      const my = drawR * 0.34;
+      ctx.moveTo(-mw, my);
+      ctx.lineTo(-mw * 0.4, my + drawR * 0.11);
+      ctx.lineTo(0, my - drawR * 0.04);
+      ctx.lineTo(mw * 0.4, my + drawR * 0.11);
+      ctx.lineTo(mw, my);
+      ctx.stroke();
+    }
+
+    // Monster HP Pill above head (for Wave 1 & Wave 2 monsters)
+    if (!isBoss && Number.isFinite(m.hp) && Number.isFinite(m.maxHp)) {
       const hpPct = Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
       const bw = Math.max(28, drawR * 1.45);
       const bh = 6;
-      const by = -drawR - 14;
+      const by = -drawR - (scaryMode ? 24 : 15);
       roundedRectPath(ctx, -bw / 2, by, bw, bh, 3);
-      ctx.fillStyle = 'rgba(4, 8, 22, 0.85)';
+      ctx.fillStyle = 'rgba(4, 8, 22, 0.88)';
       ctx.fill();
       if (hpPct > 0) {
         roundedRectPath(ctx, -bw / 2 + 1, by + 1, (bw - 2) * hpPct, bh - 2, 2);
-        ctx.fillStyle = hpPct > 0.5 ? '#00FF9D' : '#FFE600';
+        ctx.fillStyle = scaryMode ? '#FF3B6B' : hpPct > 0.5 ? '#00FF9D' : '#FFE600';
         ctx.fill();
       }
     }
 
     ctx.restore();
-  }
-
-  renderBeatMonstersMode(state, dt, timeSec) {
-    const ctx = this.ctx;
-    const w = this.width;
-    const h = this.height;
-    const skin = getSkinById('musicmonster', state.skinId);
-
-    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'musicmonster');
-    const m = this.computeBeatMonsterMetrics();
-    this.updateParticlesAndPopups(dt);
-
-    const beatPulse = 0.5 + 0.5 * Math.sin((state.beatPhase || timeSec * 2.4) * Math.PI * 2);
-
-    // 1. Pulsing Club Equalizer Stage Rings & Spectrum Bars (Zero Boxes!)
-    ctx.save();
-    const stageR = Math.min(m.w, m.h) * (0.34 + beatPulse * 0.028);
-    const stageAura = ctx.createRadialGradient(m.cx, m.cy, 12, m.cx, m.cy, stageR * 1.35);
-    stageAura.addColorStop(0, `${skin.accent || '#FF2EA6'}38`);
-    stageAura.addColorStop(0.6, 'rgba(41, 98, 255, 0.14)');
-    stageAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = stageAura;
-    ctx.beginPath();
-    ctx.arc(m.cx, m.cy, stageR * 1.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Circular Soundwave Equalizer Bars around stage perimeter
-    const barCount = 36;
-    for (let i = 0; i < barCount; i++) {
-      const ang = (i / barCount) * Math.PI * 2 + timeSec * 0.35;
-      const amp = 8 + (0.5 + 0.5 * Math.sin(timeSec * 9 + i * 0.9)) * 22 * (0.6 + beatPulse * 0.6);
-      const rIn = stageR * 0.88;
-      const rOut = rIn + amp;
-      ctx.strokeStyle = i % 2 === 0 ? (skin.accent || '#FF2EA6') : '#00F5E9';
-      ctx.globalAlpha = 0.42;
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(m.cx + Math.cos(ang) * rIn, m.cy + Math.sin(ang) * rIn);
-      ctx.lineTo(m.cx + Math.cos(ang) * rOut, m.cy + Math.sin(ang) * rOut);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // 2. Germ Splat Decals
-    for (const sp of state.splats || []) {
-      const sx = m.x + sp.x * m.w;
-      const sy = m.y + sp.y * m.h;
-      const sr = sp.r * Math.min(m.w, m.h);
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, sp.alpha * 0.42);
-      ctx.fillStyle = sp.hex;
-      for (let k = 0; k < 5; k++) {
-        const a = k * 1.25;
-        ctx.beginPath();
-        ctx.arc(sx + Math.cos(a) * sr * 0.45, sy + Math.sin(a) * sr * 0.45, sr * (k === 0 ? 0.65 : 0.32), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // 3. Overdrive Rim Glow when Power 2X is active
-    if ((state.overdriveTimer || 0) > 0) {
-      roundedRectPath(ctx, 4, 4, w - 8, h - 8, 22);
-      ctx.strokeStyle = '#FFE600';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-    }
-
-    // 4. Render Active Small Germs or Big Boss Monster
-    const dim = Math.min(m.w, m.h);
-    if (state.phase === 'small_wave') {
-      for (const mon of state.monsters) {
-        if (!mon.alive) continue;
-        const gx = m.x + mon.x * m.w;
-        const gy = m.y + mon.y * m.h;
-        const gr = mon.r * dim;
-        this.drawGermCreature(ctx, gx, gy, gr, mon, timeSec, false);
-      }
-    } else if (state.phase === 'boss_countdown') {
-      const secLeft = Math.max(1, Math.ceil(state.bossCountdown || 0));
-      const frac = (state.bossCountdown || 0) % 1;
-      const pop = 1 + frac * 0.35;
-
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#FFE600';
-      ctx.font = '900 18px system-ui, -apple-system, sans-serif';
-      ctx.fillText('WAVE CLEARED! BIG BOSS INCOMING', m.cx, m.cy - 54);
-
-      ctx.beginPath();
-      ctx.arc(m.cx, m.cy + 12, 46 * pop, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 30, 86, 0.25)';
-      ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#FF1E56';
-      ctx.stroke();
-
-      ctx.font = '900 52px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(String(secLeft), m.cx, m.cy + 14);
-      ctx.restore();
-    } else if (state.phase === 'boss' && state.boss && state.boss.alive) {
-      const b = state.boss;
-      const bx = m.x + b.x * m.w;
-      const by = m.y + b.y * m.h;
-      const br = b.r * dim;
-      this.drawGermCreature(ctx, bx, by, br, b, timeSec, true);
-
-      // Boss Health Bar at Top of Stage
-      const barW = Math.min(300, m.w - 36);
-      const barX = m.cx - barW / 2;
-      const barY = m.y + 12;
-      const hpPct = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
-
-      ctx.save();
-      roundedRectPath(ctx, barX - 6, barY - 6, barW + 12, 42, 14);
-      ctx.fillStyle = 'rgba(8, 10, 30, 0.85)';
-      ctx.fill();
-      ctx.strokeStyle = '#FF1E56';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      ctx.fillStyle = '#FFE600';
-      ctx.font = '900 11px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(b.name, barX + 4, barY + 6);
-
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(`${Math.ceil(b.hp)} / ${b.maxHp} HP`, barX + barW - 4, barY + 6);
-
-      roundedRectPath(ctx, barX + 2, barY + 16, barW - 4, 12, 6);
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fill();
-      if (hpPct > 0) {
-        const hpGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-        hpGrad.addColorStop(0, '#FF1E56');
-        hpGrad.addColorStop(1, '#FFE600');
-        roundedRectPath(ctx, barX + 3, barY + 17, (barW - 6) * hpPct, 10, 5);
-        ctx.fillStyle = hpGrad;
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // 5. Bottom Tip Pill
-    ctx.save();
-    const footW = Math.min(300, w - 32);
-    const footY = h - 32;
-    roundedRectPath(ctx, w / 2 - footW / 2, footY, footW, 24, 12);
-    ctx.fillStyle = 'rgba(6, 10, 30, 0.78)';
-    ctx.fill();
-    ctx.strokeStyle = `${skin.accent || '#FF2EA6'}55`;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = '#E2EEFF';
-    ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const footMsg =
-      state.phase === 'boss'
-        ? 'TAP THE BOSS MONSTER TO WIN BIG REWARDS!'
-        : state.phase === 'boss_countdown'
-        ? 'GET READY! BIG BOSS MONSTER ARRIVES IN 3s!'
-        : 'TAP GERMS ON THE BEAT TO EARN COINS & POINTS!';
-    ctx.fillText(footMsg, w / 2, footY + 12);
-    ctx.restore();
-
-    this.drawParticlesAndPopups(ctx);
   }
 }
 
@@ -7986,32 +7895,30 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
     const gunModel = skin.gunModel || 'ak_lightning';
     const bodyMain = skin.accent || '#00CCFF';
 
-    // Target 3D 'M' Crate & Crown Box on the Right
+    // Target Scary Horned Monster on the Right
     const bx = w * 0.76;
     const by = h * 0.5;
-    const bs = Math.min(h * 0.54, 34);
-    ctx.save();
-    ctx.translate(bx, by);
-    roundedRectPath(ctx, -bs / 2, -bs / 2, bs, bs, 6);
-    const cg = ctx.createLinearGradient(0, -bs / 2, 0, bs / 2);
-    cg.addColorStop(0, '#FFD480');
-    cg.addColorStop(0.5, '#EA7A14');
-    cg.addColorStop(1, '#7C3200');
-    ctx.fillStyle = cg;
-    ctx.fill();
-    ctx.strokeStyle = '#FFE600';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.fillStyle = '#FFF5D6';
-    ctx.font = '900 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('M', 0, 1);
-    ctx.restore();
+    const br = Math.min(h * 0.25, 18);
+    if (GameRenderer.prototype && GameRenderer.prototype.drawGermCreature) {
+      GameRenderer.prototype.drawGermCreature(
+        ctx,
+        bx,
+        by,
+        br,
+        {
+          ...GUN_MONSTER_TYPES.fang_demon,
+          spikes: 10,
+          aura: '#FF1E56',
+        },
+        timeSec,
+        false,
+        true
+      );
+    }
 
     // Fire-trailed bullet shooting rightward!
     const bt = (timeSec * 2.2) % 1;
-    const bpx = w * (0.44 + bt * 0.24);
+    const bpx = w * (0.44 + bt * 0.22);
     const tGrad = ctx.createLinearGradient(bpx - 22, by, bpx + 5, by);
     tGrad.addColorStop(0, 'rgba(255,107,0,0)');
     tGrad.addColorStop(0.6, '#FF6B00');
@@ -8022,45 +7929,14 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
 
     // High-Detail Weapon Silhouette on the Left pointing Right
     ctx.save();
-    ctx.translate(w * 0.27, h * 0.52);
-    const sc = Math.min(w / 170, h / 82) * 0.85;
+    ctx.translate(w * 0.26, h * 0.52);
+    const sc = Math.min(w / 170, h / 82) * 0.84;
     ctx.scale(sc, sc);
     const dummyFlash = bt < 0.22 ? 1 - bt * 4.5 : 0;
-    // Reuse crisp weapon silhouette drawer directly!
     if (GameRenderer.prototype && GameRenderer.prototype.drawGunWeaponSilhouette) {
       GameRenderer.prototype.drawGunWeaponSilhouette(ctx, gunModel, bodyMain, '#FFFFFF', '#0B173D', dummyFlash);
     }
     ctx.restore();
-    return;
-  }
-
-  if (modeId === 'musicmonster') {
-    const pal = GERM_MONSTER_TYPES;
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const eqCount = 18;
-    const eqR = Math.min(w, h) * 0.36;
-    for (let i = 0; i < eqCount; i++) {
-      const ang = (i / eqCount) * Math.PI * 2 + timeSec * 0.8;
-      const amp = 4 + (0.5 + 0.5 * Math.sin(timeSec * 8 + i)) * 7;
-      ctx.strokeStyle = i % 2 === 0 ? '#FF2EA6' : '#00F5E9';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * eqR, cy + Math.sin(ang) * eqR);
-      ctx.lineTo(cx + Math.cos(ang) * (eqR + amp), cy + Math.sin(ang) * (eqR + amp));
-      ctx.stroke();
-    }
-    const gr = Math.min(w, h) * 0.27;
-    if (GameRenderer.prototype && GameRenderer.prototype.drawGermCreature) {
-      GameRenderer.prototype.drawGermCreature(ctx, cx, cy, gr, {
-        ...pal[1],
-        spikes: 10,
-        hp: 10,
-        maxHp: 10,
-        aura: '#FF2EA6',
-      }, timeSec, true);
-    }
     return;
   }
 

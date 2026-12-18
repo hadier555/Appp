@@ -172,73 +172,73 @@ export function pointInPolygon(px, py, poly) {
 }
 
 export const STATE_WAR_RELIC_TYPES = [
-  { kind: 'compass', name: 'Tactical Compass', effectLabel: '+28% Speed Surge', shape: 'compass', hex: '#00F5E9', secondary: '#2962FF', troopBonus: 8, speedSec: 12, coinBonus: 12 },
-  { kind: 'shield', name: 'Bastion Aegis', effectLabel: '+12 Shield Troops', shape: 'shield', hex: '#00CCFF', secondary: '#38BDF8', troopBonus: 12, regenSec: 12, coinBonus: 15 },
-  { kind: 'crown', name: 'Imperial Signet', effectLabel: '+25 Coins & Surge', shape: 'crown', hex: '#FFE600', secondary: '#FF6B00', troopBonus: 10, coinBonus: 25 },
-  { kind: 'crystal', name: 'Chrono Prism', effectLabel: '+6 Troops All Bases', shape: 'prism', hex: '#D438FF', secondary: '#00F5E9', allTroopBonus: 6, coinBonus: 15 },
+  { kind: 'compass', name: 'Tactical Compass', effectLabel: '+18% Speed (6s) & +12C', shape: 'compass', hex: '#00F5E9', secondary: '#2962FF', troopBonus: 0, speedSec: 6, coinBonus: 12 },
+  { kind: 'shield', name: 'Bastion Aegis', effectLabel: '+15% Regen (6s) & +15C', shape: 'shield', hex: '#00CCFF', secondary: '#38BDF8', troopBonus: 0, regenSec: 6, coinBonus: 15 },
+  { kind: 'crown', name: 'Imperial Signet', effectLabel: '+22 Coins Claimed', shape: 'crown', hex: '#FFE600', secondary: '#FF6B00', troopBonus: 0, coinBonus: 22 },
+  { kind: 'crystal', name: 'Chrono Prism', effectLabel: '+16 Coins Claimed', shape: 'prism', hex: '#D438FF', secondary: '#00F5E9', allTroopBonus: 0, coinBonus: 16 },
 ];
 
 export function getStateWarConfig(level) {
   const lvl = Math.max(1, level);
   if (lvl === 1) {
     return {
-      numStates: 6,
+      numStates: 7,
       numEnemies: 1,
-      aiInterval: 5.2,
-      playerRegenMult: 1.55,
-      enemyRegenMult: 0.5,
-      playerStart: 28,
-      enemyStart: 6,
-      neutralMin: 1,
-      neutralMax: 3,
-      maxTroops: 120,
-      difficultyLabel: 'Easy',
+      aiInterval: 2.35,
+      playerRegenMult: 0.95,
+      enemyRegenMult: 1.0,
+      playerStart: 14,
+      enemyStart: 15,
+      neutralMin: 5,
+      neutralMax: 10,
+      maxTroops: 80,
+      difficultyLabel: 'Tactical',
     };
   }
   if (lvl === 2) {
     return {
-      numStates: 8,
-      numEnemies: 1,
-      aiInterval: 4.8,
-      playerRegenMult: 1.48,
-      enemyRegenMult: 0.56,
-      playerStart: 30,
-      enemyStart: 7,
-      neutralMin: 2,
-      neutralMax: 4,
-      maxTroops: 125,
-      difficultyLabel: 'Easy',
+      numStates: 9,
+      numEnemies: 2,
+      aiInterval: 2.1,
+      playerRegenMult: 0.95,
+      enemyRegenMult: 1.04,
+      playerStart: 15,
+      enemyStart: 16,
+      neutralMin: 6,
+      neutralMax: 12,
+      maxTroops: 85,
+      difficultyLabel: 'Challenging',
     };
   }
   if (lvl === 3) {
     return {
-      numStates: 9,
+      numStates: 10,
       numEnemies: 2,
-      aiInterval: 4.3,
-      playerRegenMult: 1.42,
-      enemyRegenMult: 0.62,
-      playerStart: 30,
-      enemyStart: 8,
-      neutralMin: 2,
-      neutralMax: 5,
-      maxTroops: 130,
-      difficultyLabel: 'Easy',
+      aiInterval: 1.9,
+      playerRegenMult: 0.92,
+      enemyRegenMult: 1.08,
+      playerStart: 15,
+      enemyStart: 17,
+      neutralMin: 7,
+      neutralMax: 14,
+      maxTroops: 90,
+      difficultyLabel: 'Hard',
     };
   }
-  const extra = Math.min(5, Math.floor((lvl - 3) / 6));
-  const numEnemies = lvl >= 14 ? 3 : 2;
+  const extra = Math.min(5, Math.floor((lvl - 3) / 4));
+  const numEnemies = lvl >= 16 ? 4 : lvl >= 6 ? 3 : 2;
   return {
-    numStates: Math.min(14, 9 + extra),
+    numStates: Math.min(15, 10 + extra),
     numEnemies,
-    aiInterval: Math.max(2.6, 4.1 - Math.min(1.4, (lvl - 3) * 0.04)),
-    playerRegenMult: 1.38,
-    enemyRegenMult: Math.min(0.88, 0.64 + (lvl - 3) * 0.007),
-    playerStart: 30 + Math.min(16, Math.floor(lvl / 3)),
-    enemyStart: Math.min(13, 8 + Math.floor((lvl - 3) / 6)),
-    neutralMin: 2,
-    neutralMax: Math.min(8, 5 + Math.floor((lvl - 3) / 5)),
-    maxTroops: 150,
-    difficultyLabel: lvl >= 18 ? 'Medium' : 'Easy',
+    aiInterval: Math.max(1.3, 1.85 - Math.min(0.55, (lvl - 3) * 0.03)),
+    playerRegenMult: 0.92,
+    enemyRegenMult: Math.min(1.24, 1.08 + (lvl - 3) * 0.008),
+    playerStart: 15 + Math.min(5, Math.floor(lvl / 10)),
+    enemyStart: Math.min(25, 17 + Math.floor((lvl - 3) / 3)),
+    neutralMin: 6 + Math.min(4, Math.floor(lvl / 5)),
+    neutralMax: Math.min(18, 13 + Math.floor((lvl - 3) / 3)),
+    maxTroops: 95,
+    difficultyLabel: lvl >= 10 ? 'Commander' : 'Hard',
   };
 }
 
@@ -285,7 +285,7 @@ export function generateStateWarLevel(level) {
       x: p.x + (cell.cx - p.x) * shrink,
       y: p.y + (cell.cy - p.y) * shrink,
     }));
-    const regenBase = 0.78 + Math.min(0.45, Math.sqrt(Math.max(0.01, cell.area)) * 1.4);
+    const regenBase = 0.38 + Math.min(0.18, Math.sqrt(Math.max(0.01, cell.area)) * 0.6);
     return {
       id,
       cx: cell.cx,
@@ -468,7 +468,7 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
   let bestScore = -Infinity;
 
   for (const src of owned) {
-    const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
+    const sendAmt = Math.max(1, Math.floor(src.troops * 0.58));
     for (const nbId of src.neighbors) {
       const dst = states[nbId];
       if (!dst) continue;
@@ -477,8 +477,8 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
         // Reinforce border states if src is safe interior with excess troops
         const srcHasHostileNeighbor = src.neighbors.some((id) => states[id].owner !== enemyOwner);
         const dstHasHostileNeighbor = dst.neighbors.some((id) => states[id].owner !== enemyOwner);
-        if (!srcHasHostileNeighbor && dstHasHostileNeighbor && src.troops >= 14) {
-          const score = 12 + (src.troops - dst.troops) * 0.4;
+        if (!srcHasHostileNeighbor && dstHasHostileNeighbor && src.troops >= 10) {
+          const score = 14 + (src.troops - dst.troops) * 0.45;
           if (score > bestScore) {
             bestScore = score;
             bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };
@@ -493,11 +493,11 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
         .reduce((acc, m) => acc + m.amount, 0);
       const effectiveSend = sendAmt + incomingFriendly;
       const margin = effectiveSend - dst.troops;
-      if (margin < (level <= 6 ? 3.0 : 1.5)) continue;
+      if (margin < (level <= 2 ? 1.5 : 1.0)) continue;
 
-      let score = margin * 2.1;
+      let score = margin * 2.3;
       if (dst.owner === 0) score += 14;
-      else if (dst.owner === 1) score += level >= 8 ? 8 : 3;
+      else if (dst.owner === 1) score += level >= 3 ? 12 : 6;
       else score += 9;
 
       if (score > bestScore) {
@@ -507,16 +507,16 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
     }
   }
 
-  // If no immediate favorable capture, launch pressure attack once troops exceed 28
+  // Launch pressure attack once troops exceed 20 so AI pushes relentlessly
   if (!bestMove) {
     let fallbackScore = -Infinity;
     for (const src of owned) {
-      if (src.troops < 28) continue;
-      const sendAmt = Math.max(1, Math.floor(src.troops * 0.5));
+      if (src.troops < 20) continue;
+      const sendAmt = Math.max(1, Math.floor(src.troops * 0.58));
       for (const nbId of src.neighbors) {
         const dst = states[nbId];
         if (!dst || dst.owner === enemyOwner) continue;
-        const score = sendAmt - dst.troops;
+        const score = sendAmt - dst.troops + (dst.owner === 1 ? 4 : 0);
         if (score > fallbackScore) {
           fallbackScore = score;
           bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };

@@ -85,11 +85,10 @@ export const MILESTONE_QUESTS = [
   { id: 'q_first_win', title: 'First Victory', desc: 'Clear any 1 level', type: 'cleared', target: 1, reward: 50 },
   { id: 'q_stars_15', title: 'Star Collector', desc: 'Earn 15 total stars', type: 'stars', target: 15, reward: 90 },
   { id: 'q_worlds_5', title: 'World Explorer', desc: 'Play 5 different game worlds', type: 'worlds', target: 5, reward: 120 },
-  { id: 'q_gun_win', title: 'Crate Marksman', desc: 'Win 1 Gun Blaster mission', type: 'gunWins', target: 1, reward: 140 },
+  { id: 'q_gun_win', title: 'Monster Marksman', desc: 'Defeat the Boss in Gun Monsters', type: 'gunWins', target: 1, reward: 150 },
   { id: 'q_agario_win', title: 'Serpent King', desc: 'Win 1 Snake Arena battle', type: 'agarioWins', target: 1, reward: 140 },
   { id: 'q_ludo_win', title: 'Ludo Champion', desc: 'Win 1 Ludo Master match', type: 'ludoWins', target: 1, reward: 130 },
   { id: 'q_statewar_win', title: 'Map Conqueror', desc: 'Win 1 State War battle', type: 'stateWarWins', target: 1, reward: 130 },
-  { id: 'q_musicmonster_win', title: 'Boss Slayer', desc: 'Defeat the Boss in Beat Monsters', type: 'musicMonsterWins', target: 1, reward: 150 },
   { id: 'q_cleared_25', title: 'Cube Legend', desc: 'Clear 25 total levels', type: 'cleared', target: 25, reward: 260 },
   { id: 'q_skins_13', title: 'Style Collector', desc: 'Unlock 15 total skins', type: 'skins', target: 15, reward: 240 },
   { id: 'q_artifacts_10', title: 'Relic Seeker', desc: 'Collect 10 unique World Artifacts', type: 'artifacts', target: 10, reward: 250 },
@@ -156,7 +155,7 @@ export const SHOP_BOOSTERS = [
 
 export const DAILY_MISSIONS = [
   { id: 'dm_wins_3', title: 'Daily Champion', desc: 'Win 3 levels in any world today', type: 'wins', target: 3, rewardCoins: 140, rewardXp: 80 },
-  { id: 'dm_boxes_25', title: 'Box Demolition', desc: 'Break 25 boxes in Shoot the Box today', type: 'boxes', target: 25, rewardCoins: 160, rewardXp: 90 },
+  { id: 'dm_boxes_25', title: 'Monster Demolition', desc: 'Shoot 25 monsters in Gun Monsters today', type: 'boxes', target: 25, rewardCoins: 160, rewardXp: 90 },
   { id: 'dm_arrows_2', title: 'Arrow Strategist', desc: 'Clear 2 Arrow Escape boards today', type: 'arrows', target: 2, rewardCoins: 150, rewardXp: 85 },
   { id: 'dm_blocks_2', title: 'Block Architect', desc: 'Clear 2 Cube Blast boards today', type: 'blocks', target: 2, rewardCoins: 150, rewardXp: 85 },
 ];
@@ -180,10 +179,10 @@ export const SEASON_PASS_TIERS = Array.from({ length: 30 }, (_, idx) => {
 export const ACHIEVEMENTS_LIST = [
   { id: 'ach_win_1', title: 'First Blood', desc: 'Win your very first game', type: 'totalWins', target: 1, accent: '#00FF9D' },
   { id: 'ach_win_25', title: 'Arcade Grinder', desc: 'Reach 25 total victories', type: 'totalWins', target: 25, accent: '#00CCFF' },
-  { id: 'ach_boxes_150', title: 'Crate Crusher', desc: 'Destroy 150 boxes in Shoot the Box', type: 'totalBoxes', target: 150, accent: '#FF6B00' },
+  { id: 'ach_boxes_150', title: 'Monster Hunter', desc: 'Shoot 150 monsters in Gun Monsters', type: 'totalBoxes', target: 150, accent: '#FF6B00' },
   { id: 'ach_combo_15', title: 'Combo Master', desc: 'Hit a 15x combo streak', type: 'maxCombo', target: 15, accent: '#FFE600' },
   { id: 'ach_stars_50', title: 'Star Sovereign', desc: 'Collect 50 total stars', type: 'totalStars', target: 50, accent: '#D438FF' },
-  { id: 'ach_guns_5', title: 'Arms Dealer', desc: 'Unlock 5 weapons in Shoot the Box', type: 'unlockedGuns', target: 5, accent: '#FF2EA6' },
+  { id: 'ach_guns_5', title: 'Arms Dealer', desc: 'Unlock 5 weapons in Gun Monsters', type: 'unlockedGuns', target: 5, accent: '#FF2EA6' },
 ];
 
 export const GAME_TUTORIALS = {
@@ -204,19 +203,11 @@ export const GAME_TUTORIALS = {
     ],
   },
   gunblaster: {
-    title: 'How to Play Shoot the Box',
+    title: 'How to Play Gun Monsters',
     steps: [
-      'Drag left or right across the arena to aim your weapon and fire at advancing crates.',
-      'Hit TNT barrels for chain explosions, grab Power Orbs (Spread, Fire Rate, Pierce, Magnet), and defeat Boss Crates!',
-      'Never let crates reach the red Defense Line. Upgrade guns in the Armory for massive damage & Crits!',
-    ],
-  },
-  musicmonster: {
-    title: 'How to Play Beat Monsters',
-    steps: [
-      'Tap incoming Germs and Monsters to smash them with neon beat impacts and earn Coins & Points!',
-      'Clear every small monster in the wave to trigger the 3-second Big Boss Monster countdown.',
-      'Defeat the Boss Monster to end the match and claim a massive Coin & Score bonus!',
+      'Drag and hold to aim your gun and shoot waves of Neon Germs, Nightmare Monsters, and the Giant Boss!',
+      'Clear Wave 1 minions to unleash scarier Nightmare Monsters, then defeat the Boss Monster to win!',
+      'Hit Volatile Bio-Bombs for chain blasts, grab Power Orbs, and upgrade guns & bounties with Coins!',
     ],
   },
   default: {
@@ -255,28 +246,37 @@ export const SHOP_UPGRADES = [
     id: 'gun_power',
     name: 'Gun Blaster Core',
     modeId: 'gunblaster',
-    desc: '+14% fire rate & bullet power in Gun Blaster',
+    desc: '+14% fire rate & bullet damage vs Monsters & Bosses',
     accent: '#FF6B00',
     maxLevel: 5,
     costs: [90, 180, 300, 450, 650],
   },
   {
+    id: 'gun_bounty',
+    name: 'Monster Coin Bounty',
+    modeId: 'gunblaster',
+    desc: '+22% bonus Coins & +15% Crit damage on Monster & Boss kills',
+    accent: '#FFE600',
+    maxLevel: 5,
+    costs: [80, 170, 290, 440, 640],
+  },
+  {
     id: 'sw_surge',
-    name: '1s Point & March Speed',
+    name: '1s Point & March Surge',
     modeId: 'statewar',
-    desc: 'Fast +2 to +12 points every 1 sec & +30% YOUR march speed',
+    desc: 'Unlock +2 to +10 troops every 1s & +22% march speed per level',
     accent: '#00CCFF',
     maxLevel: 5,
-    costs: [60, 140, 260, 420, 620],
+    costs: [80, 170, 300, 460, 680],
   },
   {
     id: 'sw_start',
     name: 'Starting Troops Boost',
     modeId: 'statewar',
-    desc: '+20 extra starting troops on your home base at start',
+    desc: '+10 extra starting troops on your home base per level',
     accent: '#00F5E9',
     maxLevel: 5,
-    costs: [60, 140, 260, 420, 620],
+    costs: [75, 160, 280, 440, 650],
   },
   {
     id: 'ag_boost',
@@ -304,24 +304,6 @@ export const SHOP_UPGRADES = [
     accent: '#00F5E9',
     maxLevel: 5,
     costs: [70, 160, 300, 480, 700],
-  },
-  {
-    id: 'mm_power',
-    name: 'Beat Strike Power',
-    modeId: 'musicmonster',
-    desc: '+1 tap hit damage vs Germs & Big Boss Monsters',
-    accent: '#FF2EA6',
-    maxLevel: 5,
-    costs: [70, 150, 280, 440, 650],
-  },
-  {
-    id: 'mm_reward',
-    name: 'Monster Coin Rush',
-    modeId: 'musicmonster',
-    desc: '+25% bonus Coins & Points on every monster smash',
-    accent: '#FFE600',
-    maxLevel: 5,
-    costs: [70, 150, 280, 440, 650],
   },
   {
     id: 'sort_undo',
@@ -1373,9 +1355,9 @@ export const GAME_MODES = [
   {
     id: 'gunblaster',
     index: 12,
-    name: 'Shoot the Box',
-    shortName: 'Shoot Box',
-    subtitle: 'Gun Game • Blast 3D crates & unlock 17 guns!',
+    name: 'Gun Monsters',
+    shortName: 'Gun Hunt',
+    subtitle: 'Shoot Small Monsters, Scary Beasts & Bosses!',
     accent: '#FF6B00',
     maxLevel: 1000,
     featuredBadge: 'NEW GAME',
@@ -1637,7 +1619,7 @@ export const GAME_MODES = [
       {
         id: 'gun_ak_toxic',
         name: 'Toxic AK',
-        desc: 'Biohazard neon-acid AK melting reinforced crates fast (2.32x DMG)',
+        desc: 'Biohazard neon-acid AK melting armored monsters fast (2.32x DMG)',
         free: false,
         price: 5200,
         tier: 'MYTHIC+',
@@ -1706,7 +1688,7 @@ export const GAME_MODES = [
       {
         id: 'gun_sniper',
         name: 'Sniper',
-        desc: 'Scoped neon-lime rail rifle piercing up to 3 crates per shot (3.2x DMG)',
+        desc: 'Scoped neon-lime rail rifle piercing up to 3 monsters per shot (3.2x DMG)',
         free: false,
         price: 9400,
         tier: 'LEGEND',
@@ -1714,7 +1696,7 @@ export const GAME_MODES = [
         damageMult: 3.2,
         fireRateMult: 0.92,
         critChance: 0.34,
-        ability: '3-Crate Rail Pierce',
+        ability: '3-Monster Rail Pierce',
         magSize: 10,
         reloadSec: 0.56,
         pellets: 1,
@@ -1847,79 +1829,6 @@ export const GAME_MODES = [
       },
     ],
   },
-  {
-    id: 'musicmonster',
-    index: 14,
-    name: 'Beat Monsters',
-    shortName: 'Beat Boss',
-    subtitle: 'Music Arena • Smash Germs & Boss!',
-    accent: '#00FF9D',
-    maxLevel: 500,
-    featuredBadge: 'NEW GAME',
-    cardBg: 'linear-gradient(135deg, rgba(0,255,157,0.46), rgba(255,46,166,0.38))',
-    skins: [
-      {
-        id: 'mm_neon_pulse',
-        name: 'Synth Bio Stage',
-        desc: 'Neon equalizer floor & luminous toxic germs + Boss wave',
-        free: true,
-        price: 0,
-        tier: 'STARTER',
-        accent: '#00FF9D',
-        bgTop: '#050B22',
-        bgBottom: '#190B44',
-        isLight: false,
-      },
-      {
-        id: 'mm_cyber_rave',
-        name: 'Cyber Rave Club',
-        desc: 'Electric magenta bassline rings & glowing laser splatters',
-        free: false,
-        price: 380,
-        tier: 'PRO',
-        accent: '#FF2EA6',
-        bgTop: '#1A0426',
-        bgBottom: '#430954',
-        isLight: false,
-      },
-      {
-        id: 'mm_toxic_lab',
-        name: 'Acid Biohazard',
-        desc: 'High-contrast acid lime soundstage & plasma spores',
-        free: false,
-        price: 980,
-        tier: 'ELITE',
-        accent: '#84FF00',
-        bgTop: '#04190C',
-        bgBottom: '#0C3D21',
-        isLight: false,
-      },
-      {
-        id: 'mm_royal_club',
-        name: '24K Golden Beat',
-        desc: 'Sovereign gold equalizer stage & royal crowned monsters',
-        free: false,
-        price: 2200,
-        tier: 'MYTHIC',
-        accent: '#FFE600',
-        bgTop: '#190E02',
-        bgBottom: '#3E2105',
-        isLight: false,
-      },
-      {
-        id: 'mm_galactic_bass',
-        name: 'Cosmic Supernova',
-        desc: 'Deep ultraviolet cosmos arena with hyperspace beat shockwaves',
-        free: false,
-        price: 4900,
-        tier: 'LEGEND',
-        accent: '#D438FF',
-        bgTop: '#08031E',
-        bgBottom: '#220856',
-        isLight: false,
-      },
-    ],
-  },
 ];
 
 export function getModeById(modeId) {
@@ -2003,20 +1912,15 @@ export const WORLD_ARTIFACTS = [
   { id: 'art_agario_2', modeId: 'agario', slot: 1, tier: 'RARE', name: 'Viper Fang', desc: 'Razor cyber-scale shimmering with dash velocity', shape: 'bolt', hex: '#00F5E9', secondary: '#00FF9D', coinBonusPct: 2, xpBonusPct: 2 },
   { id: 'art_agario_3', modeId: 'agario', slot: 2, tier: 'MYTHIC', name: 'Leviathan Core', desc: 'Apex serpent heart claiming undisputed arena #1', shape: 'crown', hex: '#FFE600', secondary: '#00FF9D', coinBonusPct: 4, xpBonusPct: 4 },
 
-  // 13. gunblaster (Shoot the Box)
-  { id: 'art_gunblaster_1', modeId: 'gunblaster', slot: 0, tier: 'COMMON', name: 'Ballistic Dogtag', desc: 'Engraved titanium range badge from Shoot the Box', shape: 'shield', hex: '#FF6B00', secondary: '#FFE600', coinBonusPct: 1, xpBonusPct: 1 },
-  { id: 'art_gunblaster_2', modeId: 'gunblaster', slot: 1, tier: 'RARE', name: 'Incendiary Shell', desc: 'Overcharged brass core amplifying crate shatters', shape: 'bolt', hex: '#FF1E56', secondary: '#FF6B00', coinBonusPct: 2, xpBonusPct: 2 },
-  { id: 'art_gunblaster_3', modeId: 'gunblaster', slot: 2, tier: 'MYTHIC', name: 'Apex Golden Crate', desc: '24K crowned boss relic forged in heavy gunfire', shape: 'star', hex: '#FFE600', secondary: '#FF1E56', coinBonusPct: 4, xpBonusPct: 4 },
+  // 13. gunblaster (Gun Monsters)
+  { id: 'art_gunblaster_1', modeId: 'gunblaster', slot: 0, tier: 'COMMON', name: 'Monster Hunter Tag', desc: 'Engraved titanium slayer badge from Gun Monsters', shape: 'shield', hex: '#FF6B00', secondary: '#FFE600', coinBonusPct: 1, xpBonusPct: 1 },
+  { id: 'art_gunblaster_2', modeId: 'gunblaster', slot: 1, tier: 'RARE', name: 'Bio-Piercer Shell', desc: 'Overcharged brass core amplifying monster blasts', shape: 'bolt', hex: '#FF1E56', secondary: '#FF6B00', coinBonusPct: 2, xpBonusPct: 2 },
+  { id: 'art_gunblaster_3', modeId: 'gunblaster', slot: 2, tier: 'MYTHIC', name: 'Boss Monster Crown', desc: '24K crowned boss relic claimed by slaying Mega Boss Monsters', shape: 'crown', hex: '#FFE600', secondary: '#FF1E56', coinBonusPct: 4, xpBonusPct: 4 },
 
   // 14. arrows (Arrow Escape)
   { id: 'art_arrows_1', modeId: 'arrows', slot: 0, tier: 'COMMON', name: 'Vector Crest', desc: 'Precision neon pointer calibrated for clean exits', shape: 'arrow', hex: '#00F5E9', secondary: '#38BDF8', coinBonusPct: 1, xpBonusPct: 1 },
   { id: 'art_arrows_2', modeId: 'arrows', slot: 1, tier: 'RARE', name: 'Horizon Gyro', desc: 'Navigational compass aligning multi-lane grids', shape: 'compass', hex: '#D438FF', secondary: '#00F5E9', coinBonusPct: 2, xpBonusPct: 2 },
   { id: 'art_arrows_3', modeId: 'arrows', slot: 2, tier: 'MYTHIC', name: 'Sovereign Arrow', desc: 'Golden directional relic clearing paths at light speed', shape: 'arrow', hex: '#FFE600', secondary: '#00F5E9', coinBonusPct: 4, xpBonusPct: 4 },
-
-  // 15. musicmonster (Beat Monsters)
-  { id: 'art_mm_1', modeId: 'musicmonster', slot: 0, tier: 'COMMON', name: 'Soundwave Spore', desc: 'Resonant neon microbe pulsing to high-tempo beats', shape: 'orb', hex: '#00FF9D', secondary: '#00F5E9', coinBonusPct: 1, xpBonusPct: 1 },
-  { id: 'art_mm_2', modeId: 'musicmonster', slot: 1, tier: 'RARE', name: 'Bassline Fang', desc: 'Sonic spike relic amplifying every germ smash', shape: 'bolt', hex: '#FF2EA6', secondary: '#D438FF', coinBonusPct: 2, xpBonusPct: 2 },
-  { id: 'art_mm_3', modeId: 'musicmonster', slot: 2, tier: 'MYTHIC', name: 'Boss Monster Crown', desc: 'Trophy core claimed by slaying Mega Boss Monsters', shape: 'crown', hex: '#FFE600', secondary: '#FF2EA6', coinBonusPct: 4, xpBonusPct: 4 },
 ];
 
 export function getArtifactsForMode(modeId) {
