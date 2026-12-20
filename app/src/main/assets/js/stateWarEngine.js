@@ -1,13 +1,22 @@
 // Procedural Voronoi World Map & Tactical AI Engine for State War (State.io)
 
 export const STATE_FACTIONS = [
-  { id: 0, name: 'Neutral', hex: '#6E85A8', light: '#CBD9EE', dark: '#31415C', border: '#E2EEFF', text: '#FFFFFF' },
-  { id: 1, name: 'You', hex: '#1685FF', light: '#8CE2FF', dark: '#063B9E', border: '#00F5FF', text: '#FFFFFF' },
-  { id: 2, name: 'Ruby', hex: '#FF245B', light: '#FF9BB7', dark: '#99062E', border: '#FF85A6', text: '#FFFFFF' },
-  { id: 3, name: 'Solar', hex: '#FF9E00', light: '#FFE08A', dark: '#9E4D00', border: '#FFF08A', text: '#1C0D00' },
-  { id: 4, name: 'Emerald', hex: '#00E676', light: '#9EFFC9', dark: '#00733B', border: '#80FFBF', text: '#002612' },
-  { id: 5, name: 'Violet', hex: '#C438FF', light: '#EFB3FF', dark: '#5E0899', border: '#EA99FF', text: '#FFFFFF' },
+  { id: 0, name: 'Neutral', hex: '#94A3B8', light: '#E2E8F0', dark: '#475569', border: '#F1F5F9', text: '#0F172A', glow: 'rgba(241,245,249,0.40)' },
+  { id: 1, name: 'You', hex: '#0EA5E9', light: '#BAE6FD', dark: '#0369A1', border: '#FFFFFF', text: '#FFFFFF', glow: 'rgba(186,230,253,0.62)' },
+  { id: 2, name: 'Ruby', hex: '#F43F5E', light: '#FECDD3', dark: '#9F1239', border: '#FFE4E6', text: '#FFFFFF', glow: 'rgba(251,113,133,0.52)' },
+  { id: 3, name: 'Amber', hex: '#F59E0B', light: '#FEF08A', dark: '#92400E', border: '#FEF9C3', text: '#1C0D00', glow: 'rgba(253,224,71,0.50)' },
+  { id: 4, name: 'Emerald', hex: '#10B981', light: '#A7F3D0', dark: '#047857', border: '#D1FAE5', text: '#022C22', glow: 'rgba(110,231,183,0.50)' },
+  { id: 5, name: 'Violet', hex: '#C026D3', light: '#F5D0FE', dark: '#701A75', border: '#FAE8FF', text: '#FFFFFF', glow: 'rgba(232,121,249,0.55)' },
 ];
+
+export function getEnemyTier(level) {
+  const lvl = Math.max(1, level);
+  if (lvl <= 2) return { tier: 1, label: 'Scout', color: '#6EE7B7' };
+  if (lvl <= 5) return { tier: 2, label: 'Veteran', color: '#66E3FF' };
+  if (lvl <= 9) return { tier: 3, label: 'Elite', color: '#FCD34D' };
+  if (lvl <= 14) return { tier: 4, label: 'Warlord', color: '#FF99B0' };
+  return { tier: 5, label: 'Overlord', color: '#C084FC' };
+}
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -180,18 +189,25 @@ export const STATE_WAR_RELIC_TYPES = [
 
 export function getStateWarConfig(level) {
   const lvl = Math.max(1, level);
+  const tierInfo = getEnemyTier(lvl);
   if (lvl === 1) {
     return {
-      numStates: 7,
+      numStates: 8,
       numEnemies: 1,
-      aiInterval: 2.35,
-      playerRegenMult: 0.95,
-      enemyRegenMult: 1.0,
+      aiInterval: 2.05,
+      playerRegenMult: 0.96,
+      enemyRegenMult: 1.05,
+      enemySpeedMult: 1.0,
+      enemyDefenseMult: 1.0,
       playerStart: 14,
-      enemyStart: 15,
+      enemyStart: 16,
+      capitalBonus: 0,
       neutralMin: 5,
       neutralMax: 10,
-      maxTroops: 80,
+      maxTroops: 85,
+      enemyTier: tierInfo.tier,
+      enemyTierLabel: tierInfo.label,
+      enemyTierColor: tierInfo.color,
       difficultyLabel: 'Tactical',
     };
   }
@@ -199,14 +215,20 @@ export function getStateWarConfig(level) {
     return {
       numStates: 9,
       numEnemies: 2,
-      aiInterval: 2.1,
-      playerRegenMult: 0.95,
-      enemyRegenMult: 1.04,
-      playerStart: 15,
-      enemyStart: 16,
+      aiInterval: 1.82,
+      playerRegenMult: 0.94,
+      enemyRegenMult: 1.1,
+      enemySpeedMult: 1.05,
+      enemyDefenseMult: 1.03,
+      playerStart: 14,
+      enemyStart: 18,
+      capitalBonus: 2,
       neutralMin: 6,
       neutralMax: 12,
-      maxTroops: 85,
+      maxTroops: 90,
+      enemyTier: tierInfo.tier,
+      enemyTierLabel: tierInfo.label,
+      enemyTierColor: tierInfo.color,
       difficultyLabel: 'Challenging',
     };
   }
@@ -214,31 +236,45 @@ export function getStateWarConfig(level) {
     return {
       numStates: 10,
       numEnemies: 2,
-      aiInterval: 1.9,
+      aiInterval: 1.62,
       playerRegenMult: 0.92,
-      enemyRegenMult: 1.08,
+      enemyRegenMult: 1.15,
+      enemySpeedMult: 1.1,
+      enemyDefenseMult: 1.06,
       playerStart: 15,
-      enemyStart: 17,
+      enemyStart: 20,
+      capitalBonus: 4,
       neutralMin: 7,
       neutralMax: 14,
-      maxTroops: 90,
+      maxTroops: 95,
+      enemyTier: tierInfo.tier,
+      enemyTierLabel: tierInfo.label,
+      enemyTierColor: tierInfo.color,
       difficultyLabel: 'Hard',
     };
   }
-  const extra = Math.min(5, Math.floor((lvl - 3) / 4));
-  const numEnemies = lvl >= 16 ? 4 : lvl >= 6 ? 3 : 2;
+  const extraStates = Math.min(8, Math.floor((lvl - 3) / 2));
+  const numEnemies = lvl >= 10 ? 4 : lvl >= 5 ? 3 : 2;
+  const diffLabel =
+    lvl >= 15 ? 'Overlord' : lvl >= 10 ? 'Warlord' : lvl >= 6 ? 'Elite' : 'Hard';
   return {
-    numStates: Math.min(15, 10 + extra),
+    numStates: Math.min(18, 10 + extraStates),
     numEnemies,
-    aiInterval: Math.max(1.3, 1.85 - Math.min(0.55, (lvl - 3) * 0.03)),
+    aiInterval: Math.max(0.78, 1.58 - (lvl - 3) * 0.055),
     playerRegenMult: 0.92,
-    enemyRegenMult: Math.min(1.24, 1.08 + (lvl - 3) * 0.008),
-    playerStart: 15 + Math.min(5, Math.floor(lvl / 10)),
-    enemyStart: Math.min(25, 17 + Math.floor((lvl - 3) / 3)),
-    neutralMin: 6 + Math.min(4, Math.floor(lvl / 5)),
-    neutralMax: Math.min(18, 13 + Math.floor((lvl - 3) / 3)),
-    maxTroops: 95,
-    difficultyLabel: lvl >= 10 ? 'Commander' : 'Hard',
+    enemyRegenMult: Math.min(1.48, 1.15 + (lvl - 3) * 0.02),
+    enemySpeedMult: Math.min(1.38, 1.1 + (lvl - 3) * 0.02),
+    enemyDefenseMult: Math.min(1.24, 1.06 + (lvl - 3) * 0.012),
+    playerStart: 15 + Math.min(6, Math.floor(lvl / 6)),
+    enemyStart: Math.min(38, 20 + Math.floor((lvl - 3) * 1.15)),
+    capitalBonus: Math.min(14, 4 + Math.floor((lvl - 3) * 0.7)),
+    neutralMin: 6 + Math.min(6, Math.floor(lvl / 4)),
+    neutralMax: Math.min(24, 14 + Math.floor((lvl - 3) * 0.65)),
+    maxTroops: Math.min(130, 95 + Math.floor(lvl / 3) * 5),
+    enemyTier: tierInfo.tier,
+    enemyTierLabel: tierInfo.label,
+    enemyTierColor: tierInfo.color,
+    difficultyLabel: diffLabel,
   };
 }
 
@@ -297,6 +333,8 @@ export function generateStateWarLevel(level) {
       troops: cfg.neutralMin + Math.floor(rng() * (cfg.neutralMax - cfg.neutralMin + 1)),
       regenBase,
       maxTroops: cfg.maxTroops,
+      isCapital: false,
+      fortLevel: 0,
       captureFlash: 0,
       pulseAnim: 0,
     };
@@ -371,6 +409,7 @@ export function generateStateWarLevel(level) {
   }
   states[playerIdx].owner = 1;
   states[playerIdx].troops = cfg.playerStart;
+  states[playerIdx].isCapital = true;
 
   // Pick Enemy AI starts using greedy farthest-point placement
   const taken = [playerIdx];
@@ -391,8 +430,17 @@ export function generateStateWarLevel(level) {
     }
     if (bestIdx >= 0) {
       taken.push(bestIdx);
-      states[bestIdx].owner = e + 2;
-      states[bestIdx].troops = cfg.enemyStart;
+      const facOwner = e + 2;
+      states[bestIdx].owner = facOwner;
+      const isPrimaryBoss = e === 0;
+      const capExtra = isPrimaryBoss ? cfg.capitalBonus : Math.floor(cfg.capitalBonus * 0.5);
+      states[bestIdx].troops = cfg.enemyStart + capExtra;
+      states[bestIdx].isCapital = true;
+      states[bestIdx].fortLevel = isPrimaryBoss
+        ? Math.min(3, Math.ceil(cfg.enemyTier * 0.7))
+        : cfg.enemyTier >= 3
+        ? Math.min(2, cfg.enemyTier - 2)
+        : 0;
     }
   }
 
@@ -460,25 +508,31 @@ export function getStateWarStats(states) {
   };
 }
 
-export function computeEnemyAiMove(states, marches, enemyOwner, level) {
-  const owned = states.filter((s) => s.owner === enemyOwner && Math.floor(s.troops) >= 4);
+export function computeEnemyAiMove(states, marches, enemyOwner, level, mapArtifacts = []) {
+  const sendRatio = level >= 10 ? 0.68 : level >= 4 ? 0.63 : 0.58;
+  const minTroops = level >= 6 ? 3 : 4;
+  const owned = states.filter((s) => s.owner === enemyOwner && Math.floor(s.troops) >= minTroops);
   if (owned.length === 0) return null;
+
+  const relicStateIds = new Set(
+    (mapArtifacts || []).filter((a) => !a.collected).map((a) => a.stateId)
+  );
 
   let bestMove = null;
   let bestScore = -Infinity;
 
   for (const src of owned) {
-    const sendAmt = Math.max(1, Math.floor(src.troops * 0.58));
+    const sendAmt = Math.max(1, Math.floor(src.troops * sendRatio));
     for (const nbId of src.neighbors) {
       const dst = states[nbId];
       if (!dst) continue;
 
       if (dst.owner === enemyOwner) {
-        // Reinforce border states if src is safe interior with excess troops
+        // Smart interior-to-border reinforcement
         const srcHasHostileNeighbor = src.neighbors.some((id) => states[id].owner !== enemyOwner);
         const dstHasHostileNeighbor = dst.neighbors.some((id) => states[id].owner !== enemyOwner);
-        if (!srcHasHostileNeighbor && dstHasHostileNeighbor && src.troops >= 10) {
-          const score = 14 + (src.troops - dst.troops) * 0.45;
+        if (!srcHasHostileNeighbor && dstHasHostileNeighbor && src.troops >= (level >= 5 ? 7 : 9)) {
+          const score = 16 + (src.troops - dst.troops) * 0.55;
           if (score > bestScore) {
             bestScore = score;
             bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };
@@ -487,18 +541,23 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
         continue;
       }
 
-      // Evaluate attacking neutral or opponent state
+      // Evaluate attacking neutral, player, or rival state
       const incomingFriendly = marches
         .filter((m) => m.toId === dst.id && m.owner === enemyOwner)
         .reduce((acc, m) => acc + m.amount, 0);
       const effectiveSend = sendAmt + incomingFriendly;
       const margin = effectiveSend - dst.troops;
-      if (margin < (level <= 2 ? 1.5 : 1.0)) continue;
+      const minMargin = level >= 8 ? 0.4 : level >= 3 ? 0.9 : 1.5;
+      if (margin < minMargin) continue;
 
-      let score = margin * 2.3;
+      let score = margin * 2.5;
+      if (relicStateIds.has(dst.id)) score += 10;
       if (dst.owner === 0) score += 14;
-      else if (dst.owner === 1) score += level >= 3 ? 12 : 6;
+      else if (dst.owner === 1) score += level >= 5 ? 18 : level >= 3 ? 13 : 7;
       else score += 9;
+
+      // Punish exposed weak player bases aggressively
+      if (dst.owner === 1 && dst.troops <= 8) score += 8;
 
       if (score > bestScore) {
         bestScore = score;
@@ -507,16 +566,17 @@ export function computeEnemyAiMove(states, marches, enemyOwner, level) {
     }
   }
 
-  // Launch pressure attack once troops exceed 20 so AI pushes relentlessly
+  // Relentless pressure push on excess troops (tighter threshold at higher levels)
+  const pressureCap = Math.max(12, 20 - Math.floor(level * 0.6));
   if (!bestMove) {
     let fallbackScore = -Infinity;
     for (const src of owned) {
-      if (src.troops < 20) continue;
-      const sendAmt = Math.max(1, Math.floor(src.troops * 0.58));
+      if (src.troops < pressureCap) continue;
+      const sendAmt = Math.max(1, Math.floor(src.troops * sendRatio));
       for (const nbId of src.neighbors) {
         const dst = states[nbId];
         if (!dst || dst.owner === enemyOwner) continue;
-        const score = sendAmt - dst.troops + (dst.owner === 1 ? 4 : 0);
+        const score = sendAmt - dst.troops + (dst.owner === 1 ? 6 : 2);
         if (score > fallbackScore) {
           fallbackScore = score;
           bestMove = { fromId: src.id, toId: dst.id, amount: sendAmt };

@@ -2779,8 +2779,8 @@ class ColorSortManiaApp {
           <div class="arcade-pill-stat sw-hud-pill" style="color:#FFD426;">
             <span id="sw-hud-cap">${stats.playerCount}/${stats.total}</span>
           </div>
-          <div class="arcade-pill-stat sw-hud-pill" id="sw-hud-relic-pill" style="color:${relicActive ? '#00FF9D' : '#D438FF'};border-color:${relicActive ? 'rgba(0,255,157,0.55)' : 'rgba(212,56,255,0.42)'};">
-            <span id="sw-hud-relic">${relicActive ? 'SURGE' : `${relicGot}/${relicTotal}`}</span>
+          <div class="arcade-pill-stat sw-hud-pill" id="sw-hud-relic-pill" style="color:${st.config?.enemyTierColor || '#00D9FF'};border-color:rgba(0,217,255,0.42);">
+            <span id="sw-hud-relic">${relicActive ? 'SURGE' : (st.config?.enemyTierLabel || `${relicGot}/${relicTotal}`).toUpperCase()}</span>
           </div>
           <div class="sw-zoom-group">
             <button id="btn-sw-speed" type="button" class="sw-zoom-btn" aria-label="Toggle Game Speed">${st.speedMult === 2 ? '2x' : '1x'}</button>
@@ -2826,10 +2826,10 @@ class ColorSortManiaApp {
         if (bEl) bEl.style.width = `${Math.max(4, stats.pct)}%`;
         if (ebEl) ebEl.style.width = `${Math.max(0, Math.min(96, enemyPct))}%`;
         if (cEl) cEl.textContent = `${stats.playerCount}/${stats.total}`;
-        if (rEl) rEl.textContent = relicActive ? 'SURGE' : `${relicGot}/${relicTotal}`;
+        if (rEl) rEl.textContent = relicActive ? 'SURGE' : (st.config?.enemyTierLabel || `${relicGot}/${relicTotal}`).toUpperCase();
         if (rpEl) {
-          rpEl.style.color = relicActive ? '#00FF9D' : '#D438FF';
-          rpEl.style.borderColor = relicActive ? 'rgba(0,255,157,0.55)' : 'rgba(212,56,255,0.42)';
+          rpEl.style.color = relicActive ? '#00FF9D' : st.config?.enemyTierColor || '#00D9FF';
+          rpEl.style.borderColor = relicActive ? 'rgba(0,255,157,0.55)' : 'rgba(0,217,255,0.42)';
         }
         if (zEl) zEl.textContent = `${(st.zoom || 1).toFixed(1)}x`;
         if (sEl) {
@@ -5062,12 +5062,14 @@ class ColorSortManiaApp {
       return true;
     }
 
-    const sendAmt = Math.max(1, Math.floor(available * 0.58));
+    const sendRatio = st.level >= 10 ? 0.68 : st.level >= 4 ? 0.63 : 0.58;
+    const sendAmt = Math.max(1, Math.floor(available * sendRatio));
     fromS.troops = Math.max(1, fromS.troops - sendAmt);
     fromS.pulseAnim = 0.65;
 
     const dist = Math.hypot(toS.cx - fromS.cx, toS.cy - fromS.cy);
-    const duration = Math.max(0.55, dist / 0.25);
+    const enemySpd = 0.25 * (st.config?.enemySpeedMult || 1);
+    const duration = Math.max(0.42, dist / enemySpd);
 
     st.marches.push({
       owner: expectedOwner,
@@ -5190,10 +5192,17 @@ class ColorSortManiaApp {
             this.renderer.spawnSparkles(scr.x, scr.y, atkFac.light, 5);
           }
         } else {
-          dst.troops -= m.amount;
+          // Fortified enemy capitals mitigate part of incoming damage (drops fortLevel once captured!)
+          let dmg = m.amount;
+          if (m.owner === 1 && dst.owner > 1 && dst.fortLevel > 0) {
+            const defMult = (st.config?.enemyDefenseMult || 1) + (dst.fortLevel - 1) * 0.05;
+            dmg = m.amount / Math.max(1, defMult);
+          }
+          dst.troops -= dmg;
           dst.pulseAnim = 0.85;
           if (dst.troops < 0) {
             dst.owner = m.owner;
+            dst.fortLevel = m.owner === 1 ? 0 : dst.fortLevel;
             dst.troops = Math.max(1, Math.abs(dst.troops));
             dst.captureFlash = 1.0;
             this.renderer.spawnShockwave(scr.x, scr.y, atkFac.light, 44);
@@ -5255,9 +5264,19 @@ class ColorSortManiaApp {
       if (enemies.length > 0) {
         const picked = enemies[st.aiTurnCursor % enemies.length];
         st.aiTurnCursor += 1;
-        const aiMove = computeEnemyAiMove(st.states, st.marches, picked, st.level);
+        const aiMove = computeEnemyAiMove(st.states, st.marches, picked, st.level, st.mapArtifacts || []);
         if (aiMove) {
           this.dispatchStateWarAttack(aiMove.fromId, aiMove.toId, picked);
+        }
+        // Higher-level multi-front coordination: second enemy acts on same beat occasionally
+        if (st.level >= 7 && enemies.length >= 2) {
+          const picked2 = enemies[(st.aiTurnCursor) % enemies.length];
+          if (picked2 !== picked) {
+            const aiMove2 = computeEnemyAiMove(st.states, st.marches, picked2, st.level, st.mapArtifacts || []);
+            if (aiMove2) {
+              this.dispatchStateWarAttack(aiMove2.fromId, aiMove2.toId, picked2);
+            }
+          }
         }
       }
     }
@@ -5297,7 +5316,7 @@ class ColorSortManiaApp {
       'statewar-lose',
       `
       <h2 class="modal-title">Territory Lost!</h2>
-      <p class="modal-sub">Enemy forces captured all your states. Regroup and counter-attack!</p>
+      <p class="modal-sub">${escapeHtml(st.config?.enemyTierLabel || 'Enemy')} forces (Lv.${st.level}) captured all your states. Upgrade Troop Surge or regroup!</p>
       <div class="modal-stack">
         <button id="btn-sw-retry" type="button" class="btn-primary">RETRY BATTLE</button>
         <button id="btn-sw-levels" type="button" class="btn-secondary">Level Map</button>

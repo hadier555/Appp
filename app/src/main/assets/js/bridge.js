@@ -199,7 +199,7 @@ class BridgeManager {
     try {
       await Promise.race([
         Promise.resolve(this.bridge.showInterstitial()),
-        new Promise((resolve) => window.setTimeout(resolve, 12000)),
+        new Promise((resolve) => window.setTimeout(resolve, 60000)),
       ]);
     } catch (_err) {
       // Always resolve safely so player proceeds to next level
@@ -211,7 +211,7 @@ class BridgeManager {
     try {
       const earned = await Promise.race([
         Promise.resolve(this.bridge.showRewarded()),
-        new Promise((resolve) => window.setTimeout(() => resolve(false), 18000)),
+        new Promise((resolve) => window.setTimeout(() => resolve(false), 90000)),
       ]);
       if (earned) {
         this.justWatchedRewarded = true;

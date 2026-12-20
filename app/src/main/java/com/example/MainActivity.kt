@@ -1,6 +1,7 @@
 package com.example
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -13,6 +14,7 @@ import android.os.Message
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -22,34 +24,23 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,19 +49,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.unity3d.ads.IUnityAdsInitializationListener
+import com.unity3d.ads.IUnityAdsLoadListener
+import com.unity3d.ads.IUnityAdsShowListener
+import com.unity3d.ads.UnityAds
+import com.unity3d.ads.UnityAdsShowOptions
+import com.unity3d.services.banners.BannerErrorInfo
+import com.unity3d.services.banners.BannerView
+import com.unity3d.services.banners.UnityBannerSize
 import java.io.IOException
-import kotlinx.coroutines.delay
 
 private const val ASSET_HOST = "appassets.androidplatform.net"
 private const val ENTRY_URL = "https://$ASSET_HOST/assets/index.html"
+
+private const val UNITY_TAG = "UnityAdsGM"
+private const val UNITY_GAME_ID = "800544990"
+private const val PLACEMENT_BANNER = "Banner"
+private const val PLACEMENT_INTERSTITIAL = "Inter_ad"
+private const val PLACEMENT_REWARDED = "Rewarded_ads"
+private const val BANNER_HEIGHT_DP = 50
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,16 +83,10 @@ class MainActivity : ComponentActivity() {
     )
     setContent {
       MaterialTheme {
-        ColorSortManiaHost(onExitApp = { finish() })
+        GameMasterHost(activity = this, onExitApp = { finish() })
       }
     }
   }
-}
-
-private enum class ActiveNativeAd {
-  NONE,
-  INTERSTITIAL,
-  REWARDED,
 }
 
 private class NativeJsBridge(
@@ -156,7 +152,19 @@ private fun bridgeInjectionScript(): String {
       if (window.GameBridge && window.GameBridge.isNative) return;
       window.GameBridge = {
         isNative: true,
-        config: { adsEnabled: true, interstitialEvery: 3, interstitialMinGapSec: 90, firstInterstitialLevel: 3 },
+        config: {
+          adsEnabled: true,
+          network: 'unity',
+          gameId: '$UNITY_GAME_ID',
+          placements: {
+            banner: '$PLACEMENT_BANNER',
+            interstitial: '$PLACEMENT_INTERSTITIAL',
+            rewarded: '$PLACEMENT_REWARDED'
+          },
+          interstitialEvery: 3,
+          interstitialMinGapSec: 90,
+          firstInterstitialLevel: 3
+        },
         showBanner: function() { window._AndroidBridge && window._AndroidBridge.showBanner(); },
         hideBanner: function() { window._AndroidBridge && window._AndroidBridge.hideBanner(); },
         showInterstitial: function() {
@@ -216,17 +224,23 @@ private fun bridgeInjectionScript(): String {
   """.trimIndent()
 }
 
+@Suppress("DEPRECATION")
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ColorSortManiaHost(onExitApp: () -> Unit) {
+private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
-  var bannerVisible by remember { mutableStateOf(false) }
-  var activeAd by remember { mutableStateOf(ActiveNativeAd.NONE) }
-
-  val mainHandler = remember { Handler(Looper.getMainLooper()) }
+  var bannerRequested by remember { mutableStateOf(false) }
+  var bannerLoaded by remember { mutableStateOf(false) }
+  var bannerLoadInFlight by remember { mutableStateOf(false) }
+  var unityInitialized by remember { mutableStateOf(false) }
+  var interstitialReady by remember { mutableStateOf(false) }
+  var rewardedReady by remember { mutableStateOf(false) }
+  var adShowing by remember { mutableStateOf(false) }
+  var bannerViewRef by remember { mutableStateOf<BannerView?>(null) }
 
   fun dispatchBannerHeight(heightDp: Int) {
     mainHandler.post {
@@ -237,26 +251,277 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
     }
   }
 
+  fun resolveInterstitial() {
+    mainHandler.post {
+      webViewRef?.evaluateJavascript(
+        "if (window._gbResolveInterstitial) { var fn = window._gbResolveInterstitial; window._gbResolveInterstitial = null; fn(); }",
+        null,
+      )
+    }
+  }
+
+  fun resolveRewarded(earned: Boolean) {
+    mainHandler.post {
+      webViewRef?.evaluateJavascript(
+        "if (window._gbResolveRewarded) { var fn = window._gbResolveRewarded; window._gbResolveRewarded = null; fn($earned); }",
+        null,
+      )
+    }
+  }
+
+  val interstitialLoadListener = remember {
+    object : IUnityAdsLoadListener {
+      override fun onUnityAdsAdLoaded(placementId: String) {
+        Log.d(UNITY_TAG, "Interstitial loaded: $placementId")
+        interstitialReady = true
+      }
+
+      override fun onUnityAdsFailedToLoad(
+        placementId: String,
+        error: UnityAds.UnityAdsLoadError,
+        message: String,
+      ) {
+        Log.w(UNITY_TAG, "Interstitial failed to load ($placementId): $error - $message")
+        interstitialReady = false
+      }
+    }
+  }
+
+  val rewardedLoadListener = remember {
+    object : IUnityAdsLoadListener {
+      override fun onUnityAdsAdLoaded(placementId: String) {
+        Log.d(UNITY_TAG, "Rewarded loaded: $placementId")
+        rewardedReady = true
+      }
+
+      override fun onUnityAdsFailedToLoad(
+        placementId: String,
+        error: UnityAds.UnityAdsLoadError,
+        message: String,
+      ) {
+        Log.w(UNITY_TAG, "Rewarded failed to load ($placementId): $error - $message")
+        rewardedReady = false
+      }
+    }
+  }
+
+  fun loadInterstitial() {
+    if (!unityInitialized) return
+    interstitialReady = false
+    UnityAds.load(PLACEMENT_INTERSTITIAL, interstitialLoadListener)
+  }
+
+  fun loadRewarded() {
+    if (!unityInitialized) return
+    rewardedReady = false
+    UnityAds.load(PLACEMENT_REWARDED, rewardedLoadListener)
+  }
+
+  fun loadBannerIfNeeded() {
+    if (!unityInitialized || !bannerRequested || bannerLoaded || bannerLoadInFlight) return
+    val bv = bannerViewRef ?: return
+    bannerLoadInFlight = true
+    bv.load()
+  }
+
+  val bannerView = remember(activity) {
+    BannerView(activity, PLACEMENT_BANNER, UnityBannerSize(320, BANNER_HEIGHT_DP)).apply {
+      listener =
+        object : BannerView.Listener() {
+          override fun onBannerLoaded(bannerAdView: BannerView?) {
+            mainHandler.post {
+              bannerLoadInFlight = false
+              bannerLoaded = true
+              Log.d(UNITY_TAG, "Banner loaded: $PLACEMENT_BANNER")
+              dispatchBannerHeight(if (bannerRequested) BANNER_HEIGHT_DP else 0)
+            }
+          }
+
+          override fun onBannerFailedToLoad(
+            bannerAdView: BannerView?,
+            errorInfo: BannerErrorInfo?,
+          ) {
+            mainHandler.post {
+              bannerLoadInFlight = false
+              bannerLoaded = false
+              Log.w(UNITY_TAG, "Banner failed to load: ${errorInfo?.errorMessage}")
+              dispatchBannerHeight(0)
+            }
+          }
+
+          override fun onBannerClick(bannerAdView: BannerView?) {
+            Log.d(UNITY_TAG, "Banner clicked")
+          }
+
+          override fun onBannerLeftApplication(bannerAdView: BannerView?) {
+            Log.d(UNITY_TAG, "Banner left application")
+          }
+        }
+    }
+  }
+
+  DisposableEffect(bannerView) {
+    bannerViewRef = bannerView
+    val initListener =
+      object : IUnityAdsInitializationListener {
+        override fun onInitializationComplete() {
+          mainHandler.post {
+            Log.d(UNITY_TAG, "Unity Ads initialized (Game ID: $UNITY_GAME_ID, test=${BuildConfig.DEBUG})")
+            unityInitialized = true
+            loadInterstitial()
+            loadRewarded()
+            loadBannerIfNeeded()
+          }
+        }
+
+        override fun onInitializationFailed(
+          error: UnityAds.UnityAdsInitializationError,
+          message: String,
+        ) {
+          Log.e(UNITY_TAG, "Unity Ads init failed: $error - $message")
+        }
+      }
+
+    if (!UnityAds.isInitialized) {
+      UnityAds.initialize(
+        activity.applicationContext,
+        UNITY_GAME_ID,
+        BuildConfig.DEBUG,
+        initListener,
+      )
+    } else {
+      unityInitialized = true
+      loadInterstitial()
+      loadRewarded()
+      loadBannerIfNeeded()
+    }
+
+    onDispose {
+      bannerViewRef = null
+      bannerLoaded = false
+      bannerLoadInFlight = false
+      try {
+        bannerView.destroy()
+      } catch (_: Exception) {
+        // Ignore teardown issues
+      }
+    }
+  }
+
   val jsBridge = remember {
     NativeJsBridge(
       context = context,
       onShowBanner = {
         mainHandler.post {
-          bannerVisible = false
-          dispatchBannerHeight(0)
+          bannerRequested = true
+          if (bannerLoaded) {
+            dispatchBannerHeight(BANNER_HEIGHT_DP)
+          } else {
+            loadBannerIfNeeded()
+          }
         }
       },
       onHideBanner = {
         mainHandler.post {
-          bannerVisible = false
+          bannerRequested = false
           dispatchBannerHeight(0)
         }
       },
       onShowInterstitial = {
-        mainHandler.post { activeAd = ActiveNativeAd.INTERSTITIAL }
+        mainHandler.post {
+          if (adShowing) {
+            resolveInterstitial()
+            return@post
+          }
+          if (!unityInitialized || !interstitialReady) {
+            loadInterstitial()
+            resolveInterstitial()
+            return@post
+          }
+          adShowing = true
+          interstitialReady = false
+          UnityAds.show(
+            activity,
+            PLACEMENT_INTERSTITIAL,
+            UnityAdsShowOptions(),
+            object : IUnityAdsShowListener {
+              override fun onUnityAdsShowFailure(
+                placementId: String,
+                error: UnityAds.UnityAdsShowError,
+                message: String,
+              ) {
+                Log.w(UNITY_TAG, "Interstitial show failed: $error - $message")
+                adShowing = false
+                loadInterstitial()
+                resolveInterstitial()
+              }
+
+              override fun onUnityAdsShowStart(placementId: String) = Unit
+
+              override fun onUnityAdsShowClick(placementId: String) = Unit
+
+              override fun onUnityAdsShowComplete(
+                placementId: String,
+                state: UnityAds.UnityAdsShowCompletionState,
+              ) {
+                adShowing = false
+                loadInterstitial()
+                resolveInterstitial()
+              }
+            },
+          )
+        }
       },
       onShowRewarded = {
-        mainHandler.post { activeAd = ActiveNativeAd.REWARDED }
+        mainHandler.post {
+          if (adShowing) {
+            resolveRewarded(false)
+            return@post
+          }
+          if (!unityInitialized || !rewardedReady) {
+            loadRewarded()
+            Toast.makeText(
+              context,
+              "Ad is loading, please try again in a moment.",
+              Toast.LENGTH_SHORT,
+            ).show()
+            resolveRewarded(false)
+            return@post
+          }
+          adShowing = true
+          rewardedReady = false
+          UnityAds.show(
+            activity,
+            PLACEMENT_REWARDED,
+            UnityAdsShowOptions(),
+            object : IUnityAdsShowListener {
+              override fun onUnityAdsShowFailure(
+                placementId: String,
+                error: UnityAds.UnityAdsShowError,
+                message: String,
+              ) {
+                Log.w(UNITY_TAG, "Rewarded show failed: $error - $message")
+                adShowing = false
+                loadRewarded()
+                resolveRewarded(false)
+              }
+
+              override fun onUnityAdsShowStart(placementId: String) = Unit
+
+              override fun onUnityAdsShowClick(placementId: String) = Unit
+
+              override fun onUnityAdsShowComplete(
+                placementId: String,
+                state: UnityAds.UnityAdsShowCompletionState,
+              ) {
+                val earned = state == UnityAds.UnityAdsShowCompletionState.COMPLETED
+                adShowing = false
+                loadRewarded()
+                resolveRewarded(earned)
+              }
+            },
+          )
+        }
       },
       onExitApp = {
         mainHandler.post { onExitApp() }
@@ -284,13 +549,13 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
   }
 
   BackHandler(enabled = true) {
-    if (activeAd == ActiveNativeAd.INTERSTITIAL || activeAd == ActiveNativeAd.REWARDED) {
-      return@BackHandler
-    }
+    if (adShowing) return@BackHandler
     webViewRef?.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:back'));", null)
   }
 
-  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF090D18))) {
+  val showBannerContainer = bannerRequested && bannerLoaded
+
+  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1D4ED8))) {
     AndroidView(
       modifier = Modifier.fillMaxSize().testTag("game_webview"),
       factory = { ctx ->
@@ -300,7 +565,7 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
               ViewGroup.LayoutParams.MATCH_PARENT,
               ViewGroup.LayoutParams.MATCH_PARENT,
             )
-          setBackgroundColor(AndroidColor.parseColor("#090D18"))
+          setBackgroundColor(AndroidColor.parseColor("#1D4ED8"))
           setLayerType(View.LAYER_TYPE_HARDWARE, null)
           overScrollMode = View.OVER_SCROLL_NEVER
           isLongClickable = false
@@ -418,7 +683,7 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
               override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript(bridgeInjectionScript(), null)
-                dispatchBannerHeight(0)
+                dispatchBannerHeight(if (bannerRequested && bannerLoaded) BANNER_HEIGHT_DP else 0)
               }
             }
 
@@ -428,30 +693,48 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
       },
     )
 
-    if (activeAd == ActiveNativeAd.INTERSTITIAL) {
-      NativeInterstitialOverlay(
-        onClose = {
-          activeAd = ActiveNativeAd.NONE
-          mainHandler.post {
-            webViewRef?.evaluateJavascript(
-              "if (window._gbResolveInterstitial) { var fn = window._gbResolveInterstitial; window._gbResolveInterstitial = null; fn(); }",
-              null,
-            )
-          }
-        }
-      )
-    } else if (activeAd == ActiveNativeAd.REWARDED) {
-      NativeRewardedOverlay(
-        onFinish = { earned ->
-          activeAd = ActiveNativeAd.NONE
-          mainHandler.post {
-            webViewRef?.evaluateJavascript(
-              "if (window._gbResolveRewarded) { var fn = window._gbResolveRewarded; window._gbResolveRewarded = null; fn($earned); }",
-              null,
-            )
-          }
-        }
-      )
+    if (showBannerContainer) {
+      Box(
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .height(BANNER_HEIGHT_DP.dp)
+            .background(Color(0xFF1E3A8A))
+            .testTag("unity_banner_container"),
+        contentAlignment = Alignment.Center,
+      ) {
+        AndroidView(
+          modifier = Modifier.fillMaxWidth().height(BANNER_HEIGHT_DP.dp),
+          factory = { ctx ->
+            FrameLayout(ctx).apply {
+              (bannerView.parent as? ViewGroup)?.removeView(bannerView)
+              addView(
+                bannerView,
+                FrameLayout.LayoutParams(
+                  FrameLayout.LayoutParams.WRAP_CONTENT,
+                  FrameLayout.LayoutParams.WRAP_CONTENT,
+                  android.view.Gravity.CENTER,
+                ),
+              )
+            }
+          },
+          update = { container ->
+            if (bannerView.parent !== container) {
+              (bannerView.parent as? ViewGroup)?.removeView(bannerView)
+              container.removeAllViews()
+              container.addView(
+                bannerView,
+                FrameLayout.LayoutParams(
+                  FrameLayout.LayoutParams.WRAP_CONTENT,
+                  FrameLayout.LayoutParams.WRAP_CONTENT,
+                  android.view.Gravity.CENTER,
+                ),
+              )
+            }
+          },
+        )
+      }
     }
   }
 }
@@ -462,139 +745,5 @@ private fun openExternalUrl(context: Context, uri: Uri) {
     context.startActivity(intent)
   } catch (_: Exception) {
     // Ignore if no browser installed
-  }
-}
-
-@Composable
-private fun NativeInterstitialOverlay(onClose: () -> Unit) {
-  var secondsLeft by remember { mutableIntStateOf(2) }
-  LaunchedEffect(Unit) {
-    while (secondsLeft > 0) {
-      delay(1000)
-      secondsLeft -= 1
-    }
-  }
-
-  Box(
-    modifier = Modifier.fillMaxSize().background(Color(0xEE040612)).padding(20.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    Surface(
-      modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
-      shape = RoundedCornerShape(24.dp),
-      color = Color(0xFF141B3E),
-    ) {
-      Column(
-        modifier = Modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Text(
-          text = "AD PREVIEW",
-          color = Color(0xFFC4B5FD),
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Black,
-        )
-        Text(
-          text = "Test Interstitial Ad",
-          color = Color.White,
-          fontSize = 22.sp,
-          fontWeight = FontWeight.Black,
-          textAlign = TextAlign.Center,
-        )
-        Text(
-          text = "Your next level starts right after this ad.",
-          color = Color.White.copy(alpha = 0.72f),
-          fontSize = 14.sp,
-          textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Button(
-          onClick = onClose,
-          enabled = secondsLeft <= 0,
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("close_interstitial_button"),
-          shape = RoundedCornerShape(999.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2C3570)),
-        ) {
-          Text(
-            text = if (secondsLeft > 0) "Close in ${secondsLeft}s" else "Close Ad",
-            fontWeight = FontWeight.Bold,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun NativeRewardedOverlay(onFinish: (Boolean) -> Unit) {
-  var secondsLeft by remember { mutableIntStateOf(3) }
-  LaunchedEffect(Unit) {
-    while (secondsLeft > 0) {
-      delay(1000)
-      secondsLeft -= 1
-    }
-  }
-  val earned = secondsLeft <= 0
-
-  Box(
-    modifier = Modifier.fillMaxSize().background(Color(0xEE040612)).padding(20.dp),
-    contentAlignment = Alignment.Center,
-  ) {
-    Surface(
-      modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
-      shape = RoundedCornerShape(24.dp),
-      color = Color(0xFF141B3E),
-    ) {
-      Column(
-        modifier = Modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Text(
-          text = "REWARDED AD",
-          color = Color(0xFFC4B5FD),
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Black,
-        )
-        Text(
-          text = "Test Rewarded Ad",
-          color = Color.White,
-          fontSize = 22.sp,
-          fontWeight = FontWeight.Black,
-          textAlign = TextAlign.Center,
-        )
-        Text(
-          text =
-            if (earned) "Reward Earned!"
-            else "Watch until countdown ends to claim your reward.",
-          color = if (earned) Color(0xFF2EE59D) else Color.White.copy(alpha = 0.72f),
-          fontSize = 14.sp,
-          fontWeight = if (earned) FontWeight.Bold else FontWeight.Normal,
-          textAlign = TextAlign.Center,
-        )
-        Text(
-          text = if (earned) "Ready" else "$secondsLeft",
-          color = if (earned) Color(0xFF2EE59D) else Color(0xFFFFC83D),
-          fontSize = 32.sp,
-          fontWeight = FontWeight.Black,
-        )
-        Button(
-          onClick = { onFinish(earned) },
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("claim_rewarded_button"),
-          shape = RoundedCornerShape(999.dp),
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = if (earned) Color(0xFFFFC83D) else Color(0xFF2C3570),
-              contentColor = if (earned) Color(0xFF2A1600) else Color.White,
-            ),
-        ) {
-          Text(
-            text = if (earned) "Claim Reward" else "Close Early (No Reward)",
-            fontWeight = FontWeight.Bold,
-          )
-        }
-      }
-    }
   }
 }

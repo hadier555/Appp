@@ -4800,9 +4800,9 @@ export class GameRenderer {
       targetCtx.closePath();
     };
 
-    // 1. Cached Full-Screen Sunlit Ocean + Coastal Contours + Extruded 3D Territories
-    const ownersSig = state.states.map((s) => s.owner).join('');
-    const swCacheKey = `sw_v2|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
+    // 1. Cached Full-Screen Vibrant Blue-Purple Tactical Ocean + Radar + Extruded Territories
+    const ownersSig = state.states.map((s) => `${s.owner}:${s.fortLevel || 0}`).join(',');
+    const swCacheKey = `sw_v4|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
     if (this.boardCacheKey !== swCacheKey) {
       this.boardCacheKey = swCacheKey;
       const bc = this.boardCacheCanvas;
@@ -4812,31 +4812,32 @@ export class GameRenderer {
       bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       bctx.save();
-      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.42, 24, m.w * 0.5, m.h * 0.52, Math.max(m.w, m.h) * 0.85);
+      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.42, 18, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.88);
       if (isRoyal) {
-        seaGrad.addColorStop(0, '#4639B8');
-        seaGrad.addColorStop(0.55, '#251B7E');
-        seaGrad.addColorStop(1, '#120C4C');
+        seaGrad.addColorStop(0, '#818CF8');
+        seaGrad.addColorStop(0.54, '#6D28D9');
+        seaGrad.addColorStop(1, '#4C1D95');
       } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#8E2480');
-        seaGrad.addColorStop(0.55, '#551257');
-        seaGrad.addColorStop(1, '#28072E');
+        seaGrad.addColorStop(0, '#E879F9');
+        seaGrad.addColorStop(0.54, '#7E22CE');
+        seaGrad.addColorStop(1, '#581C87');
       } else {
-        seaGrad.addColorStop(0, '#29B6FF');
-        seaGrad.addColorStop(0.55, '#0F76E8');
-        seaGrad.addColorStop(1, '#0744AD');
+        seaGrad.addColorStop(0, '#38BDF8');
+        seaGrad.addColorStop(0.50, '#2563EB');
+        seaGrad.addColorStop(1, '#4F46E5');
       }
       bctx.fillStyle = seaGrad;
       bctx.fillRect(0, 0, m.w, m.h);
 
-      const gridStep = 36 * zoom;
+      // Precision latitude/longitude radar grid
+      const gridStep = 38 * zoom;
       const panShiftX = (-panX * m.w * zoom) % gridStep;
       const panShiftY = (-panY * m.h * zoom) % gridStep;
       bctx.strokeStyle = isRoyal
-        ? 'rgba(255, 224, 102, 0.08)'
+        ? 'rgba(255, 255, 255, 0.14)'
         : isCrimson
-        ? 'rgba(255, 110, 168, 0.09)'
-        : 'rgba(210, 246, 255, 0.11)';
+        ? 'rgba(255, 255, 255, 0.15)'
+        : 'rgba(255, 255, 255, 0.16)';
       bctx.lineWidth = 1;
       for (let gx = panShiftX; gx < m.w; gx += gridStep) {
         bctx.beginPath();
@@ -4851,11 +4852,28 @@ export class GameRenderer {
         bctx.stroke();
       }
 
-      // Tactical Sea-Lane Bridges between neighboring territories
+      // Concentric tactical radar range rings around map center
+      const radX = m.w * 0.5 - panX * m.w * zoom;
+      const radY = m.h * 0.5 - panY * m.h * zoom;
       bctx.save();
-      bctx.setLineDash([5, 7]);
-      bctx.lineWidth = 2.0;
-      bctx.strokeStyle = 'rgba(235, 249, 255, 0.28)';
+      bctx.strokeStyle = isRoyal
+        ? 'rgba(233, 213, 255, 0.24)'
+        : isCrimson
+        ? 'rgba(250, 232, 255, 0.24)'
+        : 'rgba(224, 242, 254, 0.24)';
+      bctx.lineWidth = 1.2;
+      for (let rr = 0.18; rr <= 0.62; rr += 0.14) {
+        bctx.beginPath();
+        bctx.arc(radX, radY, Math.min(m.w, m.h) * rr * zoom, 0, Math.PI * 2);
+        bctx.stroke();
+      }
+      bctx.restore();
+
+      // Glowing supply-lane links between neighboring territories
+      bctx.save();
+      bctx.setLineDash([4, 7]);
+      bctx.lineWidth = 1.8;
+      bctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
       for (const s of state.states) {
         const ax = m.w * 0.5 + (s.cx - 0.5 - panX) * m.w * zoom;
         const ay = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
@@ -4873,34 +4891,35 @@ export class GameRenderer {
       }
       bctx.restore();
 
-      const extrudeY = 15 * Math.min(1.4, Math.sqrt(zoom));
-      // Soft coastal shoreline foam & extruded 3D island cliff walls
+      const extrudeY = 12 * Math.min(1.4, Math.sqrt(zoom));
+      // Ambient oceanic drop shadow + glowing perimeter contour + 3D bevel
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
 
-        // Shallow turquoise water halo around island perimeter
-        tracePoly(bctx, s.poly, 0, extrudeY * 0.55, 0, 0);
+        // Soft sunlit seabed shadow
+        tracePoly(bctx, s.poly, 0, extrudeY + 6, 0, 0);
+        bctx.fillStyle = 'rgba(30, 27, 75, 0.34)';
+        bctx.fill();
+
+        // Faction-tinted coastal aura
+        tracePoly(bctx, s.poly, 0, extrudeY * 0.4, 0, 0);
         bctx.lineJoin = 'round';
-        bctx.lineWidth = 11 * Math.min(1.3, Math.sqrt(zoom));
-        bctx.strokeStyle = isRoyal
-          ? 'rgba(170, 150, 255, 0.22)'
-          : isCrimson
-          ? 'rgba(255, 130, 190, 0.2)'
-          : 'rgba(165, 246, 255, 0.34)';
+        bctx.lineWidth = 8 * Math.min(1.25, Math.sqrt(zoom));
+        bctx.strokeStyle = s.owner === 0 ? 'rgba(255, 255, 255, 0.24)' : (fac.glow || 'rgba(103,232,249,0.42)');
         bctx.stroke();
 
-        // Crisp 3D extruded bevel base
+        // Extruded 3D metallic cliff side
         tracePoly(bctx, s.poly, 0, extrudeY, 0, 0);
         bctx.fillStyle = fac.dark;
         bctx.fill();
-        bctx.lineWidth = 2.2;
+        bctx.lineWidth = 1.6;
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        bctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
         bctx.stroke();
       }
 
-      // Top glossy territory surface with diagonal satin specular shine
+      // Top faceted satin territory surface with tactical overlay lines
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
@@ -4909,41 +4928,53 @@ export class GameRenderer {
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         const polyGrad = bctx.createLinearGradient(
-          cpX - 46 * zoom,
-          cpY - 46 * zoom,
-          cpX + 52 * zoom,
-          cpY + 52 * zoom
+          cpX - 48 * zoom,
+          cpY - 48 * zoom,
+          cpX + 54 * zoom,
+          cpY + 54 * zoom
         );
         polyGrad.addColorStop(0, fac.light);
-        polyGrad.addColorStop(0.45, fac.hex);
+        polyGrad.addColorStop(0.36, fac.hex);
         polyGrad.addColorStop(1, fac.dark);
         bctx.fillStyle = polyGrad;
         bctx.fill();
 
         bctx.save();
         bctx.clip();
-        // Diagonal glossy satin sheen
+        // Diagonal subtle tactical stripe pattern for enemy fortresses
+        if (s.owner > 1 && (s.fortLevel || 0) > 0) {
+          bctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+          bctx.lineWidth = 3 * zoom;
+          for (let k = -120; k <= 120; k += 14) {
+            bctx.beginPath();
+            bctx.moveTo(cpX + k * zoom - 40 * zoom, cpY - 90 * zoom);
+            bctx.lineTo(cpX + k * zoom + 40 * zoom, cpY + 90 * zoom);
+            bctx.stroke();
+          }
+        }
+        // Crisp satin top bevel highlight
         bctx.translate(cpX, cpY);
-        bctx.rotate(-0.45);
-        bctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-        bctx.fillRect(-140 * zoom, -52 * zoom, 280 * zoom, 26 * zoom);
-        bctx.rotate(0.45);
-        // Subtle fortification bastion ring at state center
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-        bctx.lineWidth = 1.6;
+        bctx.rotate(-0.48);
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+        bctx.fillRect(-130 * zoom, -52 * zoom, 260 * zoom, 24 * zoom);
+        bctx.rotate(0.48);
+        // Citadel sector ring
+        bctx.strokeStyle = s.isCapital ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.16)';
+        bctx.lineWidth = s.isCapital ? 1.8 : 1.2;
         bctx.beginPath();
-        bctx.arc(0, 0, 24 * zoom, 0, Math.PI * 2);
+        bctx.arc(0, 0, (s.isCapital ? 28 : 22) * zoom, 0, Math.PI * 2);
         bctx.stroke();
         bctx.restore();
 
+        // Sharp illuminated territory border
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = isRoyal
-          ? 'rgba(255, 240, 160, 0.94)'
-          : isCrimson
-          ? 'rgba(255, 198, 220, 0.92)'
-          : 'rgba(255, 255, 255, 0.88)';
-        bctx.lineWidth = 2.8;
+        bctx.strokeStyle = s.owner === 1
+          ? '#66E3FF'
+          : s.owner === 0
+          ? 'rgba(190, 210, 235, 0.42)'
+          : fac.border;
+        bctx.lineWidth = s.owner === 1 ? 2.6 : 2.1;
         bctx.stroke();
       }
       bctx.restore();
@@ -5172,15 +5203,36 @@ export class GameRenderer {
         ctx.stroke();
       }
 
+      // Armored Hexagonal Citadel Ring for Fortified Enemy Capitals
+      if ((s.fortLevel || 0) > 0 && s.owner > 1) {
+        ctx.save();
+        const hr = r + 7.2 * badgeScale;
+        ctx.beginPath();
+        for (let hi = 0; hi < 6; hi++) {
+          const ha = (hi * Math.PI) / 3 - Math.PI / 6;
+          const hx = Math.cos(ha) * hr;
+          const hy = Math.sin(ha) * hr;
+          if (hi === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(30, 58, 138, 0.80)';
+        ctx.fill();
+        ctx.strokeStyle = state.config?.enemyTierColor || '#FDE047';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // 3D Bastion Base Ring
       ctx.beginPath();
-      ctx.arc(0, 3, r + 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(6, 18, 56, 0.28)';
+      ctx.arc(0, 3, r + 2.4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(30, 27, 75, 0.34)';
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(0, 0, r + 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = fac.dark;
+      ctx.fillStyle = '#1E3A8A';
       ctx.fill();
 
       // Badge 3D sphere
@@ -5193,25 +5245,37 @@ export class GameRenderer {
       ctx.fillStyle = bGrad;
       ctx.fill();
 
-      ctx.lineWidth = s.owner === 1 ? 2.5 : 1.9;
-      ctx.strokeStyle = state.selectedStateId === s.id ? '#FFD426' : '#FFFFFF';
+      ctx.lineWidth = s.owner === 1 ? 2.4 : 1.8;
+      ctx.strokeStyle = state.selectedStateId === s.id ? '#FFC83D' : s.owner === 1 ? '#66E3FF' : 'rgba(255,255,255,0.85)';
       ctx.stroke();
 
       // Subtle capacity fill arc for active bases
       if (s.owner > 0 && s.maxTroops > 0) {
         const capPct = Math.min(1, s.troops / s.maxTroops);
         ctx.beginPath();
-        ctx.arc(0, 0, r + 3.8, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * capPct);
-        ctx.strokeStyle = s.owner === 1 ? '#00FF9D' : fac.light;
+        ctx.arc(0, 0, r + 4.0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * capPct);
+        ctx.strokeStyle = s.owner === 1 ? '#00D9FF' : fac.light;
         ctx.lineWidth = 2.0;
         ctx.stroke();
+      }
+
+      // Enemy Fort Level Pips along bottom edge
+      if ((s.fortLevel || 0) > 0 && s.owner > 1) {
+        const pips = Math.min(3, s.fortLevel);
+        for (let pi = 0; pi < pips; pi++) {
+          const px = (pi - (pips - 1) * 0.5) * 7.5 * badgeScale;
+          ctx.beginPath();
+          ctx.arc(px, r + 5.2 * badgeScale, 2.4 * badgeScale, 0, Math.PI * 2);
+          ctx.fillStyle = state.config?.enemyTierColor || '#FFC83D';
+          ctx.fill();
+        }
       }
 
       const countTxt = String(Math.floor(s.troops));
       ctx.font = `900 ${Math.round((countTxt.length >= 3 ? 11.5 : 13.5) * badgeScale)}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(10, 20, 62, 0.26)';
+      ctx.fillStyle = 'rgba(6, 12, 24, 0.45)';
       ctx.fillText(countTxt, 0, 1.5);
       ctx.fillStyle = fac.text;
       ctx.fillText(countTxt, 0, 0.6);
@@ -5336,25 +5400,26 @@ export class GameRenderer {
 
     ctx.restore(); // end full-screen tactical viewport
 
-    // 9. Floating Instruction Pill above bottom dock
+    // 9. Floating Tactical Status Pill above bottom dock
     ctx.save();
-    const pillW = Math.min(312, m.w - 32);
+    const tierTxt = (state.config?.enemyTierLabel || 'Scout').toUpperCase();
+    const pillW = Math.min(324, m.w - 28);
     const pillY = Math.max(120, h - 98);
-    roundedRectPath(ctx, w / 2 - pillW / 2, pillY, pillW, 24, 12);
-    ctx.fillStyle = 'rgba(4, 14, 42, 0.72)';
+    roundedRectPath(ctx, w / 2 - pillW / 2, pillY, pillW, 26, 13);
+    ctx.fillStyle = 'rgba(9, 13, 24, 0.86)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.34)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(22, 139, 255, 0.45)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.94)';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const caption =
       state.selectedStateId !== null && state.states[state.selectedStateId]?.owner === 1
-        ? 'Tap glowing neighbor to deploy troops & claim relics!'
-        : 'Drag from your Blue base to capture states & relics!';
-    ctx.fillText(caption, w / 2, pillY + 12);
+        ? `LV.${state.level} ${tierTxt} \u2022 Tap glowing neighbor to strike!`
+        : `LV.${state.level} ${tierTxt} \u2022 Drag from blue base to conquer`;
+    ctx.fillText(caption, w / 2, pillY + 13);
     ctx.restore();
 
     this.drawParticlesAndPopups(ctx);
@@ -6444,8 +6509,8 @@ export class GameRenderer {
     ctx.translate(shakeOx, shakeOy);
     roundedRectPath(ctx, m.x, m.y, m.w, m.h, 22);
     const rangeGrad = ctx.createLinearGradient(m.x, m.y, m.x + m.w, m.y + m.h);
-    rangeGrad.addColorStop(0, skin.bgTop || '#06263B');
-    rangeGrad.addColorStop(1, skin.bgBottom || '#0A4B66');
+    rangeGrad.addColorStop(0, skin.bgTop || '#1D4ED8');
+    rangeGrad.addColorStop(1, skin.bgBottom || '#6D28D9');
     ctx.fillStyle = rangeGrad;
     ctx.fill();
     ctx.lineWidth = 2;
@@ -7513,8 +7578,8 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
 
   // Rich metallic-studio radial + linear backdrop
   const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-  bgGrad.addColorStop(0, skin.bgTop || '#070B22');
-  bgGrad.addColorStop(1, skin.bgBottom || '#121E4D');
+  bgGrad.addColorStop(0, skin.bgTop || '#2563EB');
+  bgGrad.addColorStop(1, skin.bgBottom || '#6D28D9');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
