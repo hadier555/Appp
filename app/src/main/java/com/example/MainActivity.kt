@@ -290,7 +290,7 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
     webViewRef?.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:back'));", null)
   }
 
-  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF04091E))) {
+  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF090D18))) {
     AndroidView(
       modifier = Modifier.fillMaxSize().testTag("game_webview"),
       factory = { ctx ->
@@ -300,7 +300,7 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
               ViewGroup.LayoutParams.MATCH_PARENT,
               ViewGroup.LayoutParams.MATCH_PARENT,
             )
-          setBackgroundColor(AndroidColor.parseColor("#050314"))
+          setBackgroundColor(AndroidColor.parseColor("#090D18"))
           setLayerType(View.LAYER_TYPE_HARDWARE, null)
           overScrollMode = View.OVER_SCROLL_NEVER
           isLongClickable = false
@@ -309,12 +309,13 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
           settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
             setSupportMultipleWindows(true)
-            cacheMode = WebSettings.LOAD_NO_CACHE
+            cacheMode = WebSettings.LOAD_DEFAULT
           }
 
           addJavascriptInterface(jsBridge, "_AndroidBridge")
@@ -356,34 +357,32 @@ private fun ColorSortManiaHost(onExitApp: () -> Unit) {
                 if (uri.host != ASSET_HOST) return null
                 val rawPath = uri.path?.removePrefix("/assets/")?.trimStart('/') ?: return null
                 if (rawPath.contains("..")) return null
-                if (rawPath == "img/game-logo.jpg") {
-                  return try {
-                    WebResourceResponse(
-                      "image/jpeg",
-                      "UTF-8",
-                      ctx.resources.openRawResource(R.drawable.cubemaster_logo_1797382803812),
-                    )
-                  } catch (_: Exception) {
-                    null
+                val drawableRes =
+                  when (rawPath) {
+                    "img/game-logo.jpg", "img/gm-logo.jpg" ->
+                      R.drawable.gm_launcher_icon_1797738720965
+                    "img/home-hero.jpg", "img/gm-hero.jpg" ->
+                      R.drawable.img_gm_hero_banner_1797738721718
+                    "img/cover-gunblaster.jpg" ->
+                      R.drawable.img_cover_gunblaster_1797738721542
+                    "img/cover-agario.jpg" ->
+                      R.drawable.img_cover_agario_1797738723574
+                    "img/cover-statewar.jpg" ->
+                      R.drawable.img_cover_statewar_1797738723764
+                    "img/artifacts-emblem.jpg" ->
+                      R.drawable.artifacts_emblem_1797382806767
+                    else -> null
                   }
-                }
-                if (rawPath == "img/home-hero.jpg") {
+                if (drawableRes != null) {
                   return try {
+                    val headers = mapOf("Cache-Control" to "public, max-age=31536000, immutable")
                     WebResourceResponse(
                       "image/jpeg",
                       "UTF-8",
-                      ctx.resources.openRawResource(R.drawable.cubemaster_hero_1797382807869),
-                    )
-                  } catch (_: Exception) {
-                    null
-                  }
-                }
-                if (rawPath == "img/artifacts-emblem.jpg") {
-                  return try {
-                    WebResourceResponse(
-                      "image/jpeg",
-                      "UTF-8",
-                      ctx.resources.openRawResource(R.drawable.artifacts_emblem_1797382806767),
+                      200,
+                      "OK",
+                      headers,
+                      ctx.resources.openRawResource(drawableRes),
                     )
                   } catch (_: Exception) {
                     null

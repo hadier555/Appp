@@ -1411,7 +1411,7 @@ export class GameRenderer {
     const cw = this.canvas.clientWidth;
     const ch = this.canvas.clientHeight;
     if (!cw || !ch) return;
-    const maxDpr = this.graphicsQuality === 'balanced' ? 1.5 : 2;
+    const maxDpr = this.performanceMode ? 1 : this.graphicsQuality === 'balanced' ? 1.5 : 2;
     this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.width = cw;
     this.height = ch;

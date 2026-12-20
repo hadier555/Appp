@@ -1,8 +1,8 @@
-// Central configuration for Cube Master.
+// Central configuration for Game Master.
 // Edit this file to tune game metadata, colors, difficulty curve, coin prices, and ad defaults.
 
-export const GAME_NAME = 'Cube Master';
-export const APP_VERSION = '1.0.0';
+export const GAME_NAME = 'Game Master';
+export const APP_VERSION = '2.0.0';
 export const PRIVACY_URL = 'https://example.github.io/privacy.html';
 export const SAVE_KEY = 'csm_save_v1';
 export const MAX_LEVEL = 1000;
@@ -447,7 +447,22 @@ export const AD_DEFAULTS = {
   firstInterstitialLevel: 3,
 };
 
-export const GAME_CATEGORIES = ['All Games', 'Puzzle', 'Arcade', 'Strategy', 'Classic', 'Adventure'];
+export const GAME_CATEGORIES = [
+  'All Games',
+  'Action',
+  'Arcade',
+  'Puzzle',
+  'Racing',
+  'Board Games',
+  'Popular Games',
+  'Recently Added',
+];
+
+export const THEME_PRESETS = [
+  { id: 'cyber', name: 'Cyber Dark', desc: 'Electric blue & neon purple (Default)', bg: '#090D18', accent: '#168BFF', secondary: '#9747FF' },
+  { id: 'midnight', name: 'Deep Midnight', desc: 'Sleek cool slate & cyan edge', bg: '#060A14', accent: '#00D9FF', secondary: '#168BFF' },
+  { id: 'pulse', name: 'Neon Pulse', desc: 'High-contrast violet & gold vibe', bg: '#0C091A', accent: '#9747FF', secondary: '#FFC83D' },
+];
 
 export const COIN_OFFERS = [
   {

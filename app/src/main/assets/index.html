@@ -6,10 +6,11 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>Cube Master</title>
+  <title>Game Master</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="gm-theme.css" />
 </head>
-<body>
+<body class="theme-cyber">
   <div id="app">
     <div class="bg-blobs" aria-hidden="true">
       <div class="bg-blob b1"></div>
@@ -21,17 +22,15 @@
       <div class="bg-particle p2"></div>
       <div class="bg-particle p3"></div>
       <div class="bg-particle p4"></div>
-      <div class="bg-particle p5"></div>
-      <div class="bg-particle p6"></div>
     </div>
 
     <!-- 1. SPLASH SCREEN -->
     <section id="screen-splash" class="screen splash-screen active" aria-label="Splash">
       <div class="splash-emblem-ring" aria-hidden="true">
-        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="" />
+        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="Game Master" />
       </div>
-      <h1 class="splash-title">Cube<br />Master</h1>
-      <div class="splash-sub">14 Worlds &bull; Hyper 3D Arcade &amp; Arena</div>
+      <h1 class="splash-title">GAME MASTER</h1>
+      <div class="splash-sub">Smart Loading &bull; 14 Games &bull; Cyber Gaming Hub</div>
       <div class="splash-progress-wrap" aria-hidden="true">
         <div class="splash-progress-fill"></div>
       </div>
@@ -40,155 +39,131 @@
     <!-- 2. HOME SCREEN -->
     <section id="screen-home" class="screen has-bottom-nav" aria-label="Home">
       <div class="screen-inner">
-        <header class="top-bar home-top-bar">
-          <button id="btn-open-profile" type="button" class="home-profile-btn" aria-label="Player Profile"></button>
-          <div class="top-bar-group">
-            <button id="btn-daily" type="button" class="icon-btn home-util-btn home-daily-btn" aria-label="Daily Reward">
-              <span class="badge-dot" id="daily-dot" style="display:none;"></span>
+        <header class="gm-header">
+          <div class="gm-brand-row">
+            <div class="gm-logo-mark"><img src="img/game-logo.jpg" alt="Game Master logo" /></div>
+            <div style="min-width:0;">
+              <div class="gm-brand-title">GAME MASTER</div>
+              <div class="gm-brand-sub">Next-Gen Gaming Platform</div>
+            </div>
+          </div>
+          <div class="gm-header-actions">
+            <button id="btn-notifications" type="button" class="gm-icon-btn" aria-label="Notifications">
+              <span class="gm-notif-dot" id="notif-dot" style="display:none;"></span>
             </button>
-            <button id="btn-settings" type="button" class="icon-btn home-util-btn" aria-label="Settings"></button>
-            <button id="btn-home-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Coins and Offers">
-              <span class="icon" id="home-coin-icon"></span>
-              <span id="home-coins">0</span>
+            <button id="btn-open-profile" type="button" class="gm-avatar-btn" aria-label="Profile">
+              <span class="gm-avatar-inner" id="home-avatar-initial">G</span>
             </button>
           </div>
         </header>
 
-        <div class="home-hero-card">
-          <img class="home-hero-art" src="img/home-hero.jpg" alt="Cube Master showcase" />
-          <div class="home-hero-scrim" aria-hidden="true"></div>
-          <div class="home-hero-content">
-            <div class="home-logo-badge">
-              <img class="home-logo-img" src="img/game-logo.jpg" alt="Cube Master logo" />
-            </div>
-            <div class="home-hero-text">
-              <div class="home-brand-pill">42 WORLD RELICS &bull; 14 HYPER WORLDS</div>
-              <h1 class="home-logo-title">Cube Master</h1>
-              <div id="home-stats-pill" class="home-stats-row"></div>
-              <div id="home-tarakki-bar" class="tarakki-wrap"></div>
-            </div>
-          </div>
-        </div>
-
-        <button id="btn-home-play" type="button" class="btn-primary home-play-btn"></button>
-
-        <div id="rewards-strip" class="rewards-strip" aria-label="Quick Arcade Navigation">
-          <button id="btn-open-shop" type="button" class="reward-hub-btn shop" aria-label="Upgrade Shop"></button>
-          <button id="btn-open-artifacts" type="button" class="reward-hub-btn artifacts" aria-label="Artifacts Vault">
-            <span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/42</span>
-          </button>
-          <button id="btn-open-trophy-road" type="button" class="reward-hub-btn road" aria-label="Trophy Road">
-            <span class="reward-hub-badge" id="trophy-badge" style="display:none;">0</span>
-          </button>
-          <button id="btn-open-daily-streak" type="button" class="reward-hub-btn streak" aria-label="7-Day Streak">
-            <span class="reward-hub-dot" id="streak-dot" style="display:none;"></span>
-          </button>
-          <button id="btn-open-spin" type="button" class="reward-hub-btn spin" aria-label="Lucky Spin Wheel">
-            <span class="reward-hub-dot" id="spin-dot" style="display:none;"></span>
-          </button>
-          <button id="btn-open-quests" type="button" class="reward-hub-btn quests" aria-label="Milestone Quests">
-            <span class="reward-hub-badge" id="quests-badge" style="display:none;">0</span>
-          </button>
-          <button id="btn-open-leaderboard" type="button" class="reward-hub-btn ranks" aria-label="Leaderboard"></button>
-        </div>
-
-        <div class="home-scroll">
-          <div class="home-section-label">FEATURED ARCADE WORLDS</div>
-          <div id="home-featured-slot" class="featured-row"></div>
-          <div class="home-section-label">ALL ARENA &amp; SORT WORLDS</div>
-          <div id="home-mode-grid" class="mode-grid"></div>
-        </div>
+        <div id="gm-home-body" class="gm-scroll"></div>
       </div>
     </section>
 
-    <!-- 2B. GAMES CATALOG SCREEN -->
-    <section id="screen-games" class="screen has-bottom-nav" aria-label="Games Catalog">
+    <!-- 2B. GAMES LIBRARY SCREEN -->
+    <section id="screen-games" class="screen has-bottom-nav" aria-label="Games Library">
       <div class="screen-inner">
-        <header class="hub-header">
-          <div class="hub-title-wrap">
-            <h2 class="hub-title">Arcade Games <span class="hub-count-pill" id="games-count-pill">14</span></h2>
-            <div class="hub-subtitle">Search, filter &amp; jump into any 3D world</div>
+        <header class="gm-header">
+          <div>
+            <div class="gm-brand-title" style="font-size:19px;">Games Library <span class="hub-count-pill" id="games-count-pill">14</span></div>
+            <div class="gm-brand-sub">Smart lazy-loaded game collection</div>
           </div>
-          <button id="btn-games-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Coins and Offers">
+          <button id="btn-games-coins-pill" type="button" class="gm-coin-chip" aria-label="Coins and Offers">
             <span class="icon" id="games-coin-icon"></span>
             <span id="games-coins">0</span>
           </button>
         </header>
 
-        <div class="games-search-wrap">
-          <span class="games-search-icon" id="games-search-icon" aria-hidden="true"></span>
+        <div class="gm-search-box">
+          <span class="icon" id="games-search-icon" aria-hidden="true"></span>
           <input
             id="games-search-input"
             type="search"
-            class="games-search-input"
-            placeholder="Search games (Snake, Gun, Ludo, Sort...)"
+            class="gm-search-input"
+            placeholder="Search games (Gun, Snake, Ludo, Puzzle...)"
             autocomplete="off"
           />
-          <button id="btn-games-search-clear" type="button" class="games-search-clear" aria-label="Clear search" style="display:none;"></button>
+          <button id="btn-games-search-clear" type="button" class="gm-icon-btn" style="min-width:48px;height:48px;background:transparent;border:none;display:none;" aria-label="Clear search"></button>
         </div>
 
-        <div id="games-category-bar" class="games-cat-bar" role="tablist" aria-label="Game categories"></div>
+        <div id="games-category-bar" class="gm-cat-strip" role="tablist" aria-label="Game categories"></div>
 
-        <div class="hub-scroll">
-          <div id="games-catalog-grid" class="games-catalog-grid"></div>
-          <div id="games-empty-state" class="games-empty-state" style="display:none;"></div>
+        <div class="gm-scroll">
+          <div id="games-catalog-grid" class="gm-lib-grid"></div>
+          <div id="games-empty-state" style="display:none;"></div>
         </div>
       </div>
     </section>
 
-    <!-- 2C. REWARDS & SHOP HUB SCREEN -->
+    <!-- 2C. GAME DETAILS SCREEN -->
+    <section id="screen-game-details" class="screen has-bottom-nav" aria-label="Game Details">
+      <div class="screen-inner">
+        <header class="gm-header">
+          <button id="btn-details-back" type="button" class="gm-icon-btn" aria-label="Back"></button>
+          <div class="gm-brand-title" style="font-size:16px;" id="details-header-title">Game Details</div>
+          <div style="width:48px;"></div>
+        </header>
+        <div id="game-details-body" class="gm-scroll"></div>
+      </div>
+    </section>
+
+    <!-- 2D. REWARDS & VAULT SCREEN (Accessible from Home & Me) -->
     <section id="screen-rewards" class="screen has-bottom-nav" aria-label="Rewards Hub">
       <div class="screen-inner">
-        <header class="hub-header">
-          <div class="hub-title-wrap">
-            <h2 class="hub-title">Rewards &amp; Vault</h2>
-            <div class="hub-subtitle">Streaks, free drops, missions &amp; relics</div>
+        <header class="gm-header">
+          <div class="gm-brand-row">
+            <button id="btn-rewards-back" type="button" class="gm-icon-btn" aria-label="Back"></button>
+            <div>
+              <div class="gm-brand-title" style="font-size:17px;">Rewards &amp; Vault</div>
+              <div class="gm-brand-sub">Streaks, missions &amp; relics</div>
+            </div>
           </div>
-          <button id="btn-rewards-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Open Shop">
+          <button id="btn-rewards-coins-pill" type="button" class="gm-coin-chip" aria-label="Open Shop">
             <span class="icon" id="rewards-coin-icon"></span>
             <span id="rewards-coins">0</span>
           </button>
         </header>
-
         <div id="rewards-sub-tabs" class="rewards-sub-tabs" role="tablist" aria-label="Rewards sections"></div>
-        <div id="rewards-body" class="hub-scroll"></div>
+        <div id="rewards-body" class="gm-scroll"></div>
       </div>
     </section>
 
-    <!-- 2D. LEADERBOARD SCREEN -->
+    <!-- 2E. LEADERBOARD SCREEN -->
     <section id="screen-leaderboard" class="screen has-bottom-nav" aria-label="Leaderboard">
       <div class="screen-inner">
-        <header class="hub-header">
-          <div class="hub-title-wrap">
-            <h2 class="hub-title">Leaderboard</h2>
-            <div class="hub-subtitle">Seasonal ladder &amp; personal world records</div>
+        <header class="gm-header">
+          <div class="gm-brand-row">
+            <button id="btn-lb-back" type="button" class="gm-icon-btn" aria-label="Back"></button>
+            <div>
+              <div class="gm-brand-title" style="font-size:17px;">Leaderboard</div>
+              <div class="gm-brand-sub">Seasonal ladder &amp; records</div>
+            </div>
           </div>
-          <button id="btn-lb-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Coins">
+          <button id="btn-lb-coins-pill" type="button" class="gm-coin-chip" aria-label="Coins">
             <span class="icon" id="lb-coin-icon"></span>
             <span id="lb-coins">0</span>
           </button>
         </header>
-
         <div id="lb-sub-tabs" class="rewards-sub-tabs" role="tablist" aria-label="Leaderboard views"></div>
-        <div id="leaderboard-body" class="hub-scroll"></div>
+        <div id="leaderboard-body" class="gm-scroll"></div>
       </div>
     </section>
 
-    <!-- 2E. PLAYER PROFILE / ME SCREEN -->
-    <section id="screen-me" class="screen has-bottom-nav" aria-label="Player Profile Hub">
+    <!-- 2F. ME / PROFILE SCREEN -->
+    <section id="screen-me" class="screen has-bottom-nav" aria-label="Profile">
       <div class="screen-inner">
-        <header class="hub-header">
-          <div class="hub-title-wrap">
-            <h2 class="hub-title">Player Hub</h2>
-            <div class="hub-subtitle">Identity, career stats &amp; preferences</div>
+        <header class="gm-header">
+          <div>
+            <div class="gm-brand-title" style="font-size:19px;">Me</div>
+            <div class="gm-brand-sub">Profile, history &amp; settings</div>
           </div>
-          <button id="btn-me-coins-pill" type="button" class="coin-pill home-coin-pill" aria-label="Open Shop">
+          <button id="btn-me-coins-pill" type="button" class="gm-coin-chip" aria-label="Open Shop">
             <span class="icon" id="me-coin-icon"></span>
             <span id="me-coins">0</span>
           </button>
         </header>
-
-        <div id="me-body" class="hub-scroll"></div>
+        <div id="me-body" class="gm-scroll"></div>
       </div>
     </section>
 
@@ -197,7 +172,7 @@
       <div class="screen-inner">
         <header class="top-bar">
           <button id="btn-levels-back" type="button" class="icon-btn" aria-label="Back"></button>
-          <div class="screen-title-center" id="levels-title">Classic Sort</div>
+          <div class="screen-title-center" id="levels-title">Colour Slot</div>
           <div class="top-bar-group">
             <button id="btn-open-skins" type="button" class="skins-pill-btn" aria-label="Skins"></button>
             <div class="coin-pill">
@@ -206,7 +181,6 @@
             </div>
           </div>
         </header>
-
         <div id="levels-artifacts-slot"></div>
         <div id="levels-daily-slot"></div>
         <div id="chapter-tabs" class="chapter-tabs"></div>
@@ -241,7 +215,7 @@
           </div>
           <div class="game-level-info">
             <div class="game-level-num" id="game-level-title">Level 1</div>
-            <div class="game-mode-label" id="game-mode-label">Classic Sort</div>
+            <div class="game-mode-label" id="game-mode-label">Colour Slot</div>
           </div>
           <div class="top-bar-group">
             <button id="btn-game-shop" type="button" class="skip-pill-btn game-shop-btn" aria-label="Skins &amp; Armory"></button>
@@ -282,14 +256,28 @@
       </div>
     </section>
 
-    <!-- FIXED BOTTOM HUB NAVIGATION -->
-    <nav id="bottom-nav" class="bottom-nav hidden" aria-label="Primary Navigation">
+    <!-- FIXED 3-TAB BOTTOM NAVIGATION (Home, Games, Me) -->
+    <nav id="bottom-nav" class="bottom-nav gm-bottom-nav hidden" aria-label="Primary Navigation">
       <button type="button" class="bottom-nav-btn active" data-nav="home" aria-label="Home"></button>
       <button type="button" class="bottom-nav-btn" data-nav="games" aria-label="Games"></button>
-      <button type="button" class="bottom-nav-btn" data-nav="rewards" aria-label="Rewards"></button>
-      <button type="button" class="bottom-nav-btn" data-nav="leaderboard" aria-label="Leaderboard"></button>
       <button type="button" class="bottom-nav-btn" data-nav="me" aria-label="Me"></button>
     </nav>
+  </div>
+
+  <!-- LAZY LOADING PROGRESS / ERROR OVERLAY -->
+  <div id="gm-loader-overlay" class="gm-loader-overlay" aria-live="polite">
+    <div class="gm-loader-card">
+      <div class="gm-about-logo"><img src="img/game-logo.jpg" alt="Game Master" /></div>
+      <div id="gm-loader-title" style="font-size:17px;font-weight:900;color:#FFFFFF;">Loading Game...</div>
+      <div id="gm-loader-status" style="font-size:12px;color:#A5B1C5;">Preparing module...</div>
+      <div class="gm-loader-bar-track" id="gm-loader-track">
+        <div class="gm-loader-bar-fill" id="gm-loader-fill"></div>
+      </div>
+      <div id="gm-loader-actions" style="display:none;gap:10px;width:100%;margin-top:6px;">
+        <button type="button" class="gm-secondary-btn" style="flex:1;" id="gm-loader-cancel">Back</button>
+        <button type="button" class="gm-primary-btn" style="flex:1;" id="gm-loader-retry">Retry</button>
+      </div>
+    </div>
   </div>
 
   <canvas id="confetti-canvas" style="display:none;"></canvas>

@@ -31,112 +31,72 @@ import {
   WORLD_ARTIFACTS,
   getArtifactsForMode,
 } from '../config.js';
-import {
-  findArrowHint,
-  generateArrowLevel,
-  reviveArrowPlayer,
-  stepArrowAnimations,
-  tapArrowCell,
-  undoArrowMove,
-} from './arrowEngine.js';
 import { audio } from './audio.js';
 import { adsBridge } from './bridge.js';
-import {
-  blastBlockArea,
-  BLOCK_CALLOUTS,
-  BLOCK_GRID,
-  canPlacePiece,
-  dealBlockTray,
-  findBestBlockHint,
-  generateBlockLevel,
-  hasAnyPiecePlacement,
-  placePieceAndClear,
-} from './blockEngine.js';
-import {
-  applyCandyClearAndGravity,
-  CANDY_CALLOUTS,
-  CANDY_SIZE,
-  countRemainingJelly,
-  findCandyHint,
-  generateCandyLevel,
-  resolveCandyStep,
-  resolveSpecialComboSwap,
-  shuffleCandyBoard,
-} from './candyEngine.js';
-import {
-  generateFlowLevel,
-  getFlowStats,
-  isFlowPairConnected,
-} from './flowEngine.js';
+import { clearMemoryCovers } from './artwork.js';
+import { dbCache } from './dbCache.js';
+import { gameManager } from './gameManager.js';
 import { ICONS, renderArtifactSvg } from './icons.js';
-import {
-  chooseBestBotMove,
-  countFinishedTokens,
-  createLudoPlayers,
-  findOpponentsAtGlobalIndex,
-  getGlobalTrackIndex,
-  getLegalTokenMoves,
-  getMoveHopSteps,
-  getNextActivePlayerIndex,
-  getTokenBoardGridCoord,
-  hasPlayerWon,
-  LUDO_COLORS,
-  LUDO_PRESETS,
-} from './ludoEngine.js';
-import {
-  findBest2048Hint,
-  generate2048Level,
-  get2048Style,
-  getMaxTile2048,
-  GRID_2048,
-  has2048Moves,
-  shuffle2048Board,
-  slideBoard2048,
-  spawn2048Tile,
-} from './merge2048Engine.js';
 import { CANDY_PALETTE, getBlockColorObj, GameRenderer, renderMiniPreview } from './renderer.js';
-import {
-  applyBoxDrain,
-  canTapScrew,
-  generateScrewLevel,
-  hasAnyScrewMove,
-  isPlateAttached,
-  isScrewBoardWon,
-  SCREW_BUFFER_BASE,
-  solveScrewPuzzle,
-} from './screwSolver.js';
-import {
-  canMove,
-  generateLevel,
-  getMoveCountForMode,
-  hasAnyValidMove,
-  isBoardSolved,
-  isTubeComplete,
-  solvePuzzle,
-} from './solver.js';
+import { escapeHtml, isLowEndDevice } from './shared/ui.js';
 import { storage } from './storage.js';
-import {
-  generateAgarioLevel,
-  getAgarioStats,
-  massToRadius,
-  reviveAgarioPlayer,
-  setAgarioBoost,
-  stepAgarioSimulation,
-} from './agarioEngine.js';
-import {
-  computeEnemyAiMove,
-  findBestPlayerAttackHint,
-  generateStateWarLevel,
-  getStateWarStats,
-  STATE_FACTIONS,
-} from './stateWarEngine.js';
-import {
-  applyGunWeaponProfile,
-  generateGunLevel,
-  reviveGunPlayer,
-  stepGunSimulation,
-  triggerGunAirStrike,
-} from './gunBlasterEngine.js';
+import { renderHomeDashboard } from './views/homeView.js';
+import { renderGameDetails, renderGamesLibrary } from './views/gamesView.js';
+import { renderMeDashboard } from './views/meView.js';
+
+// Lazy-bound game engine exports (NONE of the 11 engine modules are loaded at startup!)
+let findArrowHint, generateArrowLevel, reviveArrowPlayer, stepArrowAnimations, tapArrowCell, undoArrowMove;
+let blastBlockArea, BLOCK_CALLOUTS, BLOCK_GRID, canPlacePiece, dealBlockTray, findBestBlockHint, generateBlockLevel, hasAnyPiecePlacement, placePieceAndClear;
+let applyCandyClearAndGravity, CANDY_CALLOUTS, CANDY_SIZE, countRemainingJelly, findCandyHint, generateCandyLevel, resolveCandyStep, resolveSpecialComboSwap, shuffleCandyBoard;
+let generateFlowLevel, getFlowStats, isFlowPairConnected;
+let chooseBestBotMove, countFinishedTokens, createLudoPlayers, findOpponentsAtGlobalIndex, getGlobalTrackIndex, getLegalTokenMoves, getMoveHopSteps, getNextActivePlayerIndex, getTokenBoardGridCoord, hasPlayerWon, LUDO_COLORS, LUDO_PRESETS;
+let findBest2048Hint, generate2048Level, get2048Style, getMaxTile2048, GRID_2048, has2048Moves, shuffle2048Board, slideBoard2048, spawn2048Tile;
+let applyBoxDrain, canTapScrew, generateScrewLevel, hasAnyScrewMove, isPlateAttached, isScrewBoardWon, SCREW_BUFFER_BASE, solveScrewPuzzle;
+let canMove, generateLevel, getMoveCountForMode, hasAnyValidMove, isBoardSolved, isTubeComplete, solvePuzzle;
+let generateAgarioLevel, getAgarioStats, massToRadius, reviveAgarioPlayer, setAgarioBoost, stepAgarioSimulation;
+let computeEnemyAiMove, findBestPlayerAttackHint, generateStateWarLevel, getStateWarStats, STATE_FACTIONS;
+let applyGunWeaponProfile, generateGunLevel, reviveGunPlayer, stepGunSimulation, triggerGunAirStrike;
+
+function bindEngineExports(group, mod) {
+  if (!mod) return;
+  switch (group) {
+    case 'solver':
+      ({ canMove, generateLevel, getMoveCountForMode, hasAnyValidMove, isBoardSolved, isTubeComplete, solvePuzzle } = mod);
+      break;
+    case 'screw':
+      ({ applyBoxDrain, canTapScrew, generateScrewLevel, hasAnyScrewMove, isPlateAttached, isScrewBoardWon, SCREW_BUFFER_BASE, solveScrewPuzzle } = mod);
+      break;
+    case 'candy':
+      ({ applyCandyClearAndGravity, CANDY_CALLOUTS, CANDY_SIZE, countRemainingJelly, findCandyHint, generateCandyLevel, resolveCandyStep, resolveSpecialComboSwap, shuffleCandyBoard } = mod);
+      break;
+    case 'blocks':
+      ({ blastBlockArea, BLOCK_CALLOUTS, BLOCK_GRID, canPlacePiece, dealBlockTray, findBestBlockHint, generateBlockLevel, hasAnyPiecePlacement, placePieceAndClear } = mod);
+      break;
+    case 'flow':
+      ({ generateFlowLevel, getFlowStats, isFlowPairConnected } = mod);
+      break;
+    case 'ludo':
+      ({ chooseBestBotMove, countFinishedTokens, createLudoPlayers, findOpponentsAtGlobalIndex, getGlobalTrackIndex, getLegalTokenMoves, getMoveHopSteps, getNextActivePlayerIndex, getTokenBoardGridCoord, hasPlayerWon, LUDO_COLORS, LUDO_PRESETS } = mod);
+      break;
+    case 'cube2048':
+      ({ findBest2048Hint, generate2048Level, get2048Style, getMaxTile2048, GRID_2048, has2048Moves, shuffle2048Board, slideBoard2048, spawn2048Tile } = mod);
+      break;
+    case 'statewar':
+      ({ computeEnemyAiMove, findBestPlayerAttackHint, generateStateWarLevel, getStateWarStats, STATE_FACTIONS } = mod);
+      break;
+    case 'agario':
+      ({ generateAgarioLevel, getAgarioStats, massToRadius, reviveAgarioPlayer, setAgarioBoost, stepAgarioSimulation } = mod);
+      break;
+    case 'gunblaster':
+      ({ applyGunWeaponProfile, generateGunLevel, reviveGunPlayer, stepGunSimulation, triggerGunAirStrike } = mod);
+      break;
+    case 'arrows':
+      ({ findArrowHint, generateArrowLevel, reviveArrowPlayer, stepArrowAnimations, tapArrowCell, undoArrowMove } = mod);
+      break;
+    default:
+      break;
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -222,6 +182,9 @@ class ColorSortManiaApp {
     this.rewardsHubTab = 'daily';
     this.leaderboardTab = 'global';
     this.privacyReturnTo = 'settings';
+    this.detailsModeId = storage.data.lastMode || GAME_MODES[0].id;
+    this.detailsReturnTo = 'games';
+    this.lastLoadRetryFn = null;
     this.snakeDashTimer = 0;
     this.modalOpen = null;
     this.paused = false;
@@ -241,6 +204,15 @@ class ColorSortManiaApp {
     this.fpsFrames = 0;
     this.spinRafId = 0;
     this.spinAnimating = false;
+
+    if (typeof localStorage !== 'undefined' && !localStorage.getItem('gm_perf_checked_v1')) {
+      try {
+        localStorage.setItem('gm_perf_checked_v1', '1');
+        if (isLowEndDevice()) {
+          storage.updateSetting('performanceMode', true);
+        }
+      } catch (_) {}
+    }
 
     this.applyRuntimePreferences();
     this.initStaticIcons();
@@ -262,10 +234,16 @@ class ColorSortManiaApp {
 
   applyRuntimePreferences() {
     const s = storage.data.settings || {};
-    document.body.classList.toggle('reduced-motion', Boolean(s.reducedMotion));
+    const perfOn = Boolean(s.performanceMode);
+    document.body.classList.toggle('reduced-motion', Boolean(s.reducedMotion) || perfOn);
+    document.body.classList.toggle('performance-mode', perfOn);
+    document.body.classList.remove('theme-cyber', 'theme-midnight', 'theme-pulse');
+    const theme = s.theme === 'midnight' || s.theme === 'pulse' ? s.theme : 'cyber';
+    document.body.classList.add(`theme-${theme}`);
     if (this.renderer) {
-      this.renderer.reducedMotion = Boolean(s.reducedMotion);
-      this.renderer.graphicsQuality = s.graphicsQuality === 'balanced' ? 'balanced' : 'high';
+      this.renderer.performanceMode = perfOn;
+      this.renderer.reducedMotion = Boolean(s.reducedMotion) || perfOn;
+      this.renderer.graphicsQuality = perfOn ? 'balanced' : s.graphicsQuality === 'balanced' ? 'balanced' : 'high';
       this.renderer.trailId = storage.data.trailId || 'trail_standard';
       this.renderer.resize();
     }
@@ -281,98 +259,53 @@ class ColorSortManiaApp {
   }
 
   syncProfilePill() {
-    const btn = $('btn-open-profile');
-    if (!btn) return;
-    const prof = storage.getPlayerProfile();
-    const avatarIcon = this.getAvatarSvg(prof.avatar.emblem);
-    btn.innerHTML = `
-      <span class="home-profile-avatar" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
-        <span class="icon">${avatarIcon}</span>
-      </span>
-      <span class="home-profile-name">${prof.name}</span>
-    `;
+    const initialEl = $('home-avatar-initial');
+    if (initialEl) {
+      const prof = storage.getPlayerProfile();
+      initialEl.textContent = (prof.name || 'G').charAt(0).toUpperCase();
+    }
   }
 
   initStaticIcons() {
-    $('btn-settings').innerHTML = `<span class="icon">${ICONS.gear}</span>`;
-    $('btn-daily').innerHTML = `<span class="icon">${ICONS.gift}</span><span class="badge-dot" id="daily-dot" style="display:none;"></span>`;
-    $('home-coin-icon').innerHTML = ICONS.coin;
-    $('levels-coin-icon').innerHTML = ICONS.coin;
-    $('skins-coin-icon').innerHTML = ICONS.coin;
-    $('game-coin-icon').innerHTML = ICONS.coin;
-
-    const gamesCoinIcon = $('games-coin-icon');
-    if (gamesCoinIcon) gamesCoinIcon.innerHTML = ICONS.coin;
-    const rewardsCoinIcon = $('rewards-coin-icon');
-    if (rewardsCoinIcon) rewardsCoinIcon.innerHTML = ICONS.coin;
-    const lbCoinIcon = $('lb-coin-icon');
-    if (lbCoinIcon) lbCoinIcon.innerHTML = ICONS.coin;
-    const meCoinIcon = $('me-coin-icon');
-    if (meCoinIcon) meCoinIcon.innerHTML = ICONS.coin;
-
-    const searchIcon = $('games-search-icon');
-    if (searchIcon) searchIcon.innerHTML = ICONS.search;
-    const searchClear = $('btn-games-search-clear');
-    if (searchClear) searchClear.innerHTML = `<span class="icon">${ICONS.close}</span>`;
+    const setHtml = (id, html) => {
+      const el = $(id);
+      if (el) el.innerHTML = html;
+    };
+    setHtml('btn-notifications', `<span class="icon">${ICONS.bell}</span><span class="gm-notif-dot" id="notif-dot" style="display:none;"></span>`);
+    setHtml('btn-details-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-rewards-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-lb-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('home-coin-icon', ICONS.coin);
+    setHtml('levels-coin-icon', ICONS.coin);
+    setHtml('skins-coin-icon', ICONS.coin);
+    setHtml('game-coin-icon', ICONS.coin);
+    setHtml('games-coin-icon', ICONS.coin);
+    setHtml('rewards-coin-icon', ICONS.coin);
+    setHtml('lb-coin-icon', ICONS.coin);
+    setHtml('me-coin-icon', ICONS.coin);
+    setHtml('games-search-icon', ICONS.search);
+    setHtml('btn-games-search-clear', `<span class="icon">${ICONS.close}</span>`);
 
     this.syncProfilePill();
-
-    const shopBtn = $('btn-open-shop');
-    if (shopBtn) {
-      shopBtn.innerHTML = `<span class="icon">${ICONS.shop}</span><span>Shop</span>`;
-    }
-    const artBtn = $('btn-open-artifacts');
-    if (artBtn) {
-      artBtn.innerHTML = `<span class="icon">${ICONS.relic}</span><span>Relics</span><span class="reward-hub-badge artifacts-badge" id="artifacts-badge">0/42</span>`;
-    }
-    const roadBtn = $('btn-open-trophy-road');
-    if (roadBtn) {
-      roadBtn.innerHTML = `<span class="icon">${ICONS.trophyRoad}</span><span>Road</span><span class="reward-hub-badge" id="trophy-badge" style="display:none;">0</span>`;
-    }
-    const streakBtn = $('btn-open-daily-streak');
-    if (streakBtn) {
-      streakBtn.innerHTML = `<span class="icon">${ICONS.flame}</span><span>Streak</span><span class="reward-hub-dot" id="streak-dot" style="display:none;"></span>`;
-    }
-    const spinBtn = $('btn-open-spin');
-    if (spinBtn) {
-      spinBtn.innerHTML = `<span class="icon">${ICONS.wheel}</span><span>Spin</span><span class="reward-hub-dot" id="spin-dot" style="display:none;"></span>`;
-    }
-    const questsBtn = $('btn-open-quests');
-    if (questsBtn) {
-      questsBtn.innerHTML = `<span class="icon">${ICONS.crown}</span><span>Quests</span><span class="reward-hub-badge" id="quests-badge" style="display:none;">0</span>`;
-    }
-    const lbQuickBtn = $('btn-open-leaderboard');
-    if (lbQuickBtn) {
-      lbQuickBtn.innerHTML = `<span class="icon">${ICONS.leaderboard}</span><span>Ranks</span>`;
-    }
 
     const navConfig = {
       home: { icon: ICONS.home, label: 'Home' },
       games: { icon: ICONS.gamepad, label: 'Games' },
-      rewards: { icon: ICONS.gift, label: 'Rewards', dotId: 'nav-rewards-dot' },
-      leaderboard: { icon: ICONS.leaderboard, label: 'Ranks' },
       me: { icon: ICONS.user, label: 'Me' },
     };
     document.querySelectorAll('#bottom-nav [data-nav]').forEach((btn) => {
       const key = btn.getAttribute('data-nav');
       const cfg = navConfig[key];
       if (!cfg) return;
-      const dotHtml = cfg.dotId ? `<span class="nav-dot" id="${cfg.dotId}" style="display:none;"></span>` : '';
-      btn.innerHTML = `${dotHtml}<span class="icon">${cfg.icon}</span><span>${cfg.label}</span>`;
+      btn.innerHTML = `<span class="icon">${cfg.icon}</span><span>${cfg.label}</span>`;
     });
 
-    $('btn-levels-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
-    $('btn-skins-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
-    $('btn-game-back').innerHTML = `<span class="icon">${ICONS.back}</span>`;
-    const pauseBtn = $('btn-game-pause');
-    if (pauseBtn) {
-      pauseBtn.innerHTML = `<span class="icon">${ICONS.pause}</span>`;
-    }
-    $('btn-open-skins').innerHTML = `<span class="icon">${ICONS.palette}</span><span>Skins</span>`;
-    const gameShopBtn = $('btn-game-shop');
-    if (gameShopBtn) {
-      gameShopBtn.innerHTML = `<span class="icon">${ICONS.shop}</span><span>Shop</span>`;
-    }
+    setHtml('btn-levels-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-skins-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-game-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-game-pause', `<span class="icon">${ICONS.pause}</span>`);
+    setHtml('btn-open-skins', `<span class="icon">${ICONS.palette}</span><span>Skins</span>`);
+    setHtml('btn-game-shop', `<span class="icon">${ICONS.shop}</span><span>Shop</span>`);
   }
 
   bindEvents() {
@@ -383,32 +316,41 @@ class ColorSortManiaApp {
     };
     window.addEventListener('pointerdown', unlockOnce, true);
 
-    $('btn-settings').addEventListener('click', () => {
+    $('btn-notifications')?.addEventListener('click', () => {
       audio.playTap();
-      this.openSettingsModal();
+      this.openNotificationsModal();
+    });
+    $('btn-details-back')?.addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo(this.detailsReturnTo || 'games');
+    });
+    $('btn-rewards-back')?.addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo('home');
+    });
+    $('btn-lb-back')?.addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo('home');
+    });
+    $('gm-loader-cancel')?.addEventListener('click', () => {
+      audio.playTap();
+      this.hideGameLoader();
+    });
+    $('gm-loader-retry')?.addEventListener('click', () => {
+      audio.playTap();
+      if (typeof this.lastLoadRetryFn === 'function') this.lastLoadRetryFn();
     });
 
-    $('btn-daily').addEventListener('click', () => {
+    $('btn-open-profile')?.addEventListener('click', () => {
       audio.playTap();
-      this.openDailyModal();
+      this.navigateTo('me');
     });
-
-    const profileBtn = $('btn-open-profile');
-    if (profileBtn) {
-      profileBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.navigateTo('me');
-      });
-    }
 
     ['btn-home-coins-pill', 'btn-games-coins-pill', 'btn-rewards-coins-pill', 'btn-lb-coins-pill', 'btn-me-coins-pill'].forEach((id) => {
-      const pill = $(id);
-      if (pill) {
-        pill.addEventListener('click', () => {
-          audio.playTap();
-          this.openShopModal('offers');
-        });
-      }
+      $(id)?.addEventListener('click', () => {
+        audio.playTap();
+        this.openShopModal('offers');
+      });
     });
 
     document.querySelectorAll('#bottom-nav [data-nav]').forEach((btn) => {
@@ -418,56 +360,6 @@ class ColorSortManiaApp {
         if (target) this.navigateTo(target);
       });
     });
-
-    const shopBtn = $('btn-open-shop');
-    if (shopBtn) {
-      shopBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.openShopModal('upgrades');
-      });
-    }
-    const artBtn = $('btn-open-artifacts');
-    if (artBtn) {
-      artBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.openArtifactsModal('all');
-      });
-    }
-    const roadBtn = $('btn-open-trophy-road');
-    if (roadBtn) {
-      roadBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.openTrophyRoadModal();
-      });
-    }
-    const streakBtn = $('btn-open-daily-streak');
-    if (streakBtn) {
-      streakBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.openDailyModal();
-      });
-    }
-    const spinBtn = $('btn-open-spin');
-    if (spinBtn) {
-      spinBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.openSpinModal();
-      });
-    }
-    const questsBtn = $('btn-open-quests');
-    if (questsBtn) {
-      questsBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.openQuestsModal();
-      });
-    }
-    const lbQuickBtn = $('btn-open-leaderboard');
-    if (lbQuickBtn) {
-      lbQuickBtn.addEventListener('click', () => {
-        audio.playTap();
-        this.navigateTo('leaderboard');
-      });
-    }
 
     const searchInput = $('games-search-input');
     const searchClear = $('btn-games-search-clear');
@@ -487,13 +379,6 @@ class ColorSortManiaApp {
         this.renderGamesPage();
       });
     }
-
-    $('btn-home-play').addEventListener('click', () => {
-      audio.playTap();
-      const modeId = storage.data.lastMode || 'classic';
-      const lvl = storage.data.currentLevel[modeId] || 1;
-      this.startLevel(modeId, lvl);
-    });
 
     $('btn-levels-back').addEventListener('click', () => {
       audio.playTap();
@@ -714,6 +599,10 @@ class ColorSortManiaApp {
       this.navigateTo('home');
       return;
     }
+    if (this.currentScreen === 'game-details') {
+      this.navigateTo(this.detailsReturnTo || 'games');
+      return;
+    }
     if (['games', 'rewards', 'leaderboard', 'me'].includes(this.currentScreen)) {
       this.navigateTo('home');
       return;
@@ -724,14 +613,19 @@ class ColorSortManiaApp {
   }
 
   navigateTo(screenName) {
-    if (screenName !== 'game' && this.gameState?.modeId === 'gunblaster') {
-      this.gameState.firing = false;
+    if (screenName !== 'game') {
+      if (this.gameState?.modeId === 'gunblaster') this.gameState.firing = false;
+      if (this.currentScreen === 'game') {
+        gameManager.closeActiveGame(Boolean(storage.data.settings.performanceMode));
+        this.renderer.clearEffects();
+      }
     }
     this.currentScreen = screenName;
     const map = {
       splash: $('screen-splash'),
       home: $('screen-home'),
       games: $('screen-games'),
+      'game-details': $('screen-game-details'),
       rewards: $('screen-rewards'),
       leaderboard: $('screen-leaderboard'),
       me: $('screen-me'),
@@ -746,20 +640,25 @@ class ColorSortManiaApp {
     }
 
     const bottomNav = $('bottom-nav');
-    const hubTabs = ['home', 'games', 'rewards', 'leaderboard', 'me'];
+    const hubTabs = ['home', 'games', 'game-details', 'rewards', 'leaderboard', 'me'];
     if (bottomNav) {
       bottomNav.classList.toggle('hidden', !hubTabs.includes(screenName));
+      const activeNavKey =
+        screenName === 'home' ? 'home'
+        : screenName === 'games' || screenName === 'game-details' ? 'games'
+        : screenName === 'me' ? 'me'
+        : '';
       bottomNav.querySelectorAll('[data-nav]').forEach((btn) => {
-        btn.classList.toggle('active', btn.getAttribute('data-nav') === screenName);
+        btn.classList.toggle('active', btn.getAttribute('data-nav') === activeNavKey);
       });
     }
 
     if (screenName === 'home') {
-      this.previewAccum = 0.05;
       this.renderHome();
     } else if (screenName === 'games') {
-      this.previewAccum = 0.05;
       this.renderGamesPage();
+    } else if (screenName === 'game-details') {
+      this.renderGameDetailsPage(this.detailsModeId);
     } else if (screenName === 'rewards') {
       this.renderRewardsPage();
     } else if (screenName === 'leaderboard') {
@@ -796,56 +695,24 @@ class ColorSortManiaApp {
 
   syncCoinsUI() {
     const coins = String(storage.data.coins);
-    $('home-coins').textContent = coins;
-    $('levels-coins').textContent = coins;
-    $('skins-coins').textContent = coins;
-    $('game-coins').textContent = coins;
-    if ($('games-coins')) $('games-coins').textContent = coins;
-    if ($('rewards-coins')) $('rewards-coins').textContent = coins;
-    if ($('lb-coins')) $('lb-coins').textContent = coins;
-    if ($('me-coins')) $('me-coins').textContent = coins;
+    ['home-coins', 'levels-coins', 'skins-coins', 'game-coins', 'games-coins', 'rewards-coins', 'lb-coins', 'me-coins'].forEach((id) => {
+      const el = $(id);
+      if (el) el.textContent = coins;
+    });
 
     const canDaily = storage.canClaimDaily();
-    const dot = $('daily-dot');
-    if (dot) dot.style.display = canDaily ? 'block' : 'none';
-
-    const streakDot = $('streak-dot');
-    if (streakDot) streakDot.style.display = canDaily ? 'block' : 'none';
-
     const canSpin = storage.canFreeSpin();
-    const spinDot = $('spin-dot');
-    if (spinDot) spinDot.style.display = canSpin ? 'block' : 'none';
-
     const readyCount = storage.getClaimableQuestCount();
-    const qBadge = $('quests-badge');
-    if (qBadge) {
-      qBadge.textContent = String(readyCount);
-      qBadge.style.display = readyCount > 0 ? 'inline-flex' : 'none';
-    }
-
     const claimableTrophies = storage.getClaimableTrophyCount();
-    const tBadge = $('trophy-badge');
-    if (tBadge) {
-      tBadge.textContent = String(claimableTrophies);
-      tBadge.style.display = claimableTrophies > 0 ? 'inline-flex' : 'none';
-    }
+    const anyReady =
+      canDaily ||
+      canSpin ||
+      storage.canClaimFreeCoinDrop() ||
+      readyCount > 0 ||
+      claimableTrophies > 0;
 
-    const aBadge = $('artifacts-badge');
-    if (aBadge) {
-      const artSummary = storage.getTotalUniqueArtifactsCount();
-      aBadge.textContent = `${artSummary.count}/${artSummary.total}`;
-    }
-
-    const navRewardsDot = $('nav-rewards-dot');
-    if (navRewardsDot) {
-      const anyReady =
-        canDaily ||
-        canSpin ||
-        storage.canClaimFreeCoinDrop() ||
-        readyCount > 0 ||
-        claimableTrophies > 0;
-      navRewardsDot.style.display = anyReady ? 'block' : 'none';
-    }
+    const notifDot = $('notif-dot');
+    if (notifDot) notifDot.style.display = anyReady ? 'block' : 'none';
   }
 
   showToast(message) {
@@ -859,176 +726,153 @@ class ColorSortManiaApp {
   }
 
   // -------------------------
+  // LAZY LOADER OVERLAY & NOTIFICATIONS
+  // -------------------------
+  showGameLoader(gameName, pct = 15, status = 'Loading module...', isError = false, retryFn = null) {
+    const overlay = $('gm-loader-overlay');
+    const titleEl = $('gm-loader-title');
+    const statusEl = $('gm-loader-status');
+    const fillEl = $('gm-loader-fill');
+    const trackEl = $('gm-loader-track');
+    const actionsEl = $('gm-loader-actions');
+    if (!overlay) return;
+    overlay.classList.add('active');
+    if (titleEl) titleEl.textContent = isError ? `Failed to Load ${gameName}` : `Loading ${gameName}`;
+    if (statusEl) {
+      statusEl.textContent = status;
+      statusEl.style.color = isError ? '#FF6B81' : '#A5B1C5';
+    }
+    if (fillEl) fillEl.style.width = `${Math.max(4, Math.min(100, pct))}%`;
+    if (trackEl) trackEl.style.display = isError ? 'none' : 'block';
+    if (actionsEl) actionsEl.style.display = isError ? 'flex' : 'none';
+    this.lastLoadRetryFn = isError ? retryFn : null;
+  }
+
+  hideGameLoader() {
+    const overlay = $('gm-loader-overlay');
+    if (overlay) overlay.classList.remove('active');
+    this.lastLoadRetryFn = null;
+  }
+
+  openNotificationsModal() {
+    const items = [];
+    if (storage.canClaimDaily()) {
+      items.push({ title: 'Daily Streak Reward Ready', sub: 'Claim your daily login coins and bonus streak.', action: 'rewards', cta: 'Claim' });
+    }
+    if (storage.canFreeSpin()) {
+      items.push({ title: 'Free Lucky Spin Available', sub: 'Spin the cyber wheel for bonus coins or boosters.', action: 'rewards', cta: 'Spin' });
+    }
+    if (storage.canClaimFreeCoinDrop()) {
+      items.push({ title: 'Free Coin Drop Ready', sub: 'Grab your timed coin stash in the Rewards hub.', action: 'rewards', cta: 'Grab' });
+    }
+    const questsReady = storage.getClaimableQuestCount();
+    if (questsReady > 0) {
+      items.push({ title: `${questsReady} Mission Reward(s) Ready`, sub: 'Collect XP and coins from completed objectives.', action: 'rewards', cta: 'Open' });
+    }
+    const trophiesReady = storage.getClaimableTrophyCount();
+    if (trophiesReady > 0) {
+      items.push({ title: `${trophiesReady} Trophy Milestone(s) Ready`, sub: 'Unlock your Trophy Road prizes now.', action: 'rewards', cta: 'View' });
+    }
+    const dailyMode = getModeById(storage.getDailyChallengeModeId());
+    if (!storage.isDailyChallengeCompleted(dailyMode.id)) {
+      items.push({ title: `Daily Challenge: ${dailyMode.name}`, sub: 'Win today for +160 Coins and +90 XP.', action: `daily:${dailyMode.id}`, cta: 'Play' });
+    }
+
+    const listHtml =
+      items.length === 0
+        ? `<div class="gm-empty-card">All caught up! Check back tomorrow for fresh rewards and challenges.</div>`
+        : items
+            .map(
+              (it, idx) => `
+          <div class="upgrade-card">
+            <div class="upgrade-info">
+              <div class="upgrade-name" style="color:#FFFFFF;">${escapeHtml(it.title)}</div>
+              <div class="upgrade-desc">${escapeHtml(it.sub)}</div>
+            </div>
+            <button type="button" class="quest-claim-btn" data-notif-idx="${idx}" style="min-height:48px;padding:6px 14px;">${escapeHtml(it.cta)}</button>
+          </div>
+        `
+            )
+            .join('');
+
+    this.openModal(
+      'notifications',
+      `
+      <button id="btn-notif-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Notifications</h2>
+      <p class="modal-sub">Live rewards, streaks &amp; daily challenges.</p>
+      <div class="shop-scroll"><div class="upgrade-list">${listHtml}</div></div>
+      <button id="btn-notif-done" type="button" class="btn-secondary">Close</button>
+      `
+    );
+
+    $('btn-notif-close')?.addEventListener('click', () => this.closeModal());
+    $('btn-notif-done')?.addEventListener('click', () => this.closeModal());
+    document.querySelectorAll('[data-notif-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-notif-idx'));
+        const item = items[idx];
+        this.closeModal();
+        if (!item) return;
+        if (item.action === 'rewards') {
+          this.navigateTo('rewards');
+        } else if (item.action.startsWith('daily:')) {
+          const mId = item.action.slice(6);
+          const lvl = storage.data.unlockedLevel[mId] || 1;
+          this.startLevel(mId, lvl, true);
+        }
+      });
+    });
+  }
+
+  // -------------------------
   // HOME SCREEN
   // -------------------------
   renderHome() {
     this.syncCoinsUI();
     this.syncProfilePill();
-    const lastMode = getModeById(storage.data.lastMode || 'classic');
-    const curLvl = storage.data.currentLevel[lastMode.id] || 1;
-    $('btn-home-play').innerHTML = `<span class="home-play-pill-icon"><span class="icon">${ICONS.play}</span></span><span>PLAY &bull; ${lastMode.shortName.toUpperCase()} LV.${curLvl}</span>`;
-
-    const statsEl = $('home-stats-pill');
-    const tarakkiEl = $('home-tarakki-bar');
-    const acc = storage.getAccountProgress();
-    const rankColor = acc.rank.hex || '#FFE600';
-    let totalStars = 0;
-    let totalCleared = 0;
-    for (const m of GAME_MODES) {
-      totalStars += storage.getTotalStars(m.id);
-      totalCleared += Math.max(0, (storage.data.unlockedLevel[m.id] || 1) - 1);
-    }
-    const artTotal = storage.getTotalUniqueArtifactsCount();
-    if (statsEl) {
-      const streakHtml =
-        acc.winStreak >= 1
-          ? `<span class="streak-chip"><span class="icon">${ICONS.flame}</span><span>Streak ${acc.winStreak}</span></span>`
-          : '';
-      statsEl.innerHTML = `
-        <span class="rank-chip" style="color:${rankColor};border-color:${rankColor}66;"><span class="icon">${ICONS.crown}</span><span>Lv.${acc.accountLevel} ${acc.rank.title}</span></span>
-        <span class="hero-stat-chip"><span class="icon">${ICONS.star}</span><span>${totalStars}</span></span>
-        <span class="hero-stat-chip"><span class="icon">${ICONS.relic}</span><span>${artTotal.count}/${artTotal.total}</span></span>
-        ${streakHtml}
-      `;
-    }
-    if (tarakkiEl) {
-      tarakkiEl.innerHTML = `
-        <div class="tarakki-label-row">
-          <span>Rank XP &bull; ${acc.rank.title}</span>
-          <span>${acc.xp} / ${acc.needed} XP</span>
-        </div>
-        <div class="tarakki-track">
-          <div class="tarakki-fill" style="width:${Math.max(5, acc.pct)}%;"></div>
-        </div>
-      `;
-    }
-
-    const featuredSlot = $('home-featured-slot');
-    featuredSlot.innerHTML = '';
-    const grid = $('home-mode-grid');
-    grid.innerHTML = '';
     this.previewCanvases = [];
+    const container = $('gm-home-body');
+    if (!container) return;
 
-    // Order featured modes: NEW GAME -> HOT 500 -> BEST GAME
-    const badgeRank = { 'NEW GAME': 0, 'HOT 500': 1, 'BEST GAME': 2 };
-    const featuredModes = GAME_MODES.filter((m) => !!m.featuredBadge).sort(
-      (a, b) => (badgeRank[a.featuredBadge] ?? 9) - (badgeRank[b.featuredBadge] ?? 9)
-    );
-    const standardModes = GAME_MODES.filter((m) => !m.featuredBadge);
-
-    const buildRelicPillHtml = (modeId) => {
-      const info = storage.getUnlockedArtifactsForMode(modeId);
-      const dots = info.list
-        .map((a) => {
-          const owned = storage.isArtifactUnlocked(a.id);
-          return `<span class="card-relic-dot${owned ? ' owned' : ''}" style="${owned ? `background:${a.hex};color:${a.hex};` : ''}"></span>`;
-        })
-        .join('');
-      const fullCls = info.unlockedCount >= info.totalCount ? ' full' : '';
-      return `<span class="card-relic-pill${fullCls}"><span class="card-relic-dots">${dots}</span><span>${info.unlockedCount}/${info.totalCount}</span></span>`;
-    };
-
-    const makeOpenHandler = (mode) => () => {
-      audio.playTap();
-      this.activeModeId = mode.id;
-      storage.setLastMode(mode.id);
-      if (mode.id === 'ludo') {
-        this.openLudoSetupModal();
-        return;
-      }
-      const targetLvl = storage.data.currentLevel[mode.id] || 1;
-      this.activeChapterStart = Math.floor((targetLvl - 1) / 100) * 100 + 1;
-      this.renderLevelMap(mode.id);
-      this.navigateTo('levels');
-    };
-
-    for (const mode of featuredModes) {
-      const unlocked = storage.data.unlockedLevel[mode.id] || 1;
-      const cur = storage.data.currentLevel[mode.id] || unlocked;
-      const skinId = storage.data.selectedSkin[mode.id] || mode.skins[0].id;
-      const modeMax = getMaxLevelForMode(mode.id);
-      const pct = Math.max(2, Math.min(100, (unlocked / modeMax) * 100));
-      const badgeCls =
-        mode.featuredBadge === 'NEW GAME'
-          ? 'badge-new-game'
-          : mode.featuredBadge === 'HOT 500'
-          ? 'badge-hot-game'
-          : 'badge-best-game';
-
-      const fCard = document.createElement('button');
-      fCard.type = 'button';
-      fCard.className = 'featured-card';
-      fCard.style.background = mode.cardBg;
-      fCard.style.setProperty('--card-accent', mode.accent);
-      fCard.innerHTML = `
-        <div class="featured-card-top">
-          <div class="featured-badges">
-            <span class="${badgeCls}">${mode.featuredBadge}</span>
-          </div>
-          ${buildRelicPillHtml(mode.id)}
-        </div>
-        <div class="featured-preview-wrap">
-          <canvas></canvas>
-        </div>
-        <div class="featured-info">
-          <div class="mode-card-name">${mode.name}</div>
-          <div class="mode-card-meta">
-            <span>Lv ${cur}/${modeMax}</span>
-            <span class="meta-stars"><span class="icon">${ICONS.star}</span>${storage.getTotalStars(mode.id)}</span>
-            <span class="card-play-badge">PLAY</span>
-          </div>
-          <div class="mode-progress-track">
-            <div class="mode-progress-fill" style="width:${pct}%; background:${mode.accent};"></div>
-          </div>
-        </div>
-      `;
-      fCard.addEventListener('click', makeOpenHandler(mode));
-      featuredSlot.appendChild(fCard);
-      this.previewCanvases.push({
-        canvas: fCard.querySelector('canvas'),
-        modeId: mode.id,
-        skinId,
-      });
-    }
-
-    for (const mode of standardModes) {
-      const unlocked = storage.data.unlockedLevel[mode.id] || 1;
-      const cur = storage.data.currentLevel[mode.id] || unlocked;
-      const skinId = storage.data.selectedSkin[mode.id] || mode.skins[0].id;
-      const modeMax = getMaxLevelForMode(mode.id);
-      const pct = Math.max(2, Math.min(100, (unlocked / modeMax) * 100));
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'mode-card';
-      card.style.background = mode.cardBg;
-      card.style.setProperty('--card-accent', mode.accent);
-      card.innerHTML = `
-        <div class="featured-card-top" style="margin-bottom:5px;">
-          <span style="font-size:9px;font-weight:900;letter-spacing:0.6px;color:rgba(220,234,255,0.72);text-transform:uppercase;">${mode.shortName}</span>
-          ${buildRelicPillHtml(mode.id)}
-        </div>
-        <div class="mode-preview-wrap">
-          <canvas class="mode-preview-canvas"></canvas>
-        </div>
-        <div>
-          <div class="mode-card-name">${mode.name}</div>
-          <div class="mode-card-meta">
-            <span>Lv ${cur}/${modeMax}</span>
-            <span class="meta-stars"><span class="icon">${ICONS.star}</span>${storage.getTotalStars(mode.id)}</span>
-            <span class="card-play-badge">PLAY</span>
-          </div>
-          <div class="mode-progress-track">
-            <div class="mode-progress-fill" style="width:${pct}%; background:${mode.accent};"></div>
-          </div>
-        </div>
-      `;
-
-      card.addEventListener('click', makeOpenHandler(mode));
-      grid.appendChild(card);
-      const cvs = card.querySelector('canvas');
-      this.previewCanvases.push({ canvas: cvs, modeId: mode.id, skinId });
-    }
+    renderHomeDashboard(container, {
+      storage,
+      actions: {
+        openShop: (tab = 'offers') => {
+          audio.playTap();
+          this.openShopModal(tab);
+        },
+        openArtifacts: () => {
+          audio.playTap();
+          this.openArtifactsModal('all');
+        },
+        openScreen: (screenName) => {
+          audio.playTap();
+          this.navigateTo(screenName);
+        },
+        openGamesCategory: (cat) => {
+          audio.playTap();
+          this.gamesCategory = cat || 'All Games';
+          this.navigateTo('games');
+        },
+        openDetails: (modeId) => {
+          audio.playTap();
+          this.detailsModeId = modeId;
+          this.detailsReturnTo = 'home';
+          this.navigateTo('game-details');
+        },
+        playGame: (modeId, level) => {
+          audio.playTap();
+          const targetLvl = level || storage.data.currentLevel[modeId] || 1;
+          this.startLevel(modeId, targetLvl, false);
+        },
+        playDailyChallenge: (modeId) => {
+          audio.playTap();
+          const targetLvl = storage.data.unlockedLevel[modeId] || 1;
+          this.startLevel(modeId, targetLvl, true);
+        },
+      },
+    });
   }
 
   openModeWorld(mode) {
@@ -1047,130 +891,85 @@ class ColorSortManiaApp {
   }
 
   // -------------------------
-  // GAMES CATALOG PAGE
+  // GAMES LIBRARY & DETAILS PAGES
   // -------------------------
   renderGamesPage() {
     this.syncCoinsUI();
-    const catBar = $('games-category-bar');
-    const grid = $('games-catalog-grid');
-    const emptyEl = $('games-empty-state');
-    const countPill = $('games-count-pill');
-    if (!catBar || !grid) return;
+    this.previewCanvases = [];
+    renderGamesLibrary({
+      catBar: $('games-category-bar'),
+      grid: $('games-catalog-grid'),
+      emptyEl: $('games-empty-state'),
+      countPill: $('games-count-pill'),
+      query: this.gamesSearchQuery,
+      category: this.gamesCategory,
+      storage,
+      actions: {
+        onCategoryChange: (cat) => {
+          audio.playTap();
+          this.gamesCategory = cat;
+          this.renderGamesPage();
+        },
+        onResetFilter: () => {
+          audio.playTap();
+          this.gamesCategory = 'All Games';
+          this.gamesSearchQuery = '';
+          const inp = $('games-search-input');
+          if (inp) inp.value = '';
+          const clr = $('btn-games-search-clear');
+          if (clr) clr.style.display = 'none';
+          this.renderGamesPage();
+        },
+        onToggleFavorite: (modeId) => {
+          audio.playTap();
+          const added = storage.toggleFavorite(modeId);
+          this.showToast(added ? 'Added to Favorites' : 'Removed from Favorites');
+          this.renderGamesPage();
+        },
+        onOpenDetails: (modeId) => {
+          audio.playTap();
+          this.detailsModeId = modeId;
+          this.detailsReturnTo = 'games';
+          this.navigateTo('game-details');
+        },
+        onPlayGame: (modeId) => {
+          audio.playTap();
+          const lvl = storage.data.currentLevel[modeId] || 1;
+          this.startLevel(modeId, lvl, false);
+        },
+      },
+    });
+  }
 
-    catBar.innerHTML = GAME_CATEGORIES.map((cat) => {
-      const active = this.gamesCategory === cat ? ' active' : '';
-      return `<button type="button" class="games-cat-pill${active}" data-game-cat="${cat}" role="tab" aria-selected="${this.gamesCategory === cat}">${cat}</button>`;
-    }).join('');
+  renderGameDetailsPage(modeId) {
+    const mode = getModeById(modeId || this.detailsModeId || GAME_MODES[0].id);
+    this.detailsModeId = mode.id;
+    const headerTitle = $('details-header-title');
+    if (headerTitle) headerTitle.textContent = mode.name;
+    const container = $('game-details-body');
+    if (!container) return;
 
-    catBar.querySelectorAll('[data-game-cat]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    renderGameDetails(container, mode.id, storage, {
+      onToggleFavorite: (id) => {
         audio.playTap();
-        this.gamesCategory = btn.getAttribute('data-game-cat') || 'All Games';
-        this.renderGamesPage();
-      });
+        const added = storage.toggleFavorite(id);
+        this.showToast(added ? 'Added to Favorites' : 'Removed from Favorites');
+      },
+      onPlayGame: (id, lvl) => {
+        audio.playTap();
+        this.startLevel(id, lvl || storage.data.currentLevel[id] || 1, false);
+      },
+      onOpenLevels: (id) => {
+        this.openModeWorld(getModeById(id));
+      },
+      onOpenSkins: (id) => {
+        audio.playTap();
+        this.activeModeId = id;
+        this.skinsReturnTo = 'levels';
+        this.renderSkinPicker(id);
+        this.navigateTo('skins');
+      },
     });
-
-    const q = (this.gamesSearchQuery || '').trim().toLowerCase();
-    const filtered = GAME_MODES.filter((mode) => {
-      const catOk = this.gamesCategory === 'All Games' || mode.category === this.gamesCategory;
-      if (!catOk) return false;
-      if (!q) return true;
-      return (
-        mode.name.toLowerCase().includes(q) ||
-        mode.shortName.toLowerCase().includes(q) ||
-        mode.subtitle.toLowerCase().includes(q) ||
-        (mode.category || '').toLowerCase().includes(q)
-      );
-    });
-
-    if (countPill) countPill.textContent = `${filtered.length}/${GAME_MODES.length}`;
-
-    grid.innerHTML = '';
-    if (this.currentScreen === 'games') {
-      this.previewCanvases = [];
-    }
-
-    if (filtered.length === 0) {
-      grid.style.display = 'none';
-      if (emptyEl) {
-        emptyEl.style.display = 'flex';
-        emptyEl.innerHTML = `
-          <div style="width:48px;height:48px;border-radius:16px;background:rgba(0,229,255,0.14);color:#00E5FF;display:flex;align-items:center;justify-content:center;">
-            <span class="icon" style="width:24px;height:24px;">${ICONS.search}</span>
-          </div>
-          <div style="font-size:15px;font-weight:900;color:#F5F8FF;">No matching games found</div>
-          <div style="font-size:12px;color:#A9B9DA;">Try clearing your search or switching category.</div>
-          <button type="button" id="btn-games-reset-filter" class="btn-secondary" style="min-height:48px;">Show All ${GAME_MODES.length} Games</button>
-        `;
-        const resetBtn = $('btn-games-reset-filter');
-        if (resetBtn) {
-          resetBtn.addEventListener('click', () => {
-            audio.playTap();
-            this.gamesCategory = 'All Games';
-            this.gamesSearchQuery = '';
-            const inp = $('games-search-input');
-            if (inp) inp.value = '';
-            const clr = $('btn-games-search-clear');
-            if (clr) clr.style.display = 'none';
-            this.renderGamesPage();
-          });
-        }
-      }
-      return;
-    }
-
-    grid.style.display = 'grid';
-    if (emptyEl) emptyEl.style.display = 'none';
-
-    for (const mode of filtered) {
-      const unlocked = storage.data.unlockedLevel[mode.id] || 1;
-      const cur = storage.data.currentLevel[mode.id] || unlocked;
-      const modeMax = getMaxLevelForMode(mode.id);
-      const skinId = storage.data.selectedSkin[mode.id] || mode.skins[0].id;
-      const pct = Math.max(2, Math.min(100, (unlocked / modeMax) * 100));
-      const badgeCls =
-        mode.featuredBadge === 'NEW GAME'
-          ? 'badge-new-game'
-          : mode.featuredBadge === 'HOT 500'
-          ? 'badge-hot-game'
-          : mode.featuredBadge === 'BEST GAME'
-          ? 'badge-best-game'
-          : '';
-      const badgeHtml = mode.featuredBadge ? `<span class="${badgeCls}">${mode.featuredBadge}</span>` : '';
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'game-catalog-card';
-      card.style.setProperty('--card-accent', mode.accent);
-      card.innerHTML = `
-        <div class="featured-card-top">
-          <span class="game-cat-tag" style="position:static;">${mode.category || 'Arcade'}</span>
-          ${badgeHtml}
-        </div>
-        <div class="game-catalog-thumb">
-          <canvas></canvas>
-        </div>
-        <div class="mode-card-name">${mode.name}</div>
-        <div class="game-catalog-desc">${mode.subtitle}</div>
-        <div class="game-catalog-play-row">
-          <div>
-            <div style="font-size:11px;font-weight:800;color:#A9B9DA;">Lv ${cur}/${modeMax}</div>
-            <div class="meta-stars" style="font-size:11px;font-weight:900;"><span class="icon">${ICONS.star}</span><span>${storage.getTotalStars(mode.id)}</span></div>
-          </div>
-          <span class="game-catalog-play-pill"><span class="icon">${ICONS.play}</span><span>Play</span></span>
-        </div>
-        <div class="mode-progress-track">
-          <div class="mode-progress-fill" style="width:${pct}%;background:${mode.accent};"></div>
-        </div>
-      `;
-      card.addEventListener('click', () => this.openModeWorld(mode));
-      grid.appendChild(card);
-      this.previewCanvases.push({
-        canvas: card.querySelector('canvas'),
-        modeId: mode.id,
-        skinId,
-      });
-    }
   }
 
   // -------------------------
@@ -1718,235 +1517,69 @@ class ColorSortManiaApp {
   // -------------------------
   renderMePage() {
     this.syncCoinsUI();
+    this.syncProfilePill();
+    this.previewCanvases = [];
     const bodyEl = $('me-body');
     if (!bodyEl) return;
 
-    const prof = storage.getPlayerProfile();
-    const acc = prof.progress;
-    const totalStars = storage.getAllTotalStars();
-    const clearedLevels = storage.getCompletedLevelsCount();
-    const winRate = storage.getWinRatePct();
-    const earnedAch = storage.getEarnedAchievementsCount();
-    const playerCode = storage.getPlayerIdCode();
-    const s = storage.data.settings || {};
-
-    bodyEl.innerHTML = `
-      <div class="me-hero-card">
-        <div class="me-hero-top">
-          <div class="profile-avatar-lg" style="background:linear-gradient(135deg,${prof.avatar.accent},${prof.avatar.secondary});border-color:${prof.frame.accent};">
-            <span class="icon">${this.getAvatarSvg(prof.avatar.emblem)}</span>
-          </div>
-          <div style="flex:1;min-width:0;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="font-size:18px;font-weight:900;color:#F5F8FF;">${prof.name}</span>
-              <span class="rank-chip" style="border-color:${acc.rank.hex}88;color:${acc.rank.hex};">${acc.rank.title}</span>
-            </div>
-            <div class="me-id-pill">ID: ${playerCode} &bull; Account Lv.${acc.accountLevel}</div>
-          </div>
-          <button type="button" id="btn-me-edit" class="quest-claim-btn" style="min-height:48px;padding:6px 12px;">Edit</button>
-        </div>
-        <div class="tarakki-wrap" style="margin-top:12px;">
-          <div class="tarakki-label-row">
-            <span>Rank Progress</span>
-            <span>${acc.xp} / ${acc.needed} XP</span>
-          </div>
-          <div class="tarakki-track">
-            <div class="tarakki-fill" style="width:${Math.max(5, acc.pct)}%;"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="me-stats-grid">
-        <div class="me-stat-tile"><div class="me-stat-val">${storage.data.totalGamesPlayed || 0}</div><div class="me-stat-lbl">Played</div></div>
-        <div class="me-stat-tile"><div class="me-stat-val">${clearedLevels}</div><div class="me-stat-lbl">Cleared</div></div>
-        <div class="me-stat-tile"><div class="me-stat-val">${totalStars}</div><div class="me-stat-lbl">Stars</div></div>
-        <div class="me-stat-tile"><div class="me-stat-val">${earnedAch}/${ACHIEVEMENTS_LIST.length}</div><div class="me-stat-lbl">Badges</div></div>
-        <div class="me-stat-tile"><div class="me-stat-val">${winRate}%</div><div class="me-stat-lbl">Win Rate</div></div>
-      </div>
-
-      <div class="home-section-label">CAREER &amp; VAULT</div>
-      <div class="me-menu-list" style="margin-bottom:14px;">
-        <button type="button" class="me-menu-row" id="btn-me-achievements">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.medal}</span></span>
-            <span>
-              <div class="me-menu-title">My Achievements</div>
-              <div class="me-menu-sub">${earnedAch} of ${ACHIEVEMENTS_LIST.length} career badges earned</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-history">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.history}</span></span>
-            <span>
-              <div class="me-menu-title">Game History &amp; Best Scores</div>
-              <div class="me-menu-sub">World records across all 14 worlds</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-inventory">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.bag}</span></span>
-            <span>
-              <div class="me-menu-title">Inventory &amp; 42 Relics</div>
-              <div class="me-menu-sub">${storage.getTotalUniqueArtifactsCount().count}/42 Relics &bull; Skins &amp; Boosters</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-rewards">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.gift}</span></span>
-            <span>
-              <div class="me-menu-title">My Rewards</div>
-              <div class="me-menu-sub">Streaks, free drops &amp; Trophy Road</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-leaderboard">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.leaderboard}</span></span>
-            <span>
-              <div class="me-menu-title">Leaderboard</div>
-              <div class="me-menu-sub">Score ${storage.getArcadeLeaderboardScore().toLocaleString()} pts</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-      </div>
-
-      <div class="home-section-label">CONTROLS &amp; SYSTEM</div>
-      <div class="me-menu-list">
-        <button type="button" class="me-menu-row" id="btn-me-toggle-sound">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.volume}</span></span>
-            <span>
-              <div class="me-menu-title">Sound Effects</div>
-              <div class="me-menu-sub">Arcade hits, pops &amp; win chimes</div>
-            </span>
-          </span>
-          <span class="toggle-switch ${s.sound ? 'on' : ''}"></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-toggle-music">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.music}</span></span>
-            <span>
-              <div class="me-menu-title">Ambient Music</div>
-              <div class="me-menu-sub">Synth arcade soundtrack</div>
-            </span>
-          </span>
-          <span class="toggle-switch ${s.music ? 'on' : ''}"></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-language">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.globe}</span></span>
-            <span>
-              <div class="me-menu-title">Language</div>
-              <div class="me-menu-sub">Display locale preference</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span>${s.language || 'English'}</span><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-help">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.help}</span></span>
-            <span>
-              <div class="me-menu-title">Help &amp; Game Guides</div>
-              <div class="me-menu-sub">Rules &amp; tips for all 14 games</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-privacy">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.shield}</span></span>
-            <span>
-              <div class="me-menu-title">Privacy Policy</div>
-              <div class="me-menu-sub">Offline-first local storage guarantee</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-
-        <button type="button" class="me-menu-row" id="btn-me-settings">
-          <span class="me-menu-left">
-            <span class="me-menu-icon"><span class="icon">${ICONS.gear}</span></span>
-            <span>
-              <div class="me-menu-title">Settings &amp; Save Backup</div>
-              <div class="me-menu-sub">Graphics, FPS, GitHub APK &amp; JSON export</div>
-            </span>
-          </span>
-          <span class="me-menu-right"><span class="icon">${ICONS.chevronRight}</span></span>
-        </button>
-      </div>
-    `;
-
-    $('btn-me-edit').addEventListener('click', () => {
-      audio.playTap();
-      this.openProfileModal('profile');
-    });
-    $('btn-me-achievements').addEventListener('click', () => {
-      audio.playTap();
-      this.openProfileModal('stats');
-    });
-    $('btn-me-history').addEventListener('click', () => {
-      audio.playTap();
-      this.leaderboardTab = 'scores';
-      this.navigateTo('leaderboard');
-    });
-    $('btn-me-inventory').addEventListener('click', () => {
-      audio.playTap();
-      this.openInventoryModal();
-    });
-    $('btn-me-rewards').addEventListener('click', () => {
-      audio.playTap();
-      this.navigateTo('rewards');
-    });
-    $('btn-me-leaderboard').addEventListener('click', () => {
-      audio.playTap();
-      this.leaderboardTab = 'global';
-      this.navigateTo('leaderboard');
-    });
-    $('btn-me-toggle-sound').addEventListener('click', () => {
-      const next = !storage.data.settings.sound;
-      storage.updateSetting('sound', next);
-      $('btn-me-toggle-sound').querySelector('.toggle-switch').classList.toggle('on', next);
-      audio.playTap();
-    });
-    $('btn-me-toggle-music').addEventListener('click', () => {
-      const next = !storage.data.settings.music;
-      storage.updateSetting('music', next);
-      $('btn-me-toggle-music').querySelector('.toggle-switch').classList.toggle('on', next);
-      audio.playTap();
-      audio.syncMusic();
-    });
-    $('btn-me-language').addEventListener('click', () => {
-      audio.playTap();
-      this.openLanguageModal();
-    });
-    $('btn-me-help').addEventListener('click', () => {
-      audio.playTap();
-      this.openHelpGuidesModal();
-    });
-    $('btn-me-privacy').addEventListener('click', () => {
-      audio.playTap();
-      this.privacyReturnTo = 'me';
-      this.openPrivacyModal();
-    });
-    $('btn-me-settings').addEventListener('click', () => {
-      audio.playTap();
-      this.openSettingsModal();
+    renderMeDashboard(bodyEl, {
+      storage,
+      actions: {
+        openEditProfile: () => {
+          audio.playTap();
+          this.openProfileModal('profile');
+        },
+        openDetails: (modeId) => {
+          audio.playTap();
+          this.detailsModeId = modeId;
+          this.detailsReturnTo = 'me';
+          this.navigateTo('game-details');
+        },
+        onToggleSetting: (key) => {
+          const next = !storage.data.settings[key];
+          storage.updateSetting(key, next);
+          audio.playTap();
+          if (key === 'music') audio.syncMusic();
+          if (key === 'performanceMode' || key === 'reducedMotion') {
+            this.applyRuntimePreferences();
+            if (key === 'performanceMode' && next) {
+              clearMemoryCovers();
+              gameManager.evictInactive(this.gameState?.modeId || null);
+              this.showToast('Performance Mode enabled');
+            }
+          }
+          this.renderMePage();
+        },
+        onSelectTheme: (themeId) => {
+          audio.playTap();
+          storage.updateSetting('theme', themeId);
+          this.applyRuntimePreferences();
+          this.renderMePage();
+        },
+        onClearHistory: async () => {
+          audio.playTap();
+          await dbCache.clearHistory();
+          this.showToast('Game history cleared');
+          this.renderMePage();
+        },
+        onClearCache: async () => {
+          audio.playTap();
+          clearMemoryCovers();
+          await dbCache.clearAssetCache();
+          gameManager.evictInactive(this.gameState?.modeId || null);
+          this.showToast('Offline cache cleared');
+          this.renderMePage();
+        },
+        openSettings: () => {
+          audio.playTap();
+          this.openSettingsModal();
+        },
+        openPrivacy: () => {
+          audio.playTap();
+          this.privacyReturnTo = 'me';
+          this.openPrivacyModal();
+        },
+      },
     });
   }
 
@@ -2053,7 +1686,7 @@ class ColorSortManiaApp {
       `
       <button id="btn-help-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
       <h2 class="modal-title">Game Guides</h2>
-      <p class="modal-sub">Quick tips for all ${GAME_MODES.length} Cube Master worlds.</p>
+      <p class="modal-sub">Quick tips for all ${GAME_MODES.length} ${GAME_NAME} worlds.</p>
       <div class="shop-scroll"><div class="upgrade-list">${cardsHtml}</div></div>
       <button id="btn-help-done" type="button" class="btn-secondary">Close</button>
       `
@@ -2483,11 +2116,36 @@ class ColorSortManiaApp {
   // -------------------------
   // GAMEPLAY
   // -------------------------
-  startLevel(modeId, level, isDailyChallenge = false) {
+  async startLevel(modeId, level, isDailyChallenge = false) {
     if (modeId === 'ludo') {
-      this.startLudoMatch(storage.data.ludoSeats, level);
+      return this.startLudoMatch(storage.data.ludoSeats, level);
+    }
+    const mode = getModeById(modeId);
+    const group = gameManager.getEngineGroup(modeId);
+    const alreadyLoaded = gameManager.isLoaded(modeId);
+    try {
+      if (!alreadyLoaded) {
+        this.showGameLoader(mode.name, 12, `Initializing ${mode.name}...`);
+      }
+      const mod = await gameManager.loadGame(modeId, {
+        performanceMode: Boolean(storage.data.settings.performanceMode),
+        onProgress: (pct, msg) => {
+          if (!alreadyLoaded) this.showGameLoader(mode.name, pct, msg);
+        },
+      });
+      bindEngineExports(group, mod);
+      if (!alreadyLoaded) this.hideGameLoader();
+    } catch (err) {
+      this.showGameLoader(
+        mode.name,
+        0,
+        err?.message || 'Unable to load game engine. Tap Retry.',
+        true,
+        () => this.startLevel(modeId, level, isDailyChallenge)
+      );
       return;
     }
+
     if (this.gameState?.modeId === 'gunblaster') {
       this.gameState.firing = false;
     }
@@ -2501,12 +2159,12 @@ class ColorSortManiaApp {
     adsBridge.resetWinRewardedFlag();
 
     this.activeModeId = modeId;
+    storage.recordRecentlyPlayed(modeId, level);
     if (!isDailyChallenge) {
       storage.setCurrentLevel(modeId, level);
     }
     const activeBoosters = storage.consumeRunBoostersForStart(modeId);
 
-    const mode = getModeById(modeId);
     const skinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
     const skin = getSkinById(modeId, skinId);
 
@@ -2932,7 +2590,30 @@ class ColorSortManiaApp {
     window.requestAnimationFrame(() => this.renderer.resize());
   }
 
-  startLudoMatch(seatsOverride = null, matchLevel = null) {
+  async startLudoMatch(seatsOverride = null, matchLevel = null) {
+    const mode = getModeById('ludo');
+    const alreadyLoaded = gameManager.isLoaded('ludo');
+    try {
+      if (!alreadyLoaded) this.showGameLoader(mode.name, 12, 'Loading Ludo engine...');
+      const mod = await gameManager.loadGame('ludo', {
+        performanceMode: Boolean(storage.data.settings.performanceMode),
+        onProgress: (pct, msg) => {
+          if (!alreadyLoaded) this.showGameLoader(mode.name, pct, msg);
+        },
+      });
+      bindEngineExports('ludo', mod);
+      if (!alreadyLoaded) this.hideGameLoader();
+    } catch (err) {
+      this.showGameLoader(
+        mode.name,
+        0,
+        err?.message || 'Unable to load Ludo engine.',
+        true,
+        () => this.startLudoMatch(seatsOverride, matchLevel)
+      );
+      return;
+    }
+
     this.closeModal();
     this.confetti.stop();
     adsBridge.resetWinRewardedFlag();
@@ -2941,9 +2622,9 @@ class ColorSortManiaApp {
     const seats = seatsOverride || storage.data.ludoSeats || ['human', 'bot', 'bot', 'bot'];
     storage.setLudoSeats(seats);
     const level = matchLevel || storage.data.currentLevel.ludo || 1;
+    storage.recordRecentlyPlayed('ludo', level);
     storage.setCurrentLevel('ludo', level);
 
-    const mode = getModeById('ludo');
     const skinId = storage.data.selectedSkin.ludo || mode.skins[0].id;
     const skin = getSkinById('ludo', skinId);
     const players = createLudoPlayers(seats);
@@ -4858,10 +4539,12 @@ class ColorSortManiaApp {
       const baseCoins = Math.round(rawCoins * (1 + ludoBoostLv * 0.15));
       ludoWinMeta = storage.recordWin('ludo', this.gameState.level, 3, baseCoins);
       coinsEarned = ludoWinMeta.finalCoins || baseCoins;
+      gameManager.recordSession('ludo', this.gameState.level || 1, 'win', 300, 3);
       this.syncCoinsUI();
       audio.playLevelWin();
       this.confetti.start();
     } else {
+      gameManager.recordSession('ludo', this.gameState.level || 1, 'lose', 0, 0);
       audio.playInvalid();
     }
 
@@ -6218,6 +5901,7 @@ class ColorSortManiaApp {
       baseCoins,
       Boolean(st.isDailyChallenge)
     );
+    gameManager.recordSession(st.modeId, st.level, 'win', st.score || 0, stars);
     this.syncCoinsUI();
     this.syncProfilePill();
     if (winMeta.xpRes?.leveledUp) {
@@ -8647,7 +8331,7 @@ class ColorSortManiaApp {
             <span class="icon">${ICONS.github}</span>
             <span>GitHub &amp; Save Backup Hub</span>
           </div>
-          <div class="github-hub-hint">Tap Direct APK to download CubeMaster.apk without ZIP. If you download the Actions ZIP, extract CubeMaster.apk before installing.</div>
+          <div class="github-hub-hint">Tap Direct APK to download the Game Master APK without ZIP. If you download the Actions ZIP, extract the APK before installing.</div>
           <div class="github-input-row">
             <input id="input-github-repo" type="url" class="github-input" value="${repoUrl}" placeholder="https://github.com/user/repo" aria-label="GitHub Repository URL" />
             <button id="btn-save-github" type="button" class="github-mini-btn accent" style="flex:0 0 auto;min-width:74px;">Save</button>
@@ -8791,7 +8475,7 @@ class ColorSortManiaApp {
       `
       <button id="btn-imp-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
       <h2 class="modal-title">Restore Save JSON</h2>
-      <p class="modal-sub">Paste your exported Cube Master JSON backup below to restore coins, skins, weapons, and stars.</p>
+      <p class="modal-sub">Paste your exported ${GAME_NAME} JSON backup below to restore coins, skins, weapons, and stars.</p>
       <textarea id="input-import-json" class="save-import-textarea" placeholder='{"coins": ...}' aria-label="Save Backup JSON"></textarea>
       <div class="modal-row">
         <button id="btn-imp-cancel" type="button" class="btn-secondary">Back</button>
@@ -8902,11 +8586,8 @@ class ColorSortManiaApp {
     this.totalTimeSec += dt;
 
     try {
-      // Animate visible mini previews on Home / Games / Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
-      if (
-        (this.currentScreen === 'home' || this.currentScreen === 'games' || this.currentScreen === 'skins') &&
-        this.previewCanvases.length > 0
-      ) {
+      // Animate visible mini previews on Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
+      if (this.currentScreen === 'skins' && this.previewCanvases.length > 0) {
         this.previewAccum += dt > 0 ? dt : 0.016;
         if (this.previewAccum >= 0.05) {
           this.previewAccum = 0;

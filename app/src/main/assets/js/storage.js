@@ -70,7 +70,11 @@ function createDefaultSave() {
       reducedMotion: false,
       graphicsQuality: 'high',
       language: 'English',
+      theme: 'cyber',
+      performanceMode: false,
     },
+    favorites: ['gunblaster', 'agario'],
+    recentlyPlayed: [],
     playerIdCode: null,
     lastFreeCoinDropDate: null,
     lastDailyDate: null,
@@ -310,6 +314,24 @@ export function sanitizeSave(raw) {
     if (typeof raw.settings.language === 'string' && raw.settings.language.trim()) {
       save.settings.language = raw.settings.language.trim().slice(0, 24);
     }
+    if (raw.settings.theme === 'cyber' || raw.settings.theme === 'midnight' || raw.settings.theme === 'pulse') {
+      save.settings.theme = raw.settings.theme;
+    }
+    save.settings.performanceMode = typeof raw.settings.performanceMode === 'boolean' ? raw.settings.performanceMode : false;
+  }
+
+  if (Array.isArray(raw.favorites)) {
+    save.favorites = [...new Set(raw.favorites.filter((id) => GAME_MODES.some((m) => m.id === id)))];
+  }
+  if (Array.isArray(raw.recentlyPlayed)) {
+    save.recentlyPlayed = raw.recentlyPlayed
+      .filter((item) => item && typeof item.modeId === 'string' && GAME_MODES.some((m) => m.id === item.modeId))
+      .slice(0, 12)
+      .map((item) => ({
+        modeId: item.modeId,
+        level: Math.max(1, Number(item.level) || 1),
+        playedAt: Number(item.playedAt) || Date.now(),
+      }));
   }
 
   if (raw.unlockedSkins && typeof raw.unlockedSkins === 'object') {
@@ -1122,10 +1144,61 @@ class StorageManager {
       this.data.settings.graphicsQuality = value === 'balanced' ? 'balanced' : 'high';
     } else if (key === 'language') {
       this.data.settings.language = String(value || 'English').trim().slice(0, 24) || 'English';
+    } else if (key === 'theme') {
+      this.data.settings.theme = value === 'midnight' || value === 'pulse' ? value : 'cyber';
     } else {
       this.data.settings[key] = Boolean(value);
     }
     this.persist();
+  }
+
+  isFavorite(modeId) {
+    return Array.isArray(this.data.favorites) && this.data.favorites.includes(modeId);
+  }
+
+  toggleFavorite(modeId) {
+    if (!Array.isArray(this.data.favorites)) this.data.favorites = [];
+    const idx = this.data.favorites.indexOf(modeId);
+    let added = false;
+    if (idx >= 0) {
+      this.data.favorites.splice(idx, 1);
+    } else {
+      this.data.favorites.unshift(modeId);
+      added = true;
+    }
+    this.persist();
+    return added;
+  }
+
+  getFavorites() {
+    return Array.isArray(this.data.favorites)
+      ? this.data.favorites.filter((id) => GAME_MODES.some((m) => m.id === id))
+      : [];
+  }
+
+  recordRecentlyPlayed(modeId, level = 1) {
+    if (!GAME_MODES.some((m) => m.id === modeId)) return;
+    const list = Array.isArray(this.data.recentlyPlayed) ? this.data.recentlyPlayed : [];
+    const next = list.filter((entry) => entry.modeId !== modeId);
+    next.unshift({ modeId, level: Math.max(1, Number(level) || 1), playedAt: Date.now() });
+    this.data.recentlyPlayed = next.slice(0, 12);
+    this.data.lastMode = modeId;
+    this.persist();
+  }
+
+  getRecentlyPlayed() {
+    return Array.isArray(this.data.recentlyPlayed)
+      ? this.data.recentlyPlayed.filter((entry) => GAME_MODES.some((m) => m.id === entry.modeId))
+      : [];
+  }
+
+  getDailyChallengeModeId() {
+    const d = this.getTodayDateString();
+    let hash = 0;
+    for (let i = 0; i < d.length; i++) {
+      hash = (hash * 31 + d.charCodeAt(i)) >>> 0;
+    }
+    return GAME_MODES[hash % GAME_MODES.length].id;
   }
 
   getPlayerIdCode() {
@@ -1204,7 +1277,7 @@ class StorageManager {
         return { ok: false, error: 'Invalid save format' };
       }
       if (typeof parsed.coins !== 'number' && typeof parsed.unlockedLevel !== 'object') {
-        return { ok: false, error: 'Unrecognized Cube Master backup' };
+        return { ok: false, error: 'Unrecognized Game Master backup' };
       }
       this.data = sanitizeSave(parsed);
       this.persist();
