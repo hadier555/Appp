@@ -450,18 +450,17 @@ export const AD_DEFAULTS = {
 export const GAME_CATEGORIES = [
   'All Games',
   'Action',
-  'Arcade',
   'Puzzle',
+  'Arcade',
   'Racing',
-  'Board Games',
-  'Popular Games',
-  'Recently Added',
+  'Strategy',
+  'Casual',
 ];
 
 export const THEME_PRESETS = [
-  { id: 'cyber', name: 'Royal Blue', desc: 'Original design in smooth blue (Default)', bg: '#13347D', accent: '#168BFF', secondary: '#00D9FF' },
-  { id: 'midnight', name: 'Ocean Blue', desc: 'Crisp ocean blue & cyan edge', bg: '#0D3D7A', accent: '#00D9FF', secondary: '#168BFF' },
-  { id: 'pulse', name: 'Deep Azure', desc: 'Rich cobalt blue & gold accent', bg: '#1B368A', accent: '#9747FF', secondary: '#FFC83D' },
+  { id: 'cyber', name: 'Electric Blue', desc: 'Bright royal blue & cyan glow (Default)', bg: '#0A49CF', accent: '#31F0FF', secondary: '#9B4DFF' },
+  { id: 'midnight', name: 'Sky Aqua', desc: 'Vivid sky blue & emerald neon edge', bg: '#0B63CE', accent: '#00F5D4', secondary: '#38BDF8' },
+  { id: 'pulse', name: 'Cobalt Pulse', desc: 'Bright cobalt blue & gold highlights', bg: '#1D4ED8', accent: '#9B4DFF', secondary: '#FFD82E' },
 ];
 
 export const COIN_OFFERS = [

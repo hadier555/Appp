@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Cube Master"
+rootProject.name = "Game Master"
 
 include(":app")

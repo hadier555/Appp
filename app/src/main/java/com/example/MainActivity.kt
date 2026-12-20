@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -73,8 +75,10 @@ private const val PLACEMENT_BANNER = "Banner"
 private const val PLACEMENT_INTERSTITIAL = "Inter_ad"
 private const val PLACEMENT_REWARDED = "Rewarded_ads"
 private const val BANNER_HEIGHT_DP = 50
-private const val BANNER_GAP_DP = 12
+private const val BANNER_GAP_DP = 6
 private const val BANNER_TOTAL_HEIGHT_DP = BANNER_HEIGHT_DP + BANNER_GAP_DP
+private const val HOME_HEADER_OFFSET_DP = 66
+private const val BOTTOM_NAV_OFFSET_DP = 72
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,17 +99,23 @@ private class NativeJsBridge(
   private val context: Context,
   private val onShowBanner: () -> Unit,
   private val onHideBanner: () -> Unit,
+  private val onSetBannerPlacement: (String) -> Unit,
   private val onShowInterstitial: () -> Unit,
   private val onShowRewarded: () -> Unit,
+  private val onPreloadRewarded: () -> Unit,
   private val onExitApp: () -> Unit,
 ) {
   @JavascriptInterface fun showBanner() = onShowBanner()
 
   @JavascriptInterface fun hideBanner() = onHideBanner()
 
+  @JavascriptInterface fun setBannerPlacement(mode: String) = onSetBannerPlacement(mode)
+
   @JavascriptInterface fun showInterstitial() = onShowInterstitial()
 
   @JavascriptInterface fun showRewarded() = onShowRewarded()
+
+  @JavascriptInterface fun preloadRewarded() = onPreloadRewarded()
 
   @JavascriptInterface fun exitApp() = onExitApp()
 
@@ -169,6 +179,8 @@ private fun bridgeInjectionScript(): String {
         },
         showBanner: function() { window._AndroidBridge && window._AndroidBridge.showBanner(); },
         hideBanner: function() { window._AndroidBridge && window._AndroidBridge.hideBanner(); },
+        setBannerPlacement: function(mode) { window._AndroidBridge && window._AndroidBridge.setBannerPlacement(String(mode || 'hidden')); },
+        preloadRewarded: function() { window._AndroidBridge && window._AndroidBridge.preloadRewarded(); },
         showInterstitial: function() {
           return new Promise(function(resolve) {
             if (window._gbResolveInterstitial) {
@@ -193,29 +205,36 @@ private fun bridgeInjectionScript(): String {
             }
           });
         },
-        showRewarded: function() {
+        showRewardedDetailed: function() {
           return new Promise(function(resolve) {
-            if (window._gbResolveRewarded) {
-              try { window._gbResolveRewarded(false); } catch (e) {}
+            if (window._gbResolveRewardedDetailed) {
+              try { window._gbResolveRewardedDetailed({ earned: false, status: 'busy' }); } catch (e) {}
             }
             var settled = false;
-            var finish = function(earned) {
+            var finish = function(result) {
               if (settled) return;
               settled = true;
+              window._gbResolveRewardedDetailed = null;
               window._gbResolveRewarded = null;
-              resolve(Boolean(earned));
+              resolve(result && typeof result === 'object' ? result : { earned: false, status: 'failed' });
             };
-            window._gbResolveRewarded = finish;
+            window._gbResolveRewardedDetailed = finish;
+            window._gbResolveRewarded = function(earned) {
+              finish({ earned: Boolean(earned), status: earned ? 'completed' : 'skipped' });
+            };
             if (window._AndroidBridge) {
               try {
                 window._AndroidBridge.showRewarded();
               } catch (e) {
-                finish(false);
+                finish({ earned: false, status: 'failed' });
               }
             } else {
-              finish(false);
+              finish({ earned: false, status: 'unavailable' });
             }
           });
+        },
+        showRewarded: function() {
+          return this.showRewardedDetailed().then(function(res) { return Boolean(res && res.earned); });
         },
         exitApp: function() { window._AndroidBridge && window._AndroidBridge.exitApp(); }
       };
@@ -235,7 +254,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
-  var bannerRequested by remember { mutableStateOf(false) }
+  var bannerPlacement by remember { mutableStateOf("hidden") }
   var bannerLoaded by remember { mutableStateOf(false) }
   var bannerLoadInFlight by remember { mutableStateOf(false) }
   var unityInitialized by remember { mutableStateOf(false) }
@@ -244,10 +263,22 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   var adShowing by remember { mutableStateOf(false) }
   var bannerViewRef by remember { mutableStateOf<BannerView?>(null) }
 
-  fun dispatchBannerHeight(heightDp: Int) {
+  fun dispatchAdStatus() {
     mainHandler.post {
       webViewRef?.evaluateJavascript(
-        "window.dispatchEvent(new CustomEvent('gamebridge:banner', { detail: { height: $heightDp } }));",
+        "window.dispatchEvent(new CustomEvent('gamebridge:adstatus', { detail: { rewardedReady: $rewardedReady, bannerLoaded: $bannerLoaded, initialized: $unityInitialized } }));",
+        null,
+      )
+    }
+  }
+
+  fun dispatchBannerMetrics() {
+    val active = bannerPlacement != "hidden" && bannerLoaded
+    val topDp = if (active && bannerPlacement == "top") BANNER_TOTAL_HEIGHT_DP else 0
+    val botDp = if (active && bannerPlacement == "bottom") BANNER_TOTAL_HEIGHT_DP else 0
+    mainHandler.post {
+      webViewRef?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('gamebridge:banner', { detail: { height: $botDp, top: $topDp, bottom: $botDp, placement: '$bannerPlacement' } }));",
         null,
       )
     }
@@ -262,10 +293,11 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
     }
   }
 
-  fun resolveRewarded(earned: Boolean) {
+  fun resolveRewarded(earned: Boolean, status: String) {
     mainHandler.post {
+      val safeStatus = status.replace("'", "")
       webViewRef?.evaluateJavascript(
-        "if (window._gbResolveRewarded) { var fn = window._gbResolveRewarded; window._gbResolveRewarded = null; fn($earned); }",
+        "if (window._gbResolveRewardedDetailed) { var fn = window._gbResolveRewardedDetailed; window._gbResolveRewardedDetailed = null; window._gbResolveRewarded = null; fn({ earned: $earned, status: '$safeStatus' }); } else if (window._gbResolveRewarded) { var fn2 = window._gbResolveRewarded; window._gbResolveRewarded = null; fn2($earned); }",
         null,
       )
     }
@@ -294,6 +326,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       override fun onUnityAdsAdLoaded(placementId: String) {
         Log.d(UNITY_TAG, "Rewarded loaded: $placementId")
         rewardedReady = true
+        dispatchAdStatus()
       }
 
       override fun onUnityAdsFailedToLoad(
@@ -303,6 +336,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       ) {
         Log.w(UNITY_TAG, "Rewarded failed to load ($placementId): $error - $message")
         rewardedReady = false
+        dispatchAdStatus()
       }
     }
   }
@@ -335,7 +369,8 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               bannerLoadInFlight = false
               bannerLoaded = true
               Log.d(UNITY_TAG, "Banner loaded: $PLACEMENT_BANNER")
-              dispatchBannerHeight(if (bannerRequested) BANNER_TOTAL_HEIGHT_DP else 0)
+              dispatchBannerMetrics()
+              dispatchAdStatus()
             }
           }
 
@@ -347,7 +382,8 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               bannerLoadInFlight = false
               bannerLoaded = false
               Log.w(UNITY_TAG, "Banner failed to load: ${errorInfo?.errorMessage}")
-              dispatchBannerHeight(0)
+              dispatchBannerMetrics()
+              dispatchAdStatus()
             }
           }
 
@@ -415,18 +451,29 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       context = context,
       onShowBanner = {
         mainHandler.post {
-          bannerRequested = true
-          if (bannerLoaded) {
-            dispatchBannerHeight(BANNER_TOTAL_HEIGHT_DP)
-          } else {
-            loadBannerIfNeeded()
-          }
+          if (bannerPlacement == "hidden") bannerPlacement = "bottom"
+          if (bannerLoaded) dispatchBannerMetrics() else loadBannerIfNeeded()
         }
       },
       onHideBanner = {
         mainHandler.post {
-          bannerRequested = false
-          dispatchBannerHeight(0)
+          bannerPlacement = "hidden"
+          dispatchBannerMetrics()
+        }
+      },
+      onSetBannerPlacement = { mode ->
+        mainHandler.post {
+          val normalized =
+            when (mode) {
+              "top" -> "top"
+              "bottom" -> "bottom"
+              else -> "hidden"
+            }
+          bannerPlacement = normalized
+          if (normalized != "hidden" && !bannerLoaded) {
+            loadBannerIfNeeded()
+          }
+          dispatchBannerMetrics()
         }
       },
       onShowInterstitial = {
@@ -477,21 +524,17 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       onShowRewarded = {
         mainHandler.post {
           if (adShowing) {
-            resolveRewarded(false)
+            resolveRewarded(false, "busy")
             return@post
           }
           if (!unityInitialized || !rewardedReady) {
             loadRewarded()
-            Toast.makeText(
-              context,
-              "Ad is loading, please try again in a moment.",
-              Toast.LENGTH_SHORT,
-            ).show()
-            resolveRewarded(false)
+            resolveRewarded(false, "unavailable")
             return@post
           }
           adShowing = true
           rewardedReady = false
+          dispatchAdStatus()
           UnityAds.show(
             activity,
             PLACEMENT_REWARDED,
@@ -505,7 +548,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 Log.w(UNITY_TAG, "Rewarded show failed: $error - $message")
                 adShowing = false
                 loadRewarded()
-                resolveRewarded(false)
+                resolveRewarded(false, "failed")
               }
 
               override fun onUnityAdsShowStart(placementId: String) = Unit
@@ -519,10 +562,16 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 val earned = state == UnityAds.UnityAdsShowCompletionState.COMPLETED
                 adShowing = false
                 loadRewarded()
-                resolveRewarded(earned)
+                resolveRewarded(earned, if (earned) "completed" else "skipped")
               }
             },
           )
+        }
+      },
+      onPreloadRewarded = {
+        mainHandler.post {
+          if (!rewardedReady) loadRewarded()
+          dispatchAdStatus()
         }
       },
       onExitApp = {
@@ -555,9 +604,10 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
     webViewRef?.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:back'));", null)
   }
 
-  val showBannerContainer = bannerRequested && bannerLoaded
+  val showBannerContainer = bannerPlacement != "hidden" && bannerLoaded
+  val isBannerTop = bannerPlacement == "top"
 
-  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF13347D))) {
+  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A49CF))) {
     AndroidView(
       modifier = Modifier.fillMaxSize().testTag("game_webview"),
       factory = { ctx ->
@@ -567,7 +617,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               ViewGroup.LayoutParams.MATCH_PARENT,
               ViewGroup.LayoutParams.MATCH_PARENT,
             )
-          setBackgroundColor(AndroidColor.parseColor("#13347D"))
+          setBackgroundColor(AndroidColor.parseColor("#0A49CF"))
           setLayerType(View.LAYER_TYPE_HARDWARE, null)
           overScrollMode = View.OVER_SCROLL_NEVER
           isLongClickable = false
@@ -627,9 +677,11 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 val drawableRes =
                   when (rawPath) {
                     "img/game-logo.jpg", "img/gm-logo.jpg" ->
-                      R.drawable.cubemaster_logo_1797382803812
+                      R.drawable.img_gm_blue_logo_1797765039847
                     "img/home-hero.jpg", "img/gm-hero.jpg" ->
-                      R.drawable.cubemaster_hero_1797382807869
+                      R.drawable.img_gm_blue_hero_1797765039592
+                    "img/default-avatar.jpg" ->
+                      R.drawable.img_gm_blue_avatar_1797765042018
                     "img/cover-gunblaster.jpg" ->
                       R.drawable.img_cover_gunblaster_1797738721542
                     "img/cover-agario.jpg" ->
@@ -685,7 +737,8 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript(bridgeInjectionScript(), null)
-                dispatchBannerHeight(if (bannerRequested && bannerLoaded) BANNER_TOTAL_HEIGHT_DP else 0)
+                dispatchBannerMetrics()
+                dispatchAdStatus()
               }
             }
 
@@ -698,20 +751,23 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
     if (showBannerContainer) {
       Box(
         modifier =
-          Modifier.align(Alignment.BottomCenter)
+          Modifier.align(if (isBannerTop) Alignment.TopCenter else Alignment.BottomCenter)
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .then(
+              if (isBannerTop) Modifier.statusBarsPadding().padding(top = HOME_HEADER_OFFSET_DP.dp)
+              else Modifier.navigationBarsPadding().padding(bottom = BOTTOM_NAV_OFFSET_DP.dp)
+            )
             .height(BANNER_TOTAL_HEIGHT_DP.dp)
-            .background(Color(0xFF0E255C))
+            .background(Color(0xFF0B3EA8))
             .testTag("unity_banner_container"),
-        contentAlignment = Alignment.BottomCenter,
+        contentAlignment = if (isBannerTop) Alignment.TopCenter else Alignment.BottomCenter,
       ) {
         Box(
           modifier =
-            Modifier.align(Alignment.TopCenter)
+            Modifier.align(if (isBannerTop) Alignment.BottomCenter else Alignment.TopCenter)
               .fillMaxWidth()
               .height(1.dp)
-              .background(Color(0x5500D9FF))
+              .background(Color(0xAA31F0FF))
         )
         AndroidView(
           modifier = Modifier.fillMaxWidth().height(BANNER_HEIGHT_DP.dp),

@@ -1,6 +1,6 @@
 {
-  "name": "Cube Master",
-  "description": "Cube Master - Glowing blue multi-game arcade hub with 14 games, live world previews, relics, upgrades, and daily rewards.",
+  "name": "Game Master",
+  "description": "Game Master - Bright electric-blue gaming platform with 14 games, smart rewarded video ads, daily challenges, leaderboards, and player profiles.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -65,7 +65,7 @@ export const GAME_METADATA = {
   },
   statewar: {
     coverUrl: 'img/cover-statewar.jpg',
-    genre: 'Action',
+    genre: 'Strategy',
     popular: true,
     isNew: true,
     addedOrder: 12,
@@ -115,7 +115,7 @@ export const GAME_METADATA = {
   },
   ludo: {
     coverUrl: null,
-    genre: 'Board Games',
+    genre: 'Casual',
     popular: true,
     isNew: false,
     addedOrder: 9,
@@ -125,7 +125,7 @@ export const GAME_METADATA = {
   },
   cube2048: {
     coverUrl: null,
-    genre: 'Board Games',
+    genre: 'Casual',
     popular: false,
     isNew: false,
     addedOrder: 10,

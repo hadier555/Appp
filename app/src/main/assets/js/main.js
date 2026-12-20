@@ -261,20 +261,11 @@ class ColorSortManiaApp {
     const prof = storage.getPlayerProfile();
     const initialEl = $('home-avatar-initial');
     if (initialEl) {
-      initialEl.textContent = (prof.name || 'C').charAt(0).toUpperCase();
+      initialEl.textContent = (prof.name || 'G').charAt(0).toUpperCase();
     }
-    const nameEl = $('home-player-name');
-    if (nameEl) {
-      nameEl.textContent = prof.name || 'Champion';
-    }
-    const ringEl = $('home-avatar-ring');
-    if (ringEl) {
-      const accent = prof.avatar?.accent || '#00E5FF';
-      const secondary = prof.avatar?.secondary || '#7A5CFF';
-      const frameHex = prof.frame?.accent || '#00E5FF';
-      ringEl.style.background = `linear-gradient(135deg, ${accent}, ${secondary})`;
-      ringEl.style.boxShadow = `0 0 0 2px ${frameHex}, 0 0 12px ${frameHex}88`;
-      ringEl.innerHTML = `<span class="icon">${this.getAvatarSvg(prof.avatar?.emblem)}</span>`;
+    const avatarImg = $('home-avatar-img');
+    if (avatarImg && prof.frame?.accent) {
+      avatarImg.style.boxShadow = `0 0 0 2px ${prof.frame.accent}`;
     }
   }
 
@@ -283,13 +274,14 @@ class ColorSortManiaApp {
       const el = $(id);
       if (el) el.innerHTML = html;
     };
-    setHtml('btn-home-gift', `<span class="icon">${ICONS.gift}</span><span class="cm-notif-dot" id="notif-dot" style="display:none;"></span>`);
-    setHtml('btn-home-settings', `<span class="icon">${ICONS.gear}</span>`);
     setHtml('btn-notifications', `<span class="icon">${ICONS.bell}</span><span class="gm-notif-dot" id="notif-dot" style="display:none;"></span>`);
+    setHtml('btn-home-settings', `<span class="icon">${ICONS.gear}</span>`);
+    setHtml('btn-games-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-me-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-me-settings', `<span class="icon">${ICONS.gear}</span>`);
     setHtml('btn-details-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-rewards-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-lb-back', `<span class="icon">${ICONS.back}</span>`);
-    setHtml('home-coin-icon', ICONS.coin);
     setHtml('levels-coin-icon', ICONS.coin);
     setHtml('skins-coin-icon', ICONS.coin);
     setHtml('game-coin-icon', ICONS.coin);
@@ -305,13 +297,16 @@ class ColorSortManiaApp {
     const navConfig = {
       home: { icon: ICONS.home, label: 'Home' },
       games: { icon: ICONS.gamepad, label: 'Games' },
+      rewards: { icon: ICONS.gift, label: 'Rewards' },
+      leaderboard: { icon: ICONS.trophy, label: 'Rankings' },
       me: { icon: ICONS.user, label: 'Me' },
     };
     document.querySelectorAll('#bottom-nav [data-nav]').forEach((btn) => {
       const key = btn.getAttribute('data-nav');
       const cfg = navConfig[key];
       if (!cfg) return;
-      btn.innerHTML = `<span class="icon">${cfg.icon}</span><span>${cfg.label}</span>`;
+      const dotHtml = key === 'rewards' ? '<span class="gm-nav-dot" id="nav-rewards-dot" style="display:none;"></span>' : '';
+      btn.innerHTML = `<span class="icon">${cfg.icon}</span><span>${cfg.label}</span>${dotHtml}`;
     });
 
     setHtml('btn-levels-back', `<span class="icon">${ICONS.back}</span>`);
@@ -355,13 +350,17 @@ class ColorSortManiaApp {
       if (typeof this.lastLoadRetryFn === 'function') this.lastLoadRetryFn();
     });
 
-    $('btn-home-profile')?.addEventListener('click', () => {
+    $('btn-games-back')?.addEventListener('click', () => {
       audio.playTap();
-      this.openProfileModal('profile');
+      this.navigateTo('home');
     });
-    $('btn-home-gift')?.addEventListener('click', () => {
+    $('btn-me-back')?.addEventListener('click', () => {
       audio.playTap();
-      this.openDailyModal();
+      this.navigateTo('home');
+    });
+    $('btn-me-settings')?.addEventListener('click', () => {
+      audio.playTap();
+      this.openSettingsModal();
     });
     $('btn-home-settings')?.addEventListener('click', () => {
       audio.playTap();
@@ -672,6 +671,8 @@ class ColorSortManiaApp {
       const activeNavKey =
         screenName === 'home' ? 'home'
         : screenName === 'games' || screenName === 'game-details' ? 'games'
+        : screenName === 'rewards' ? 'rewards'
+        : screenName === 'leaderboard' ? 'leaderboard'
         : screenName === 'me' ? 'me'
         : '';
       bottomNav.querySelectorAll('[data-nav]').forEach((btn) => {
@@ -679,9 +680,12 @@ class ColorSortManiaApp {
       });
     }
 
-    // Show banner only in the quiet bottom area of Levels & Skins (never on Home, Games, Me, or active gameplay)
-    const bannerScreens = screenName === 'levels' || screenName === 'skins';
-    adsBridge.setBannerVisible(bannerScreens);
+    // Reserve Unity Banner strictly on Home (top, below header) and Me (bottom, above nav)
+    const bannerMode =
+      screenName === 'home' ? 'top'
+      : screenName === 'me' ? 'bottom'
+      : 'hidden';
+    adsBridge.setBannerPlacement(bannerMode);
 
     if (screenName === 'home') {
       this.renderHome();
@@ -743,6 +747,10 @@ class ColorSortManiaApp {
 
     const notifDot = $('notif-dot');
     if (notifDot) notifDot.style.display = anyReady ? 'block' : 'none';
+    const navRwDot = $('nav-rewards-dot');
+    if (navRwDot) navRwDot.style.display = anyReady ? 'block' : 'none';
+    const homeCoinsVal = $('gm-home-coins-val');
+    if (homeCoinsVal) homeCoinsVal.textContent = coins;
   }
 
   showToast(message) {
@@ -902,6 +910,14 @@ class ColorSortManiaApp {
             renderMiniPreview(item.canvas, item.modeId, item.skinId, this.totalTimeSec || 0);
           }
         },
+        openAchievements: () => {
+          audio.playTap();
+          this.openAchievementsModal();
+        },
+        watchRewardedOffer: (offer) => {
+          audio.playTap();
+          this.launchRewardedOffer(offer);
+        },
         openScreen: (screenName) => {
           audio.playTap();
           this.navigateTo(screenName);
@@ -928,6 +944,192 @@ class ColorSortManiaApp {
           this.startLevel(modeId, targetLvl, true);
         },
       },
+    });
+  }
+
+  // -------------------------
+  // SMART REWARDED AD MANAGER (Skip Flow + Anti-Duplicate)
+  // -------------------------
+  async launchRewardedOffer(offer) {
+    if (!offer || !offer.id) return false;
+    const {
+      id,
+      title = 'Bonus Coins',
+      coins = 50,
+      xp = 0,
+      boosterBonus = false,
+      maxDaily = 0,
+      cooldownSec = 0,
+      onReward = null,
+      allowSkipOffer = true,
+    } = offer;
+
+    const gate = adsBridge.canOfferRewarded(id, { maxDaily, cooldownSec });
+    if (!gate.ok) {
+      if (gate.reason === 'daily_limit') {
+        this.showToast('Daily rewarded limit reached. Try again tomorrow!');
+      } else if (gate.reason === 'cooldown') {
+        this.showToast(`Please wait ${gate.secondsLeft}s before the next bonus ad.`);
+      } else {
+        this.showToast('No Ads Available. Try Again Later.');
+      }
+      return false;
+    }
+
+    const res = await adsBridge.showRewardedDetailed(id);
+    if (res.status === 'busy') {
+      this.showToast('An ad is already playing.');
+      return false;
+    }
+    if (res.status === 'unavailable' || res.status === 'failed') {
+      this.showToast('No Ads Available. Try Again Later.');
+      return false;
+    }
+    if (res.status === 'skipped' || !res.earned) {
+      this.showToast('Ad skipped. No reward was granted.');
+      if (allowSkipOffer) {
+        this.showSkipOfferPopup({
+          id: `${id}_retry`,
+          title: 'Want Extra Coins?',
+          coins: coins > 0 ? coins : 50,
+          xp,
+          boosterBonus,
+          onReward,
+        });
+      }
+      return false;
+    }
+
+    // Confirmed completion via Unity Ads SDK callback — enforce anti-duplicate nonce
+    if (!adsBridge.recordRewardedClaim(id, res.nonce)) {
+      this.showToast('Reward already claimed.');
+      return false;
+    }
+
+    if (typeof onReward === 'function') {
+      onReward();
+      this.syncCoinsUI();
+      this.refreshActiveHubPage();
+      return true;
+    }
+
+    if (coins > 0) storage.addCoins(coins);
+    if (xp > 0) storage.addXp(xp);
+    let extraTxt = '';
+    if (boosterBonus) {
+      const randomBooster = SHOP_BOOSTERS[Math.floor(Math.random() * SHOP_BOOSTERS.length)];
+      if (randomBooster) {
+        storage.data.boosters[randomBooster.id] = Math.min(99, (storage.data.boosters[randomBooster.id] || 0) + 1);
+        storage.persist();
+        extraTxt = ` + ${randomBooster.name}`;
+      }
+    }
+    audio.playJackpot();
+    this.confetti.start();
+    this.syncCoinsUI();
+    this.refreshActiveHubPage();
+    this.showToast(`Reward earned: +${coins} Coins${xp > 0 ? ` & +${xp} XP` : ''}${extraTxt}!`);
+    return true;
+  }
+
+  showSkipOfferPopup(offer) {
+    const coins = offer.coins || 50;
+    this.openModal(
+      'skip-ad-offer',
+      `
+      <button id="btn-skip-offer-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <div class="gm-skip-offer-icon"><span class="icon">${ICONS.coin}</span></div>
+      <h2 class="modal-title" style="color:#FFD82E;">Want Extra Coins?</h2>
+      <p class="modal-sub">You skipped the previous ad, so no reward was added. Watch an optional rewarded video to earn <strong>+${coins} Coins</strong>!</p>
+      <button id="btn-skip-offer-watch" type="button" class="gm-gold-btn lg" style="width:100%;margin-top:10px;">
+        <span class="icon">${ICONS.adTv}</span><span>Watch Rewarded Ad &amp; Earn Bonus</span>
+      </button>
+      <button id="btn-skip-offer-dismiss" type="button" class="btn-secondary" style="width:100%;margin-top:8px;">Not Now</button>
+      `
+    );
+    $('btn-skip-offer-close')?.addEventListener('click', () => this.closeModal());
+    $('btn-skip-offer-dismiss')?.addEventListener('click', () => this.closeModal());
+    $('btn-skip-offer-watch')?.addEventListener('click', async () => {
+      audio.playTap();
+      const btn = $('btn-skip-offer-watch');
+      if (btn) btn.disabled = true;
+      this.closeModal();
+      await this.launchRewardedOffer({
+        ...offer,
+        allowSkipOffer: false,
+      });
+    });
+  }
+
+  openAchievementsModal() {
+    const rows = ACHIEVEMENTS_LIST.map((ach) => {
+      const prog = Math.min(ach.target, storage.getAchievementProgress(ach));
+      const earned = prog >= ach.target;
+      const pct = Math.min(100, Math.round((prog / Math.max(1, ach.target)) * 100));
+      return `
+        <div class="gm-ach-card${earned ? ' earned' : ''}" style="margin-bottom:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+              <span class="icon" style="width:17px;height:17px;color:${earned ? '#FFD82E' : '#DCEBFF'};">${earned ? ICONS.medal : ICONS.lock}</span>
+              <span style="font-size:13px;font-weight:900;color:#FFFFFF;">${escapeHtml(ach.title)}</span>
+            </div>
+            <span class="gm-badge-pill${earned ? ' gold' : ''}">${prog}/${ach.target}</span>
+          </div>
+          <div style="font-size:11px;color:#DCEBFF;margin:3px 0 6px;">${escapeHtml(ach.desc)}</div>
+          <div class="gm-mini-progress"><div style="width:${pct}%;"></div></div>
+        </div>
+      `;
+    }).join('');
+    this.openModal(
+      'achievements',
+      `
+      <button id="btn-ach-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Achievements</h2>
+      <p class="modal-sub">Unlock badges across all ${GAME_MODES.length} games in Game Master.</p>
+      <div style="max-height:58vh;overflow-y:auto;padding-right:2px;">${rows}</div>
+      <button id="btn-ach-done" type="button" class="btn-secondary" style="width:100%;margin-top:10px;">Close</button>
+      `
+    );
+    $('btn-ach-close')?.addEventListener('click', () => this.closeModal());
+    $('btn-ach-done')?.addEventListener('click', () => this.closeModal());
+  }
+
+  openAboutModal() {
+    this.openModal(
+      'about',
+      `
+      <button id="btn-about-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;">
+        <div class="gm-about-logo" style="width:74px;height:74px;"><img src="img/game-logo.jpg" alt="Game Master" /></div>
+        <h2 class="modal-title" style="margin:0;">${escapeHtml(GAME_NAME)}</h2>
+        <div class="gm-badge-pill">Version ${escapeHtml(APP_VERSION)}</div>
+        <p class="modal-sub">Play, enjoy, and win across ${GAME_MODES.length} bright electric-blue arcade, action, strategy, racing, puzzle, and casual games with real Unity Rewarded Ads.</p>
+      </div>
+      <button id="btn-about-done" type="button" class="gm-gold-btn lg" style="width:100%;margin-top:12px;">Got It</button>
+      `
+    );
+    $('btn-about-close')?.addEventListener('click', () => this.closeModal());
+    $('btn-about-done')?.addEventListener('click', () => this.closeModal());
+  }
+
+  openLogoutModal() {
+    this.openModal(
+      'logout',
+      `
+      <button id="btn-logout-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Session &amp; Backup</h2>
+      <p class="modal-sub">Your progress is stored safely on this device. You can export a backup before clearing your local profile.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+        <button id="btn-logout-backup" type="button" class="gm-sky-btn" style="width:100%;justify-content:center;min-height:48px;">Open Backup &amp; Settings</button>
+        <button id="btn-logout-cancel" type="button" class="btn-secondary" style="width:100%;">Stay Signed In</button>
+      </div>
+      `
+    );
+    $('btn-logout-close')?.addEventListener('click', () => this.closeModal());
+    $('btn-logout-cancel')?.addEventListener('click', () => this.closeModal());
+    $('btn-logout-backup')?.addEventListener('click', () => {
+      this.closeModal();
+      this.openSettingsModal();
     });
   }
 
@@ -987,6 +1189,10 @@ class ColorSortManiaApp {
           this.detailsModeId = modeId;
           this.detailsReturnTo = 'games';
           this.navigateTo('game-details');
+        },
+        watchRewardedOffer: (offer) => {
+          audio.playTap();
+          this.launchRewardedOffer(offer);
         },
         onPlayGame: (modeId) => {
           audio.playTap();
@@ -1076,13 +1282,49 @@ class ColorSortManiaApp {
         `;
       }).join('');
 
+      const rwBonusLeft = Math.max(0, 8 - adsBridge.getDailyAdCount('rw_bonus_50'));
+      const rwBonusCd = adsBridge.getCooldownLeftSec('rw_bonus_50', 20);
+      const rwDailyAdDone = adsBridge.getDailyAdCount('rw_daily_ad_120') >= 1;
+      const rwChalAdDone = adsBridge.getDailyAdCount('rw_chal_ad_80') >= 1;
+
       bodyEl.innerHTML = `
+        <div class="gm-section-head" style="margin-top:4px;">
+          <span class="gm-section-title"><span class="icon" style="color:#FFD82E;">${ICONS.adTv}</span> Rewarded Video Hub</span>
+          <span class="gm-badge-pill gold">OPTIONAL &bull; FREE</span>
+        </div>
+        <div class="gm-rw-ad-grid">
+          <div class="gm-rw-ad-card">
+            <div class="gm-rw-ad-top"><span class="gm-rw-ad-tag">REPEATABLE</span><span class="gm-rw-ad-left">${rwBonusLeft}/8</span></div>
+            <div class="gm-rw-ad-amt"><span class="icon">${ICONS.coin}</span>+50</div>
+            <div class="gm-rw-ad-title">Bonus Coins</div>
+            <button type="button" class="gm-gold-btn" style="width:100%;" data-rw-video="rw_bonus_50" ${rwBonusLeft <= 0 || rwBonusCd > 0 ? 'disabled' : ''}>${rwBonusCd > 0 ? `Wait ${rwBonusCd}s` : rwBonusLeft > 0 ? 'Watch Ad' : 'Done'}</button>
+          </div>
+          <div class="gm-rw-ad-card purple">
+            <div class="gm-rw-ad-top"><span class="gm-rw-ad-tag">DAILY</span><span class="gm-rw-ad-left">${rwDailyAdDone ? 'CLAIMED' : '1/DAY'}</span></div>
+            <div class="gm-rw-ad-amt"><span class="icon">${ICONS.coin}</span>+120</div>
+            <div class="gm-rw-ad-title">Daily Video Bonus</div>
+            <button type="button" class="gm-gold-btn" style="width:100%;" data-rw-video="rw_daily_ad_120" ${rwDailyAdDone ? 'disabled' : ''}>${rwDailyAdDone ? 'Claimed' : 'Watch Ad'}</button>
+          </div>
+          <div class="gm-rw-ad-card cyan">
+            <div class="gm-rw-ad-top"><span class="gm-rw-ad-tag">BOOSTER</span><span class="gm-rw-ad-left">2X</span></div>
+            <div class="gm-rw-ad-amt"><span class="icon">${ICONS.bolt}</span>+1</div>
+            <div class="gm-rw-ad-title">Double Coins Boost</div>
+            <button type="button" class="gm-gold-btn" style="width:100%;" data-rw-video="rw_double_boost">Watch Ad</button>
+          </div>
+          <div class="gm-rw-ad-card">
+            <div class="gm-rw-ad-top"><span class="gm-rw-ad-tag">CHALLENGE</span><span class="gm-rw-ad-left">${rwChalAdDone ? 'CLAIMED' : '1/DAY'}</span></div>
+            <div class="gm-rw-ad-amt"><span class="icon">${ICONS.trophy}</span>+80</div>
+            <div class="gm-rw-ad-title">Challenge Bonus</div>
+            <button type="button" class="gm-gold-btn" style="width:100%;" data-rw-video="rw_chal_ad_80" ${rwChalAdDone ? 'disabled' : ''}>${rwChalAdDone ? 'Claimed' : 'Watch Ad'}</button>
+          </div>
+        </div>
+
         <div class="rewards-shop-banner">
           <div style="min-width:0;">
-            <div style="font-size:14px;font-weight:900;color:#FFC928;">Arcade Power &amp; Coin Shop</div>
-            <div style="font-size:11px;color:#A9B9DA;margin-top:2px;">Upgrades, Boosters, Bullet Trails, Chests &amp; Supply Drops</div>
+            <div style="font-size:14px;font-weight:900;color:#FFD82E;">Arcade Power &amp; Coin Shop</div>
+            <div style="font-size:11px;color:#DCEBFF;margin-top:2px;">Upgrades, Boosters, Bullet Trails, Chests &amp; Supply Drops</div>
           </div>
-          <button type="button" id="btn-rw-open-shop" class="quest-claim-btn" style="flex-shrink:0;">
+          <button type="button" id="btn-rw-open-shop" class="gm-gold-btn" style="flex-shrink:0;">
             <span class="icon">${ICONS.shop}</span><span>Open Shop</span>
           </button>
         </div>
@@ -1147,6 +1389,38 @@ class ColorSortManiaApp {
         <div class="home-section-label">7-DAY STREAK CALENDAR</div>
         <div class="streak-grid">${daysHtml}</div>
       `;
+
+      bodyEl.querySelectorAll('[data-rw-video]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const vid = btn.getAttribute('data-rw-video');
+          audio.playTap();
+          if (vid === 'rw_bonus_50') {
+            this.launchRewardedOffer({ id: 'rw_bonus_50', title: 'Bonus Coins', coins: 50, xp: 20, maxDaily: 8, cooldownSec: 20 });
+          } else if (vid === 'rw_daily_ad_120') {
+            this.launchRewardedOffer({ id: 'rw_daily_ad_120', title: 'Daily Video Bonus', coins: 120, xp: 40, maxDaily: 1 });
+          } else if (vid === 'rw_double_boost') {
+            this.launchRewardedOffer({
+              id: 'rw_double_boost',
+              title: '2X Coins Booster',
+              coins: 40,
+              xp: 15,
+              maxDaily: 3,
+              cooldownSec: 45,
+              onReward: () => {
+                storage.data.boosters.coinMult = Math.min(99, (storage.data.boosters.coinMult || 0) + 1);
+                storage.addCoins(40);
+                storage.addXp(15);
+                storage.persist();
+                audio.playJackpot();
+                this.confetti.start();
+                this.showToast('2X Coin Magnet Booster + 40 Coins earned!');
+              },
+            });
+          } else if (vid === 'rw_chal_ad_80') {
+            this.launchRewardedOffer({ id: 'rw_chal_ad_80', title: 'Challenge Bonus', coins: 80, xp: 35, maxDaily: 1 });
+          }
+        });
+      });
 
       const shopLaunch = $('btn-rw-open-shop');
       if (shopLaunch) {
@@ -1404,27 +1678,15 @@ class ColorSortManiaApp {
     }
 
     audio.playTap();
-    const earned = await adsBridge.showRewarded();
-    if (!earned) {
-      this.showToast('Reward video not ready, try again');
-      return;
-    }
-    storage.addCoins(offer.coins);
-    storage.addXp(offer.xp);
-    let extraTxt = '';
-    if (offer.type === 'ad_mega') {
-      const randomBooster = SHOP_BOOSTERS[Math.floor(Math.random() * SHOP_BOOSTERS.length)];
-      if (randomBooster) {
-        storage.data.boosters[randomBooster.id] = Math.min(99, (storage.data.boosters[randomBooster.id] || 0) + 1);
-        storage.persist();
-        extraTxt = ` + ${randomBooster.name}`;
-      }
-    }
-    audio.playJackpot();
-    this.confetti.start();
-    this.syncCoinsUI();
-    this.refreshActiveHubPage();
-    this.showToast(`+${offer.coins} Coins & +${offer.xp} XP${extraTxt}!`);
+    await this.launchRewardedOffer({
+      id: `offer_${offer.id}`,
+      title: offer.title,
+      coins: offer.coins,
+      xp: offer.xp,
+      boosterBonus: offer.type === 'ad_mega',
+      maxDaily: 5,
+      cooldownSec: 25,
+    });
   }
 
   // -------------------------
@@ -1634,6 +1896,26 @@ class ColorSortManiaApp {
           audio.playTap();
           this.privacyReturnTo = 'me';
           this.openPrivacyModal();
+        },
+        openScreen: (screenName) => {
+          audio.playTap();
+          this.navigateTo(screenName);
+        },
+        openAchievements: () => {
+          audio.playTap();
+          this.openAchievementsModal();
+        },
+        openAbout: () => {
+          audio.playTap();
+          this.openAboutModal();
+        },
+        openLogout: () => {
+          audio.playTap();
+          this.openLogoutModal();
+        },
+        watchRewardedOffer: (offer) => {
+          audio.playTap();
+          this.launchRewardedOffer(offer);
         },
       },
     });
@@ -2119,8 +2401,8 @@ class ColorSortManiaApp {
           adBtn.innerHTML = `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: Unlock</span>`;
           adBtn.addEventListener('click', async () => {
             audio.playTap();
-            const earned = await adsBridge.showRewarded();
-            if (earned) {
+            const res = await adsBridge.showRewardedDetailed(`skin_unlock_${skin.id}`);
+            if (res.earned) {
               storage.unlockSkin(skin.id);
               storage.selectSkin(modeId, skin.id);
               if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
@@ -2129,8 +2411,12 @@ class ColorSortManiaApp {
               audio.playCoin();
               this.renderSkinPicker(modeId);
               this.showToast(`${skin.name} unlocked!`);
+            } else if (res.status === 'skipped') {
+              this.showToast('Ad skipped — watch the full video to unlock.');
+            } else if (res.status === 'busy') {
+              this.showToast('Please wait — ad is already loading.');
             } else {
-              this.showToast('Ad not ready, try again');
+              this.showToast('No Ads Available. Try Again Later.');
             }
           });
           actionsEl.appendChild(adBtn);
@@ -6052,11 +6338,14 @@ class ColorSortManiaApp {
         audio.playTap();
         const adBtn = $('btn-dc-ad');
         if (adBtn) adBtn.disabled = true;
-        const earned = await adsBridge.showRewarded();
-        if (earned) {
+        const res = await adsBridge.showRewardedDetailed('continue_ad');
+        if (res.earned && res.status === 'completed') {
           done('ad');
+        } else if (res.status === 'skipped') {
+          this.showToast('Ad skipped. No extra move granted.');
+          if (adBtn) adBtn.disabled = false;
         } else {
-          this.showToast('Ad not ready, try again');
+          this.showToast('No Ads Available. Try Again Later.');
           if (adBtn) adBtn.disabled = false;
         }
       });
@@ -6707,8 +6996,8 @@ class ColorSortManiaApp {
       x2Btn.addEventListener('click', async () => {
         audio.playTap();
         x2Btn.disabled = true;
-        const earned = await adsBridge.showRewarded();
-        if (earned) {
+        const res = await adsBridge.showRewardedDetailed('win_x2');
+        if (res.earned && res.status === 'completed' && adsBridge.recordRewardedClaim(`win_x2_${completedLevel}`, res.nonce)) {
           storage.addCoins(coinsEarned);
           this.syncCoinsUI();
           target = coinsEarned * 2;
@@ -6716,9 +7005,18 @@ class ColorSortManiaApp {
           audio.playCoin();
           x2Btn.style.display = 'none';
           this.showToast(`+${coinsEarned} bonus coins!`);
+        } else if (res.status === 'skipped') {
+          x2Btn.disabled = false;
+          this.showToast('Ad skipped. Reward not doubled.');
+          this.showSkipOfferPopup({
+            id: `win_skip_${completedLevel}`,
+            title: 'Want Extra Coins?',
+            coins: coinsEarned,
+            xp: 15,
+          });
         } else {
           x2Btn.disabled = false;
-          this.showToast('Ad not ready, try again');
+          this.showToast('No Ads Available. Try Again Later.');
         }
       });
     }
@@ -6971,16 +7269,19 @@ class ColorSortManiaApp {
     if (x3Btn) {
       x3Btn.addEventListener('click', async () => {
         audio.playTap();
-        const earned = await adsBridge.showRewarded();
-        if (earned) {
+        const res = await adsBridge.showRewardedDetailed('daily_x3');
+        if (res.earned && res.status === 'completed' && adsBridge.recordRewardedClaim('daily_x3', res.nonce)) {
           const gained = storage.claimDaily(3);
           audio.playJackpot();
           this.confetti.start();
           this.syncCoinsUI();
           this.closeModal();
           this.showToast(`+${gained} Streak Coins claimed!`);
+        } else if (res.status === 'skipped') {
+          this.showToast('Ad skipped. No bonus granted.');
+          this.showSkipOfferPopup({ id: 'daily_x3_retry', title: 'Want Extra Coins?', coins: 90, xp: 20 });
         } else {
-          this.showToast('Ad not ready, try again');
+          this.showToast('No Ads Available. Try Again Later.');
         }
       });
     }
@@ -7191,12 +7492,15 @@ class ColorSortManiaApp {
         if (this.spinAnimating) return;
         audio.playTap();
         setBtnsDisabled(true);
-        const earned = await adsBridge.showRewarded();
-        if (earned) {
+        const res = await adsBridge.showRewardedDetailed('spin_ad');
+        if (res.earned && res.status === 'completed') {
           runSpin(false);
+        } else if (res.status === 'skipped') {
+          setBtnsDisabled(false);
+          this.showToast('Ad skipped. No free spin added.');
         } else {
           setBtnsDisabled(false);
-          this.showToast('Ad not ready, try again');
+          this.showToast('No Ads Available. Try Again Later.');
         }
       });
     }

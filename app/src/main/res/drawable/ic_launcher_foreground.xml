@@ -3,6 +3,6 @@
     <item
         android:width="72dp"
         android:height="72dp"
-        android:drawable="@drawable/cubemaster_logo_1797382803812"
+        android:drawable="@drawable/img_gm_blue_logo_1797765039847"
         android:gravity="center" />
 </layer-list>

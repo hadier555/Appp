@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>Cube Master</title>
+  <title>Game Master</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="gm-theme.css" />
 </head>
@@ -27,10 +27,10 @@
     <!-- 1. SPLASH SCREEN -->
     <section id="screen-splash" class="screen splash-screen active" aria-label="Splash">
       <div class="splash-emblem-ring" aria-hidden="true">
-        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="Cube Master" />
+        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="Game Master" />
       </div>
-      <h1 class="splash-title">CUBE MASTER</h1>
-      <div class="splash-sub">42 World Relics &bull; 14 Hyper Worlds &bull; Arcade Hub</div>
+      <h1 class="splash-title">GAME MASTER</h1>
+      <div class="splash-sub">Play &bull; Enjoy &bull; Win &bull; 14 Games Ready</div>
       <div class="splash-progress-wrap" aria-hidden="true">
         <div class="splash-progress-fill"></div>
       </div>
@@ -39,19 +39,21 @@
     <!-- 2. HOME SCREEN -->
     <section id="screen-home" class="screen has-bottom-nav" aria-label="Home">
       <div class="screen-inner">
-        <header class="home-top-bar">
-          <button id="btn-home-profile" type="button" class="home-profile-pill" aria-label="Player Profile">
-            <span class="home-profile-avatar" id="home-avatar-ring"></span>
-            <span class="home-profile-name" id="home-player-name">Champion</span>
-          </button>
-          <div class="home-top-right">
-            <button id="btn-home-gift" type="button" class="home-top-icon-btn gift" aria-label="Daily Rewards">
-              <span class="cm-notif-dot" id="notif-dot" style="display:none;"></span>
+        <header class="gm-header gm-home-header">
+          <div class="gm-brand-row">
+            <div class="gm-logo-mark"><img src="img/game-logo.jpg" alt="Game Master" /></div>
+            <div style="min-width:0;">
+              <div class="gm-brand-title gm-logo-wordmark">GAME <span>MASTER</span></div>
+              <div class="gm-brand-sub">Play &bull; Enjoy &bull; Win</div>
+            </div>
+          </div>
+          <div class="gm-header-actions">
+            <button id="btn-notifications" type="button" class="gm-icon-btn gm-bell-btn" aria-label="Notifications">
+              <span class="gm-notif-dot" id="notif-dot" style="display:none;"></span>
             </button>
-            <button id="btn-home-settings" type="button" class="home-top-icon-btn" aria-label="Settings"></button>
-            <button id="btn-home-coins-pill" type="button" class="home-coin-pill-btn" aria-label="Coins and Shop">
-              <span class="icon coin-glyph" id="home-coin-icon"></span>
-              <span id="home-coins">0</span>
+            <button id="btn-home-settings" type="button" class="gm-icon-btn" aria-label="Settings"></button>
+            <button id="btn-open-profile" type="button" class="gm-avatar-btn" aria-label="Profile">
+              <img class="gm-avatar-photo" id="home-avatar-img" src="img/default-avatar.jpg" alt="Player Avatar" />
             </button>
           </div>
         </header>
@@ -64,9 +66,12 @@
     <section id="screen-games" class="screen has-bottom-nav" aria-label="Games Library">
       <div class="screen-inner">
         <header class="gm-header">
-          <div>
-            <div class="gm-brand-title" style="font-size:19px;">Games Library <span class="hub-count-pill" id="games-count-pill">14</span></div>
-            <div class="gm-brand-sub">Smart lazy-loaded game collection</div>
+          <div class="gm-brand-row">
+            <button id="btn-games-back" type="button" class="gm-icon-btn" aria-label="Back to Home"></button>
+            <div>
+              <div class="gm-brand-title" style="font-size:19px;">Games <span class="hub-count-pill" id="games-count-pill">14</span></div>
+              <div class="gm-brand-sub">Action, Puzzle, Arcade &amp; more</div>
+            </div>
           </div>
           <button id="btn-games-coins-pill" type="button" class="gm-coin-chip" aria-label="Coins and Offers">
             <span class="icon" id="games-coin-icon"></span>
@@ -86,11 +91,13 @@
           <button id="btn-games-search-clear" type="button" class="gm-icon-btn" style="min-width:48px;height:48px;background:transparent;border:none;display:none;" aria-label="Clear search"></button>
         </div>
 
+        <div id="games-ad-banner-slot"></div>
         <div id="games-category-bar" class="gm-cat-strip" role="tablist" aria-label="Game categories"></div>
 
         <div class="gm-scroll">
           <div id="games-catalog-grid" class="gm-lib-grid"></div>
           <div id="games-empty-state" style="display:none;"></div>
+          <div id="games-extra-shelves"></div>
         </div>
       </div>
     </section>
@@ -153,14 +160,20 @@
     <section id="screen-me" class="screen has-bottom-nav" aria-label="Profile">
       <div class="screen-inner">
         <header class="gm-header">
-          <div>
-            <div class="gm-brand-title" style="font-size:19px;">Me</div>
-            <div class="gm-brand-sub">Profile, history &amp; settings</div>
+          <div class="gm-brand-row">
+            <button id="btn-me-back" type="button" class="gm-icon-btn" aria-label="Back to Home"></button>
+            <div>
+              <div class="gm-brand-title" style="font-size:19px;">Me</div>
+              <div class="gm-brand-sub">Profile, rewards &amp; settings</div>
+            </div>
           </div>
-          <button id="btn-me-coins-pill" type="button" class="gm-coin-chip" aria-label="Open Shop">
-            <span class="icon" id="me-coin-icon"></span>
-            <span id="me-coins">0</span>
-          </button>
+          <div class="gm-header-actions">
+            <button id="btn-me-coins-pill" type="button" class="gm-coin-chip" aria-label="Open Shop">
+              <span class="icon" id="me-coin-icon"></span>
+              <span id="me-coins">0</span>
+            </button>
+            <button id="btn-me-settings" type="button" class="gm-icon-btn" aria-label="Settings"></button>
+          </div>
         </header>
         <div id="me-body" class="gm-scroll"></div>
       </div>
@@ -255,10 +268,12 @@
       </div>
     </section>
 
-    <!-- FIXED 3-TAB BOTTOM NAVIGATION (Home, Games, Me) -->
+    <!-- FIXED 5-TAB BOTTOM NAVIGATION (Home, Games, Rewards, Rankings, Me) -->
     <nav id="bottom-nav" class="bottom-nav gm-bottom-nav hidden" aria-label="Primary Navigation">
       <button type="button" class="bottom-nav-btn active" data-nav="home" aria-label="Home"></button>
       <button type="button" class="bottom-nav-btn" data-nav="games" aria-label="Games"></button>
+      <button type="button" class="bottom-nav-btn" data-nav="rewards" aria-label="Rewards"></button>
+      <button type="button" class="bottom-nav-btn" data-nav="leaderboard" aria-label="Rankings"></button>
       <button type="button" class="bottom-nav-btn" data-nav="me" aria-label="Me"></button>
     </nav>
   </div>

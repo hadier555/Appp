@@ -1,11 +1,11 @@
-// Me / Gamer Profile Dashboard View Module for Game Master
+// Me / Gamer Profile Dashboard View Module — Bright Electric-Blue Game Master Redesign
 
 import { ACHIEVEMENTS_LIST, APP_VERSION, GAME_NAME, getModeById, THEME_PRESETS } from '../../config.js';
-import { getImmediateCoverUrl, hydrateCoverImages } from '../artwork.js';
+import { adsBridge } from '../bridge.js';
 import { dbCache } from '../dbCache.js';
 import { gameManager } from '../gameManager.js';
 import { ICONS } from '../icons.js';
-import { escapeHtml, formatDuration, formatRelativeTime, renderCoverImgTag } from '../shared/ui.js';
+import { escapeHtml, formatDuration, formatRelativeTime } from '../shared/ui.js';
 
 export async function renderMeDashboard(container, ctx) {
   if (!container) return;
@@ -13,121 +13,111 @@ export async function renderMeDashboard(container, ctx) {
   const prof = storage.getPlayerProfile();
   const acc = prof.progress;
   const s = storage.data.settings;
-  const favIds = storage.getFavorites();
-  const recentEntries = storage.getRecentlyPlayed();
-  const favModes = favIds.map((id) => getModeById(id));
-  const recentModes = recentEntries.map((r) => getModeById(r.modeId));
-
   const [history, cacheStats] = await Promise.all([
     dbCache.getHistoryEntries(12),
     dbCache.getCacheStats(),
   ]);
 
   const earnedAch = ACHIEVEMENTS_LIST.filter((a) => storage.getAchievementProgress(a) >= a.target);
+  const handleTag = `@${(prof.name || 'champion').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'player'}`;
+
+  const meAdLeft = Math.max(0, 4 - adsBridge.getDailyAdCount('me_watch_100'));
+  const meAdCd = adsBridge.getCooldownLeftSec('me_watch_100', 30);
 
   container.innerHTML = `
-    <div class="gm-me-hero">
-      <div class="gm-me-top">
-        <div class="gm-avatar-btn" style="width:60px;height:60px;border-radius:18px;flex-shrink:0;">
-          <div class="gm-avatar-inner" style="border-radius:16px;font-size:22px;">${escapeHtml(prof.name.charAt(0).toUpperCase() || 'G')}</div>
-        </div>
-        <div style="flex:1;min-width:0;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:18px;font-weight:900;color:#FFFFFF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(prof.name)}</span>
-            <button type="button" class="gm-badge-pill" id="gm-me-edit-name" style="cursor:pointer;">Edit</button>
-          </div>
-          <div style="font-size:11.5px;color:#A5B1C5;margin-top:2px;">ID: ${escapeHtml(storage.getPlayerIdCode())} &bull; ${escapeHtml(acc.rank.title)} Lv.${acc.accountLevel}</div>
+    <div class="gm-me-hero-blue">
+      <div class="gm-me-crown-wrap">
+        <span class="gm-me-crown icon">${ICONS.crown}</span>
+        <div class="gm-me-avatar-xl">
+          <img src="img/default-avatar.jpg" alt="${escapeHtml(prof.name)}" />
         </div>
       </div>
-      <div style="margin-top:12px;">
-        <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#A5B1C5;">
-          <span>XP Progress</span>
-          <span style="color:#00D9FF;">${acc.xp}/${acc.needed} XP</span>
-        </div>
+      <div class="gm-me-username">${escapeHtml(prof.name)}</div>
+      <div class="gm-me-handle">${escapeHtml(handleTag)} &bull; ID ${escapeHtml(storage.getPlayerIdCode())}</div>
+      <div class="gm-me-level-pill"><span class="icon">${ICONS.crown}</span><span>Lv.${acc.accountLevel} &bull; ${escapeHtml(acc.rank.title)}</span></div>
+      <div class="gm-xp-row" style="width:100%;margin-top:8px;">
         <div class="gm-xp-track">
           <div class="gm-xp-fill" style="width:${Math.max(4, Math.min(100, acc.pct))}%;"></div>
         </div>
+        <div class="gm-xp-caption">${acc.xp} / ${acc.needed} XP</div>
+      </div>
+
+      <div class="gm-me-stats-strip">
+        <div class="gm-me-stat">
+          <span class="icon" style="color:#31F0FF;">${ICONS.gamepad}</span>
+          <div class="gm-stat-val">${storage.data.totalGamesPlayed || 0}</div>
+          <div class="gm-stat-lbl">Games</div>
+        </div>
+        <div class="gm-me-stat">
+          <span class="icon" style="color:#FFD82E;">${ICONS.trophy}</span>
+          <div class="gm-stat-val">${earnedAch.length}</div>
+          <div class="gm-stat-lbl">Achievements</div>
+        </div>
+        <div class="gm-me-stat">
+          <span class="icon" style="color:#FFD82E;">${ICONS.coin}</span>
+          <div class="gm-stat-val" style="color:#FFD82E;">${storage.data.coins}</div>
+          <div class="gm-stat-lbl">Coins</div>
+        </div>
       </div>
     </div>
 
-    <div class="gm-details-stats" style="margin-top:0;">
-      <div class="gm-stat-box">
-        <div class="gm-stat-val">${storage.data.totalGamesPlayed || 0}</div>
-        <div class="gm-stat-lbl">PLAYED</div>
-      </div>
-      <div class="gm-stat-box">
-        <div class="gm-stat-val" style="color:#FFC83D;">${favIds.length}</div>
-        <div class="gm-stat-lbl">FAVORITES</div>
-      </div>
-      <div class="gm-stat-box">
-        <div class="gm-stat-val" style="color:#00D9FF;">${storage.getWinRatePct()}%</div>
-        <div class="gm-stat-lbl">WIN RATE</div>
-      </div>
+    <div class="gm-me-menu">
+      <button type="button" class="gm-menu-row" id="gm-me-row-profile">
+        <span class="gm-menu-icon cyan"><span class="icon">${ICONS.user}</span></span>
+        <span class="gm-menu-text"><strong>My Profile</strong><small>Edit username, avatar &amp; frame</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-rewards">
+        <span class="gm-menu-icon gold"><span class="icon">${ICONS.gift}</span></span>
+        <span class="gm-menu-text"><strong>My Rewards</strong><small>Daily streak, spin wheel &amp; bonus ads</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-ach">
+        <span class="gm-menu-icon purple"><span class="icon">${ICONS.star}</span></span>
+        <span class="gm-menu-text"><strong>Achievements</strong><small>${earnedAch.length}/${ACHIEVEMENTS_LIST.length} badges unlocked</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-history">
+        <span class="gm-menu-icon blue"><span class="icon">${ICONS.history}</span></span>
+        <span class="gm-menu-text"><strong>Game History</strong><small>${history.length} recent offline sessions</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-settings">
+        <span class="gm-menu-icon cyan"><span class="icon">${ICONS.gear}</span></span>
+        <span class="gm-menu-text"><strong>Settings</strong><small>Audio, performance, backup &amp; themes</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-support">
+        <span class="gm-menu-icon blue"><span class="icon">${ICONS.help}</span></span>
+        <span class="gm-menu-text"><strong>Support</strong><small>Privacy policy &amp; player help</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-about">
+        <span class="gm-menu-icon purple"><span class="icon">${ICONS.info}</span></span>
+        <span class="gm-menu-text"><strong>About Us</strong><small>${escapeHtml(GAME_NAME)} v${escapeHtml(APP_VERSION)}</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
+      <button type="button" class="gm-menu-row danger" id="gm-me-row-logout">
+        <span class="gm-menu-icon pink"><span class="icon">${ICONS.back}</span></span>
+        <span class="gm-menu-text"><strong>Logout</strong><small>Manage local session &amp; reset options</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
     </div>
 
-    ${favModes.length > 0 ? `
-      <div class="gm-section-head">
-        <span class="gm-section-title">Favorite Games</span>
+    <div class="gm-card" id="gm-me-history-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <div style="font-size:13.5px;font-weight:900;color:#FFFFFF;">Recent History</div>
+        ${history.length > 0 ? `<button type="button" class="gm-section-link" style="min-height:48px;" id="gm-clear-history-btn">Clear</button>` : ''}
       </div>
-      <div class="gm-shelf" style="margin-bottom:8px;">
-        ${favModes.map((m) => `
-          <button type="button" class="gm-shelf-card" style="width:128px;" data-me-open="${escapeHtml(m.id)}">
-            <div class="gm-shelf-thumb-wrap" style="height:80px;">${renderCoverImgTag(m, 'gm-cover-img', getImmediateCoverUrl(m.id))}</div>
-            <div class="gm-shelf-body" style="padding:7px 8px;"><div class="gm-card-title" style="font-size:12px;">${escapeHtml(m.name)}</div></div>
-          </button>
-        `).join('')}
-      </div>
-    ` : ''}
-
-    ${recentModes.length > 0 ? `
-      <div class="gm-section-head">
-        <span class="gm-section-title">Recently Played</span>
-      </div>
-      <div class="gm-shelf" style="margin-bottom:8px;">
-        ${recentModes.slice(0, 6).map((m) => `
-          <button type="button" class="gm-shelf-card" style="width:128px;" data-me-open="${escapeHtml(m.id)}">
-            <div class="gm-shelf-thumb-wrap" style="height:80px;">${renderCoverImgTag(m, 'gm-cover-img', getImmediateCoverUrl(m.id))}</div>
-            <div class="gm-shelf-body" style="padding:7px 8px;"><div class="gm-card-title" style="font-size:12px;">${escapeHtml(m.name)}</div></div>
-          </button>
-        `).join('')}
-      </div>
-    ` : ''}
-
-    <div class="gm-section-head">
-      <span class="gm-section-title">Achievements &amp; Badges (${earnedAch.length}/${ACHIEVEMENTS_LIST.length})</span>
-    </div>
-    <div class="gm-card">
-      <div class="gm-badge-grid">
-        ${ACHIEVEMENTS_LIST.slice(0, 6).map((ach) => {
-          const prog = Math.min(ach.target, storage.getAchievementProgress(ach));
-          const earned = prog >= ach.target;
-          return `
-            <div class="gm-ach-card${earned ? ' earned' : ''}">
-              <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
-                <span class="icon" style="width:15px;height:15px;color:${earned ? '#FFC83D' : '#A5B1C5'};">${earned ? ICONS.medal : ICONS.lock}</span>
-                <span style="font-size:11.5px;font-weight:900;color:#FFFFFF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ach.title)}</span>
-              </div>
-              <div style="font-size:10px;color:#A5B1C5;">${prog}/${ach.target} &bull; ${earned ? 'Unlocked' : 'Locked'}</div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </div>
-
-    <div class="gm-section-head">
-      <span class="gm-section-title">Game History</span>
-      ${history.length > 0 ? `<button type="button" class="gm-section-link" id="gm-clear-history-btn">Clear</button>` : ''}
-    </div>
-    <div class="gm-card">
       ${history.length === 0 ? `
-        <div style="font-size:12px;color:#A5B1C5;text-align:center;padding:8px 0;">Play any game to record your session history offline.</div>
-      ` : history.slice(0, 6).map((h) => {
+        <div style="font-size:12px;color:#DCEBFF;padding:6px 0;">Play any game to track your sessions here.</div>
+      ` : history.slice(0, 5).map((h) => {
         const m = getModeById(h.modeId);
         return `
           <div class="gm-history-row">
             <div style="min-width:0;">
-              <div style="font-size:13px;font-weight:800;color:#FFFFFF;">${escapeHtml(m.name)} <span style="font-size:11px;color:#A5B1C5;">Lv ${h.level}</span></div>
-              <div style="font-size:10.5px;color:#A5B1C5;">${formatRelativeTime(h.playedAt)} &bull; ${formatDuration(h.durationSec)}</div>
+              <div style="font-size:13px;font-weight:800;color:#FFFFFF;">${escapeHtml(m.name)} <span style="font-size:11px;color:#DCEBFF;">Lv ${h.level}</span></div>
+              <div style="font-size:10.5px;color:#DCEBFF;">${formatRelativeTime(h.playedAt)} &bull; ${formatDuration(h.durationSec)}</div>
             </div>
             <span class="gm-badge-pill${h.result === 'win' ? ' gold' : ''}">${h.result === 'win' ? `WIN ${h.stars}*` : h.result.toUpperCase()}</span>
           </div>
@@ -135,40 +125,31 @@ export async function renderMeDashboard(container, ctx) {
       }).join('')}
     </div>
 
-    <div class="gm-section-head">
-      <span class="gm-section-title">Preferences &amp; Optimization</span>
-    </div>
     <div class="gm-card">
+      <div style="font-size:13.5px;font-weight:900;color:#FFFFFF;margin-bottom:6px;">Quick Controls</div>
       <div class="gm-setting-row">
         <div>
           <div style="font-size:13px;font-weight:800;color:#FFFFFF;">Sound Effects</div>
-          <div style="font-size:11px;color:#A5B1C5;">Buttons, hits &amp; win chimes</div>
+          <div style="font-size:11px;color:#DCEBFF;">Buttons, hits &amp; win chimes</div>
         </div>
         <button type="button" class="gm-toggle-btn${s.sound ? ' on' : ''}" data-gm-toggle="sound">${s.sound ? 'ON' : 'OFF'}</button>
       </div>
       <div class="gm-setting-row">
         <div>
           <div style="font-size:13px;font-weight:800;color:#FFFFFF;">Background Music</div>
-          <div style="font-size:11px;color:#A5B1C5;">Dynamic synth arcade soundtrack</div>
+          <div style="font-size:11px;color:#DCEBFF;">Dynamic arcade soundtrack</div>
         </div>
         <button type="button" class="gm-toggle-btn${s.music ? ' on' : ''}" data-gm-toggle="music">${s.music ? 'ON' : 'OFF'}</button>
       </div>
       <div class="gm-setting-row">
         <div>
-          <div style="font-size:13px;font-weight:800;color:#FFFFFF;">Vibration</div>
-          <div style="font-size:11px;color:#A5B1C5;">Tactile haptics on actions</div>
-        </div>
-        <button type="button" class="gm-toggle-btn${s.vibration ? ' on' : ''}" data-gm-toggle="vibration">${s.vibration ? 'ON' : 'OFF'}</button>
-      </div>
-      <div class="gm-setting-row">
-        <div>
           <div style="font-size:13px;font-weight:800;color:#FFFFFF;">Performance Mode</div>
-          <div style="font-size:11px;color:#A5B1C5;">Saves RAM &amp; battery on low-end Android</div>
+          <div style="font-size:11px;color:#DCEBFF;">Lightweight animations for low-end phones</div>
         </div>
         <button type="button" class="gm-toggle-btn${s.performanceMode ? ' on' : ''}" data-gm-toggle="performanceMode">${s.performanceMode ? 'ON' : 'OFF'}</button>
       </div>
       <div style="padding-top:10px;">
-        <div style="font-size:13px;font-weight:800;color:#FFFFFF;">Theme</div>
+        <div style="font-size:12.5px;font-weight:800;color:#FFFFFF;">Blue Theme Style</div>
         <div class="gm-theme-row">
           ${THEME_PRESETS.map((t) => `
             <button type="button" class="gm-theme-btn${(s.theme || 'cyber') === t.id ? ' active' : ''}" data-gm-theme="${t.id}">
@@ -178,54 +159,55 @@ export async function renderMeDashboard(container, ctx) {
           `).join('')}
         </div>
       </div>
-    </div>
-
-    <div class="gm-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-        <div>
-          <div style="font-size:13px;font-weight:800;color:#FFFFFF;">Offline Asset Cache</div>
-          <div style="font-size:11px;color:#A5B1C5;">${cacheStats.assetCount} cached covers (~${cacheStats.approxKb} KB) &bull; ${gameManager.getLoadedCount()} engine(s) loaded</div>
-        </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.18);">
+        <div style="font-size:11px;color:#DCEBFF;">Cache: ${cacheStats.assetCount} covers (~${cacheStats.approxKb} KB) &bull; ${gameManager.getLoadedCount()} loaded</div>
         <button type="button" class="gm-secondary-btn" id="gm-clear-cache-btn" style="padding:0 12px;">
           <span class="icon">${ICONS.trash}</span><span>Clear</span>
         </button>
       </div>
     </div>
 
-    <div class="gm-card">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <div class="gm-about-logo"><img src="img/game-logo.jpg" alt="Game Master Logo" /></div>
-        <div style="min-width:0;flex:1;">
-          <div style="font-size:16px;font-weight:900;color:#FFFFFF;">${escapeHtml(GAME_NAME)}</div>
-          <div style="font-size:11.5px;color:#A5B1C5;">Version ${escapeHtml(APP_VERSION)} &bull; Smart Lazy-Loading Engine</div>
-        </div>
+    <div class="gm-reward-promo-strip bottom">
+      <div class="gm-promo-icon-box"><span class="icon">${ICONS.gift}</span></div>
+      <div style="flex:1;min-width:0;">
+        <div class="gm-promo-title">Watch Rewarded Ad &amp; Get <span>+100 Coins</span></div>
+        <div class="gm-promo-sub">${meAdLeft > 0 ? `${meAdLeft}/4 bonus ads left today` : 'All Me bonus ads claimed today!'}</div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
-        <button type="button" class="gm-secondary-btn" style="flex:1;" id="gm-me-backup-btn">Backup &amp; GitHub</button>
-        <button type="button" class="gm-secondary-btn" style="flex:1;" id="gm-me-privacy-btn">Privacy</button>
-      </div>
+      <button type="button" class="gm-gold-btn" id="gm-me-watch-ad-btn" ${meAdLeft <= 0 || meAdCd > 0 ? 'disabled' : ''}>
+        <span>${meAdCd > 0 ? `${meAdCd}s` : meAdLeft > 0 ? 'Watch' : 'Done'}</span>
+        ${meAdLeft > 0 && meAdCd <= 0 ? `<span class="icon">${ICONS.play}</span>` : ''}
+      </button>
     </div>
   `;
 
-  hydrateCoverImages(container);
-
-  container.querySelector('#gm-me-edit-name')?.addEventListener('click', () => actions.openEditProfile());
-  container.querySelectorAll('[data-me-open]').forEach((el) => {
-    el.addEventListener('click', () => actions.openDetails(el.getAttribute('data-me-open')));
+  container.querySelector('#gm-me-row-profile')?.addEventListener('click', () => actions.openEditProfile());
+  container.querySelector('#gm-me-row-rewards')?.addEventListener('click', () => actions.openScreen('rewards'));
+  container.querySelector('#gm-me-row-ach')?.addEventListener('click', () => actions.openAchievements());
+  container.querySelector('#gm-me-row-history')?.addEventListener('click', () => {
+    document.getElementById('gm-me-history-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
-  container.querySelectorAll('[data-gm-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.getAttribute('data-gm-toggle');
-      actions.onToggleSetting(key);
+  container.querySelector('#gm-me-row-settings')?.addEventListener('click', () => actions.openSettings());
+  container.querySelector('#gm-me-row-support')?.addEventListener('click', () => actions.openPrivacy());
+  container.querySelector('#gm-me-row-about')?.addEventListener('click', () => actions.openAbout());
+  container.querySelector('#gm-me-row-logout')?.addEventListener('click', () => actions.openLogout());
+
+  container.querySelector('#gm-me-watch-ad-btn')?.addEventListener('click', () => {
+    actions.watchRewardedOffer({
+      id: 'me_watch_100',
+      title: 'Profile Bonus Coins',
+      coins: 100,
+      xp: 30,
+      maxDaily: 4,
+      cooldownSec: 30,
     });
+  });
+
+  container.querySelectorAll('[data-gm-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => actions.onToggleSetting(btn.getAttribute('data-gm-toggle')));
   });
   container.querySelectorAll('[data-gm-theme]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      actions.onSelectTheme(btn.getAttribute('data-gm-theme'));
-    });
+    btn.addEventListener('click', () => actions.onSelectTheme(btn.getAttribute('data-gm-theme')));
   });
   container.querySelector('#gm-clear-history-btn')?.addEventListener('click', () => actions.onClearHistory());
   container.querySelector('#gm-clear-cache-btn')?.addEventListener('click', () => actions.onClearCache());
-  container.querySelector('#gm-me-backup-btn')?.addEventListener('click', () => actions.openSettings());
-  container.querySelector('#gm-me-privacy-btn')?.addEventListener('click', () => actions.openPrivacy());
 }
