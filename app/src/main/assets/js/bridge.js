@@ -153,10 +153,17 @@ class BridgeManager {
   }
 
   showBannerOnce() {
-    if (!this.isAdsEnabled() || this.bannerShown) return;
-    this.bannerShown = true;
+    this.setBannerVisible(true);
+  }
+
+  setBannerVisible(show) {
+    if (!this.isAdsEnabled()) return;
+    const shouldShow = Boolean(show);
+    if (this.bannerShown === shouldShow) return;
+    this.bannerShown = shouldShow;
     try {
-      this.bridge.showBanner();
+      if (shouldShow) this.bridge.showBanner();
+      else this.bridge.hideBanner();
     } catch (_err) {
       // Ignore bridge error safely
     }

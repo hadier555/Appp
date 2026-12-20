@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <title>Game Master</title>
+  <title>Cube Master</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="gm-theme.css" />
 </head>
@@ -27,10 +27,10 @@
     <!-- 1. SPLASH SCREEN -->
     <section id="screen-splash" class="screen splash-screen active" aria-label="Splash">
       <div class="splash-emblem-ring" aria-hidden="true">
-        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="Game Master" />
+        <img class="splash-emblem-img" src="img/game-logo.jpg" alt="Cube Master" />
       </div>
-      <h1 class="splash-title">GAME MASTER</h1>
-      <div class="splash-sub">Smart Loading &bull; 14 Games &bull; Cyber Gaming Hub</div>
+      <h1 class="splash-title">CUBE MASTER</h1>
+      <div class="splash-sub">42 World Relics &bull; 14 Hyper Worlds &bull; Arcade Hub</div>
       <div class="splash-progress-wrap" aria-hidden="true">
         <div class="splash-progress-fill"></div>
       </div>
@@ -39,20 +39,19 @@
     <!-- 2. HOME SCREEN -->
     <section id="screen-home" class="screen has-bottom-nav" aria-label="Home">
       <div class="screen-inner">
-        <header class="gm-header">
-          <div class="gm-brand-row">
-            <div class="gm-logo-mark"><img src="img/game-logo.jpg" alt="Game Master logo" /></div>
-            <div style="min-width:0;">
-              <div class="gm-brand-title">GAME MASTER</div>
-              <div class="gm-brand-sub">Next-Gen Gaming Platform</div>
-            </div>
-          </div>
-          <div class="gm-header-actions">
-            <button id="btn-notifications" type="button" class="gm-icon-btn" aria-label="Notifications">
-              <span class="gm-notif-dot" id="notif-dot" style="display:none;"></span>
+        <header class="home-top-bar">
+          <button id="btn-home-profile" type="button" class="home-profile-pill" aria-label="Player Profile">
+            <span class="home-profile-avatar" id="home-avatar-ring"></span>
+            <span class="home-profile-name" id="home-player-name">Champion</span>
+          </button>
+          <div class="home-top-right">
+            <button id="btn-home-gift" type="button" class="home-top-icon-btn gift" aria-label="Daily Rewards">
+              <span class="cm-notif-dot" id="notif-dot" style="display:none;"></span>
             </button>
-            <button id="btn-open-profile" type="button" class="gm-avatar-btn" aria-label="Profile">
-              <span class="gm-avatar-inner" id="home-avatar-initial">G</span>
+            <button id="btn-home-settings" type="button" class="home-top-icon-btn" aria-label="Settings"></button>
+            <button id="btn-home-coins-pill" type="button" class="home-coin-pill-btn" aria-label="Coins and Shop">
+              <span class="icon coin-glyph" id="home-coin-icon"></span>
+              <span id="home-coins">0</span>
             </button>
           </div>
         </header>

@@ -73,6 +73,8 @@ private const val PLACEMENT_BANNER = "Banner"
 private const val PLACEMENT_INTERSTITIAL = "Inter_ad"
 private const val PLACEMENT_REWARDED = "Rewarded_ads"
 private const val BANNER_HEIGHT_DP = 50
+private const val BANNER_GAP_DP = 12
+private const val BANNER_TOTAL_HEIGHT_DP = BANNER_HEIGHT_DP + BANNER_GAP_DP
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -318,7 +320,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   }
 
   fun loadBannerIfNeeded() {
-    if (!unityInitialized || !bannerRequested || bannerLoaded || bannerLoadInFlight) return
+    if (!unityInitialized || bannerLoaded || bannerLoadInFlight) return
     val bv = bannerViewRef ?: return
     bannerLoadInFlight = true
     bv.load()
@@ -333,7 +335,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               bannerLoadInFlight = false
               bannerLoaded = true
               Log.d(UNITY_TAG, "Banner loaded: $PLACEMENT_BANNER")
-              dispatchBannerHeight(if (bannerRequested) BANNER_HEIGHT_DP else 0)
+              dispatchBannerHeight(if (bannerRequested) BANNER_TOTAL_HEIGHT_DP else 0)
             }
           }
 
@@ -366,7 +368,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       object : IUnityAdsInitializationListener {
         override fun onInitializationComplete() {
           mainHandler.post {
-            Log.d(UNITY_TAG, "Unity Ads initialized (Game ID: $UNITY_GAME_ID, test=${BuildConfig.DEBUG})")
+            Log.d(UNITY_TAG, "Unity Ads initialized (Game ID: $UNITY_GAME_ID, test=false)")
             unityInitialized = true
             loadInterstitial()
             loadRewarded()
@@ -386,7 +388,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       UnityAds.initialize(
         activity.applicationContext,
         UNITY_GAME_ID,
-        BuildConfig.DEBUG,
+        false,
         initListener,
       )
     } else {
@@ -415,7 +417,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
         mainHandler.post {
           bannerRequested = true
           if (bannerLoaded) {
-            dispatchBannerHeight(BANNER_HEIGHT_DP)
+            dispatchBannerHeight(BANNER_TOTAL_HEIGHT_DP)
           } else {
             loadBannerIfNeeded()
           }
@@ -555,7 +557,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
 
   val showBannerContainer = bannerRequested && bannerLoaded
 
-  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1D4ED8))) {
+  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF13347D))) {
     AndroidView(
       modifier = Modifier.fillMaxSize().testTag("game_webview"),
       factory = { ctx ->
@@ -565,7 +567,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               ViewGroup.LayoutParams.MATCH_PARENT,
               ViewGroup.LayoutParams.MATCH_PARENT,
             )
-          setBackgroundColor(AndroidColor.parseColor("#1D4ED8"))
+          setBackgroundColor(AndroidColor.parseColor("#13347D"))
           setLayerType(View.LAYER_TYPE_HARDWARE, null)
           overScrollMode = View.OVER_SCROLL_NEVER
           isLongClickable = false
@@ -625,9 +627,9 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 val drawableRes =
                   when (rawPath) {
                     "img/game-logo.jpg", "img/gm-logo.jpg" ->
-                      R.drawable.gm_launcher_icon_1797738720965
+                      R.drawable.cubemaster_logo_1797382803812
                     "img/home-hero.jpg", "img/gm-hero.jpg" ->
-                      R.drawable.img_gm_hero_banner_1797738721718
+                      R.drawable.cubemaster_hero_1797382807869
                     "img/cover-gunblaster.jpg" ->
                       R.drawable.img_cover_gunblaster_1797738721542
                     "img/cover-agario.jpg" ->
@@ -683,7 +685,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.evaluateJavascript(bridgeInjectionScript(), null)
-                dispatchBannerHeight(if (bannerRequested && bannerLoaded) BANNER_HEIGHT_DP else 0)
+                dispatchBannerHeight(if (bannerRequested && bannerLoaded) BANNER_TOTAL_HEIGHT_DP else 0)
               }
             }
 
@@ -699,11 +701,18 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           Modifier.align(Alignment.BottomCenter)
             .fillMaxWidth()
             .navigationBarsPadding()
-            .height(BANNER_HEIGHT_DP.dp)
-            .background(Color(0xFF1E3A8A))
+            .height(BANNER_TOTAL_HEIGHT_DP.dp)
+            .background(Color(0xFF0E255C))
             .testTag("unity_banner_container"),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
       ) {
+        Box(
+          modifier =
+            Modifier.align(Alignment.TopCenter)
+              .fillMaxWidth()
+              .height(1.dp)
+              .background(Color(0x5500D9FF))
+        )
         AndroidView(
           modifier = Modifier.fillMaxWidth().height(BANNER_HEIGHT_DP.dp),
           factory = { ctx ->

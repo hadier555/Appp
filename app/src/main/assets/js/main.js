@@ -227,7 +227,6 @@ class ColorSortManiaApp {
     window.setTimeout(() => {
       if (this.currentScreen === 'splash') {
         this.navigateTo('home');
-        adsBridge.showBannerOnce();
       }
     }, 1200);
   }
@@ -259,10 +258,23 @@ class ColorSortManiaApp {
   }
 
   syncProfilePill() {
+    const prof = storage.getPlayerProfile();
     const initialEl = $('home-avatar-initial');
     if (initialEl) {
-      const prof = storage.getPlayerProfile();
-      initialEl.textContent = (prof.name || 'G').charAt(0).toUpperCase();
+      initialEl.textContent = (prof.name || 'C').charAt(0).toUpperCase();
+    }
+    const nameEl = $('home-player-name');
+    if (nameEl) {
+      nameEl.textContent = prof.name || 'Champion';
+    }
+    const ringEl = $('home-avatar-ring');
+    if (ringEl) {
+      const accent = prof.avatar?.accent || '#00E5FF';
+      const secondary = prof.avatar?.secondary || '#7A5CFF';
+      const frameHex = prof.frame?.accent || '#00E5FF';
+      ringEl.style.background = `linear-gradient(135deg, ${accent}, ${secondary})`;
+      ringEl.style.boxShadow = `0 0 0 2px ${frameHex}, 0 0 12px ${frameHex}88`;
+      ringEl.innerHTML = `<span class="icon">${this.getAvatarSvg(prof.avatar?.emblem)}</span>`;
     }
   }
 
@@ -271,6 +283,8 @@ class ColorSortManiaApp {
       const el = $(id);
       if (el) el.innerHTML = html;
     };
+    setHtml('btn-home-gift', `<span class="icon">${ICONS.gift}</span><span class="cm-notif-dot" id="notif-dot" style="display:none;"></span>`);
+    setHtml('btn-home-settings', `<span class="icon">${ICONS.gear}</span>`);
     setHtml('btn-notifications', `<span class="icon">${ICONS.bell}</span><span class="gm-notif-dot" id="notif-dot" style="display:none;"></span>`);
     setHtml('btn-details-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-rewards-back', `<span class="icon">${ICONS.back}</span>`);
@@ -341,6 +355,18 @@ class ColorSortManiaApp {
       if (typeof this.lastLoadRetryFn === 'function') this.lastLoadRetryFn();
     });
 
+    $('btn-home-profile')?.addEventListener('click', () => {
+      audio.playTap();
+      this.openProfileModal('profile');
+    });
+    $('btn-home-gift')?.addEventListener('click', () => {
+      audio.playTap();
+      this.openDailyModal();
+    });
+    $('btn-home-settings')?.addEventListener('click', () => {
+      audio.playTap();
+      this.openSettingsModal();
+    });
     $('btn-open-profile')?.addEventListener('click', () => {
       audio.playTap();
       this.navigateTo('me');
@@ -653,6 +679,10 @@ class ColorSortManiaApp {
       });
     }
 
+    // Show banner only in the quiet bottom area of Levels & Skins (never on Home, Games, Me, or active gameplay)
+    const bannerScreens = screenName === 'levels' || screenName === 'skins';
+    adsBridge.setBannerVisible(bannerScreens);
+
     if (screenName === 'home') {
       this.renderHome();
     } else if (screenName === 'games') {
@@ -845,6 +875,32 @@ class ColorSortManiaApp {
         openArtifacts: () => {
           audio.playTap();
           this.openArtifactsModal('all');
+        },
+        openRoad: () => {
+          audio.playTap();
+          this.openTrophyRoadModal('road');
+        },
+        openDaily: () => {
+          audio.playTap();
+          this.openDailyModal();
+        },
+        openSpin: () => {
+          audio.playTap();
+          this.openSpinModal();
+        },
+        openQuests: () => {
+          audio.playTap();
+          this.openQuestsModal('daily');
+        },
+        openLevels: (modeId) => {
+          const mode = getModeById(modeId);
+          if (mode) this.openModeWorld(mode);
+        },
+        registerPreviewCanvases: (items) => {
+          this.previewCanvases = items;
+          for (const item of items) {
+            renderMiniPreview(item.canvas, item.modeId, item.skinId, this.totalTimeSec || 0);
+          }
         },
         openScreen: (screenName) => {
           audio.playTap();
@@ -8605,8 +8661,8 @@ class ColorSortManiaApp {
     this.totalTimeSec += dt;
 
     try {
-      // Animate visible mini previews on Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
-      if (this.currentScreen === 'skins' && this.previewCanvases.length > 0) {
+      // Animate visible mini previews on Home & Skin Picker at smooth ~20Hz to lock gameplay at 60 FPS
+      if ((this.currentScreen === 'skins' || this.currentScreen === 'home') && this.previewCanvases.length > 0) {
         this.previewAccum += dt > 0 ? dt : 0.016;
         if (this.previewAccum >= 0.05) {
           this.previewAccum = 0;

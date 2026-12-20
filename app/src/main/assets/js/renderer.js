@@ -4800,9 +4800,9 @@ export class GameRenderer {
       targetCtx.closePath();
     };
 
-    // 1. Cached Full-Screen Vibrant Blue-Purple Tactical Ocean + Radar + Extruded Territories
+    // 1. Cached Full-Screen Smooth Blue Tactical Ocean + Bathymetric Radar + Extruded Territories
     const ownersSig = state.states.map((s) => `${s.owner}:${s.fortLevel || 0}`).join(',');
-    const swCacheKey = `sw_v4|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
+    const swCacheKey = `sw_v5|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
     if (this.boardCacheKey !== swCacheKey) {
       this.boardCacheKey = swCacheKey;
       const bc = this.boardCacheCanvas;
@@ -4812,19 +4812,19 @@ export class GameRenderer {
       bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       bctx.save();
-      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.42, 18, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.88);
+      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.44, 18, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.88);
       if (isRoyal) {
-        seaGrad.addColorStop(0, '#818CF8');
-        seaGrad.addColorStop(0.54, '#6D28D9');
-        seaGrad.addColorStop(1, '#4C1D95');
+        seaGrad.addColorStop(0, '#26449E');
+        seaGrad.addColorStop(0.55, '#1B337A');
+        seaGrad.addColorStop(1, '#12245C');
       } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#E879F9');
-        seaGrad.addColorStop(0.54, '#7E22CE');
-        seaGrad.addColorStop(1, '#581C87');
+        seaGrad.addColorStop(0, '#303985');
+        seaGrad.addColorStop(0.55, '#1F2A6B');
+        seaGrad.addColorStop(1, '#131C4D');
       } else {
-        seaGrad.addColorStop(0, '#38BDF8');
-        seaGrad.addColorStop(0.50, '#2563EB');
-        seaGrad.addColorStop(1, '#4F46E5');
+        seaGrad.addColorStop(0, '#205EB5');
+        seaGrad.addColorStop(0.52, '#17458E');
+        seaGrad.addColorStop(1, '#102F69');
       }
       bctx.fillStyle = seaGrad;
       bctx.fillRect(0, 0, m.w, m.h);
@@ -4834,10 +4834,10 @@ export class GameRenderer {
       const panShiftX = (-panX * m.w * zoom) % gridStep;
       const panShiftY = (-panY * m.h * zoom) % gridStep;
       bctx.strokeStyle = isRoyal
-        ? 'rgba(255, 255, 255, 0.14)'
+        ? 'rgba(192, 132, 252, 0.11)'
         : isCrimson
-        ? 'rgba(255, 255, 255, 0.15)'
-        : 'rgba(255, 255, 255, 0.16)';
+        ? 'rgba(244, 63, 94, 0.11)'
+        : 'rgba(0, 217, 255, 0.10)';
       bctx.lineWidth = 1;
       for (let gx = panShiftX; gx < m.w; gx += gridStep) {
         bctx.beginPath();
@@ -4857,11 +4857,11 @@ export class GameRenderer {
       const radY = m.h * 0.5 - panY * m.h * zoom;
       bctx.save();
       bctx.strokeStyle = isRoyal
-        ? 'rgba(233, 213, 255, 0.24)'
+        ? 'rgba(192, 132, 252, 0.14)'
         : isCrimson
-        ? 'rgba(250, 232, 255, 0.24)'
-        : 'rgba(224, 242, 254, 0.24)';
-      bctx.lineWidth = 1.2;
+        ? 'rgba(244, 63, 94, 0.13)'
+        : 'rgba(0, 217, 255, 0.12)';
+      bctx.lineWidth = 1.1;
       for (let rr = 0.18; rr <= 0.62; rr += 0.14) {
         bctx.beginPath();
         bctx.arc(radX, radY, Math.min(m.w, m.h) * rr * zoom, 0, Math.PI * 2);
@@ -4872,8 +4872,8 @@ export class GameRenderer {
       // Glowing supply-lane links between neighboring territories
       bctx.save();
       bctx.setLineDash([4, 7]);
-      bctx.lineWidth = 1.8;
-      bctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      bctx.lineWidth = 1.6;
+      bctx.strokeStyle = 'rgba(148, 197, 255, 0.28)';
       for (const s of state.states) {
         const ax = m.w * 0.5 + (s.cx - 0.5 - panX) * m.w * zoom;
         const ay = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
@@ -4897,16 +4897,16 @@ export class GameRenderer {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
 
-        // Soft sunlit seabed shadow
+        // Soft seabed shadow
         tracePoly(bctx, s.poly, 0, extrudeY + 6, 0, 0);
-        bctx.fillStyle = 'rgba(30, 27, 75, 0.34)';
+        bctx.fillStyle = 'rgba(6, 18, 46, 0.45)';
         bctx.fill();
 
         // Faction-tinted coastal aura
         tracePoly(bctx, s.poly, 0, extrudeY * 0.4, 0, 0);
         bctx.lineJoin = 'round';
         bctx.lineWidth = 8 * Math.min(1.25, Math.sqrt(zoom));
-        bctx.strokeStyle = s.owner === 0 ? 'rgba(255, 255, 255, 0.24)' : (fac.glow || 'rgba(103,232,249,0.42)');
+        bctx.strokeStyle = s.owner === 0 ? 'rgba(91, 127, 168, 0.18)' : (fac.glow || 'rgba(0,217,255,0.28)');
         bctx.stroke();
 
         // Extruded 3D metallic cliff side
@@ -4915,7 +4915,7 @@ export class GameRenderer {
         bctx.fill();
         bctx.lineWidth = 1.6;
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+        bctx.strokeStyle = 'rgba(10, 26, 62, 0.65)';
         bctx.stroke();
       }
 
@@ -5216,9 +5216,9 @@ export class GameRenderer {
           else ctx.lineTo(hx, hy);
         }
         ctx.closePath();
-        ctx.fillStyle = 'rgba(30, 58, 138, 0.80)';
+        ctx.fillStyle = 'rgba(16, 43, 105, 0.80)';
         ctx.fill();
-        ctx.strokeStyle = state.config?.enemyTierColor || '#FDE047';
+        ctx.strokeStyle = state.config?.enemyTierColor || '#FFC83D';
         ctx.lineWidth = 2.0;
         ctx.stroke();
         ctx.restore();
@@ -5227,12 +5227,12 @@ export class GameRenderer {
       // 3D Bastion Base Ring
       ctx.beginPath();
       ctx.arc(0, 3, r + 2.4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(30, 27, 75, 0.34)';
+      ctx.fillStyle = 'rgba(6, 18, 46, 0.45)';
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(0, 0, r + 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#1E3A8A';
+      ctx.fillStyle = '#0F2A63';
       ctx.fill();
 
       // Badge 3D sphere
@@ -6509,8 +6509,8 @@ export class GameRenderer {
     ctx.translate(shakeOx, shakeOy);
     roundedRectPath(ctx, m.x, m.y, m.w, m.h, 22);
     const rangeGrad = ctx.createLinearGradient(m.x, m.y, m.x + m.w, m.y + m.h);
-    rangeGrad.addColorStop(0, skin.bgTop || '#1D4ED8');
-    rangeGrad.addColorStop(1, skin.bgBottom || '#6D28D9');
+    rangeGrad.addColorStop(0, skin.bgTop || '#13347D');
+    rangeGrad.addColorStop(1, skin.bgBottom || '#1E52A8');
     ctx.fillStyle = rangeGrad;
     ctx.fill();
     ctx.lineWidth = 2;
@@ -7578,8 +7578,8 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
 
   // Rich metallic-studio radial + linear backdrop
   const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-  bgGrad.addColorStop(0, skin.bgTop || '#2563EB');
-  bgGrad.addColorStop(1, skin.bgBottom || '#6D28D9');
+  bgGrad.addColorStop(0, skin.bgTop || '#13347D');
+  bgGrad.addColorStop(1, skin.bgBottom || '#1E52A8');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 

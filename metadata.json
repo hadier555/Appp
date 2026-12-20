@@ -1,6 +1,6 @@
 {
-  "name": "Game Master",
-  "description": "Game Master - Futuristic multi-game platform with lazy loading, 14 arcade & puzzle games, daily challenges, achievements, favorites, and offline caching.",
+  "name": "Cube Master",
+  "description": "Cube Master - Glowing blue multi-game arcade hub with 14 games, live world previews, relics, upgrades, and daily rewards.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

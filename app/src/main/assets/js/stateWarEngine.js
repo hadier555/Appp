@@ -1,12 +1,12 @@
 // Procedural Voronoi World Map & Tactical AI Engine for State War (State.io)
 
 export const STATE_FACTIONS = [
-  { id: 0, name: 'Neutral', hex: '#94A3B8', light: '#E2E8F0', dark: '#475569', border: '#F1F5F9', text: '#0F172A', glow: 'rgba(241,245,249,0.40)' },
-  { id: 1, name: 'You', hex: '#0EA5E9', light: '#BAE6FD', dark: '#0369A1', border: '#FFFFFF', text: '#FFFFFF', glow: 'rgba(186,230,253,0.62)' },
-  { id: 2, name: 'Ruby', hex: '#F43F5E', light: '#FECDD3', dark: '#9F1239', border: '#FFE4E6', text: '#FFFFFF', glow: 'rgba(251,113,133,0.52)' },
-  { id: 3, name: 'Amber', hex: '#F59E0B', light: '#FEF08A', dark: '#92400E', border: '#FEF9C3', text: '#1C0D00', glow: 'rgba(253,224,71,0.50)' },
-  { id: 4, name: 'Emerald', hex: '#10B981', light: '#A7F3D0', dark: '#047857', border: '#D1FAE5', text: '#022C22', glow: 'rgba(110,231,183,0.50)' },
-  { id: 5, name: 'Violet', hex: '#C026D3', light: '#F5D0FE', dark: '#701A75', border: '#FAE8FF', text: '#FFFFFF', glow: 'rgba(232,121,249,0.55)' },
+  { id: 0, name: 'Neutral', hex: '#4B5E78', light: '#8EA3C0', dark: '#232F42', border: '#9DB2CF', text: '#F1F5F9', glow: 'rgba(142,163,192,0.32)' },
+  { id: 1, name: 'You', hex: '#168BFF', light: '#66E3FF', dark: '#0B3E8C', border: '#00D9FF', text: '#FFFFFF', glow: 'rgba(0,217,255,0.48)' },
+  { id: 2, name: 'Ruby', hex: '#F43F5E', light: '#FF99B0', dark: '#881337', border: '#FF6B8A', text: '#FFFFFF', glow: 'rgba(244,63,94,0.45)' },
+  { id: 3, name: 'Amber', hex: '#F59E0B', light: '#FDE68A', dark: '#78350F', border: '#FCD34D', text: '#1C0D00', glow: 'rgba(245,158,11,0.42)' },
+  { id: 4, name: 'Emerald', hex: '#10B981', light: '#6EE7B7', dark: '#065F46', border: '#34D399', text: '#03251B', glow: 'rgba(16,185,129,0.42)' },
+  { id: 5, name: 'Violet', hex: '#9747FF', light: '#D8B4FE', dark: '#4C1D95', border: '#C084FC', text: '#FFFFFF', glow: 'rgba(151,71,255,0.45)' },
 ];
 
 export function getEnemyTier(level) {

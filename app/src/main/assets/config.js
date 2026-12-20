@@ -459,9 +459,9 @@ export const GAME_CATEGORIES = [
 ];
 
 export const THEME_PRESETS = [
-  { id: 'cyber', name: 'Royal Blue', desc: 'Smooth electric blue & purple (Default)', bg: '#2563EB', accent: '#38BDF8', secondary: '#A855F7' },
-  { id: 'midnight', name: 'Ocean Cyan', desc: 'Bright aqua sky & sapphire blue', bg: '#0284C7', accent: '#38BDF8', secondary: '#60A5FA' },
-  { id: 'pulse', name: 'Smooth Purple', desc: 'Vibrant violet & golden glow', bg: '#6D28D9', accent: '#C084FC', secondary: '#FDE047' },
+  { id: 'cyber', name: 'Royal Blue', desc: 'Original design in smooth blue (Default)', bg: '#13347D', accent: '#168BFF', secondary: '#00D9FF' },
+  { id: 'midnight', name: 'Ocean Blue', desc: 'Crisp ocean blue & cyan edge', bg: '#0D3D7A', accent: '#00D9FF', secondary: '#168BFF' },
+  { id: 'pulse', name: 'Deep Azure', desc: 'Rich cobalt blue & gold accent', bg: '#1B368A', accent: '#9747FF', secondary: '#FFC83D' },
 ];
 
 export const COIN_OFFERS = [
@@ -537,8 +537,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00F5E9',
-        bgTop: '#2563EB',
-        bgBottom: '#6D28D9',
+        bgTop: '#13347D',
+        bgBottom: '#1F4FA8',
         isLight: false,
       },
       {
@@ -609,8 +609,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00FF9D',
-        bgTop: '#0284C7',
-        bgBottom: '#4F46E5',
+        bgTop: '#0F3B7D',
+        bgBottom: '#1C5EB3',
         isLight: false,
       },
       {
@@ -681,8 +681,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#D438FF',
-        bgTop: '#4F46E5',
-        bgBottom: '#7E22CE',
+        bgTop: '#14327A',
+        bgBottom: '#254AA6',
         isLight: false,
       },
       {
@@ -753,8 +753,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#FF2EA6',
-        bgTop: '#3B82F6',
-        bgBottom: '#7C3AED',
+        bgTop: '#143682',
+        bgBottom: '#2052B2',
         isLight: false,
       },
       {
@@ -827,8 +827,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00CCFF',
-        bgTop: '#1D4ED8',
-        bgBottom: '#4338CA',
+        bgTop: '#123173',
+        bgBottom: '#1E4BA3',
         isLight: false,
       },
       {
@@ -901,8 +901,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#FF2EA6',
-        bgTop: '#6366F1',
-        bgBottom: '#9333EA',
+        bgTop: '#183C8E',
+        bgBottom: '#2856BA',
         isLight: false,
       },
       {
@@ -975,8 +975,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00CCFF',
-        bgTop: '#2563EB',
-        bgBottom: '#5B21B6',
+        bgTop: '#12337A',
+        bgBottom: '#1E4CA8',
         isLight: false,
       },
       {
@@ -1085,8 +1085,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00F5E9',
-        bgTop: '#0EA5E9',
-        bgBottom: '#4338CA',
+        bgTop: '#0F3D82',
+        bgBottom: '#1E5BB2',
         isLight: false,
       },
       {
@@ -1159,8 +1159,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#FF2EA6',
-        bgTop: '#3B82F6',
-        bgBottom: '#6D28D9',
+        bgTop: '#14357D',
+        bgBottom: '#2050AE',
         isLight: false,
       },
       {
@@ -1233,8 +1233,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00FF9D',
-        bgTop: '#2563EB',
-        bgBottom: '#7C3AED',
+        bgTop: '#13347D',
+        bgBottom: '#1F4EA8',
         isLight: false,
       },
       {
@@ -1307,8 +1307,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00CCFF',
-        bgTop: '#2563EB',
-        bgBottom: '#4F46E5',
+        bgTop: '#102F69',
+        bgBottom: '#205EB5',
         isLight: false,
       },
       {
@@ -1381,8 +1381,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00FF9D',
-        bgTop: '#0284C7',
-        bgBottom: '#4338CA',
+        bgTop: '#0D3670',
+        bgBottom: '#19549E',
         isLight: false,
       },
       {
@@ -1466,8 +1466,8 @@ export const GAME_MODES = [
         shellType: 'brass',
         bulletColor: '#38BDF8',
         accent: '#FFD426',
-        bgTop: '#1D4ED8',
-        bgBottom: '#6D28D9',
+        bgTop: '#103475',
+        bgBottom: '#1E56AD',
         isLight: false,
       },
       {
@@ -1860,8 +1860,8 @@ export const GAME_MODES = [
         price: 0,
         tier: 'STARTER',
         accent: '#00F5E9',
-        bgTop: '#2563EB',
-        bgBottom: '#7E22CE',
+        bgTop: '#13347D',
+        bgBottom: '#2150AB',
         isLight: false,
       },
       {

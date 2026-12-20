@@ -1,89 +1,73 @@
 /* =========================================================
-   GAME MASTER v3.0 — VIBRANT BLUE & PURPLE GAMING DESIGN
+   GAME MASTER v2.0 — ORIGINAL SLEEK DESIGN (SMOOTH BLUE)
    Palette:
-     BG: #2563EB -> #6D28D9 | Secondary: #3B49C8 | Card: #334AC2
-     Blue: #38BDF8 | Purple: #A855F7 | Cyan: #67E8F9
-     Gold: #FDE047 | Text: #FFFFFF | Muted: #E0E7FF
+     BG: #13347D | Secondary: #184094 | Card: #1F4BA6
+     Blue: #168BFF | Purple: #9747FF | Cyan: #00D9FF
+     Gold: #FFC83D | Text: #FFFFFF | Muted: #C6D8FA
    ========================================================= */
 
 :root {
-  --gm-bg: #2563EB;
-  --gm-bg-2: #4338CA;
-  --gm-bg-3: #6D28D9;
-  --gm-card: #334AC2;
-  --gm-card-elev: #4356D1;
-  --gm-blue: #38BDF8;
-  --gm-purple: #A855F7;
-  --gm-cyan: #67E8F9;
-  --gm-gold: #FDE047;
+  --gm-bg: #13347D;
+  --gm-bg-2: #184094;
+  --gm-card: #1F4BA6;
+  --gm-card-elev: #2758BD;
+  --gm-blue: #168BFF;
+  --gm-purple: #9747FF;
+  --gm-cyan: #00D9FF;
+  --gm-gold: #FFC83D;
   --gm-text: #FFFFFF;
-  --gm-muted: #E0E7FF;
-  --gm-border: rgba(255, 255, 255, 0.28);
-  --gm-border-soft: rgba(255, 255, 255, 0.20);
-  --gm-glow: 0 10px 24px rgba(30, 27, 75, 0.28);
+  --gm-muted: #C6D8FA;
+  --gm-border: rgba(0, 217, 255, 0.28);
+  --gm-border-soft: rgba(255, 255, 255, 0.14);
+  --gm-glow: 0 10px 26px rgba(10, 26, 68, 0.42);
   --gm-nav-h: 68px;
-  --navy-top: #2563EB;
-  --navy-mid: #4338CA;
-  --navy-bot: #6D28D9;
-  --card-surface: rgba(51, 74, 194, 0.94);
-  --card-bg: rgba(51, 74, 194, 0.94);
-  --card-bg-strong: rgba(46, 61, 173, 0.98);
-  --card-border: rgba(255, 255, 255, 0.28);
-  --accent: #A855F7;
-  --aurora: #67E8F9;
-  --electric-blue: #38BDF8;
-  --gold-top: #FDE047;
-  --text-main: #FFFFFF;
-  --text-muted: #E0E7FF;
-  --secondary-bg: rgba(51, 74, 194, 0.96);
+  --navy-top: var(--gm-bg);
+  --navy-mid: var(--gm-bg-2);
+  --navy-bot: #102B69;
+  --card-surface: rgba(31, 75, 166, 0.92);
+  --card-bg: rgba(31, 75, 166, 0.92);
+  --card-bg-strong: rgba(24, 64, 148, 0.96);
+  --card-border: rgba(0, 217, 255, 0.28);
+  --accent: var(--gm-purple);
+  --aurora: var(--gm-cyan);
+  --electric-blue: var(--gm-blue);
+  --gold-top: var(--gm-gold);
+  --text-main: var(--gm-text);
+  --text-muted: var(--gm-muted);
+  --secondary-bg: rgba(31, 75, 166, 0.94);
 }
 
 body.theme-midnight {
-  --gm-bg: #0284C7;
-  --gm-bg-2: #0369A1;
-  --gm-bg-3: #2563EB;
-  --gm-card: #1D68C4;
-  --gm-card-elev: #2578DC;
-  --gm-blue: #38BDF8;
-  --gm-purple: #60A5FA;
-  --gm-cyan: #7DD3FC;
-  --gm-border: rgba(186, 230, 253, 0.36);
-  --navy-top: #0284C7;
-  --navy-mid: #0369A1;
-  --navy-bot: #2563EB;
-  --card-surface: rgba(29, 104, 196, 0.94);
-  --card-bg: rgba(29, 104, 196, 0.94);
-  --card-bg-strong: rgba(22, 86, 170, 0.98);
+  --gm-bg: #0D3D7A;
+  --gm-bg-2: #124C94;
+  --gm-card: #195DAD;
+  --gm-card-elev: #226EC4;
+  --gm-blue: #00D9FF;
+  --gm-purple: #168BFF;
+  --gm-cyan: #2EE59D;
+  --gm-border: rgba(0, 217, 255, 0.30);
 }
 
 body.theme-pulse {
-  --gm-bg: #6D28D9;
-  --gm-bg-2: #7E22CE;
-  --gm-bg-3: #4F46E5;
-  --gm-card: #6B34C7;
-  --gm-card-elev: #7C45D9;
-  --gm-blue: #C084FC;
-  --gm-purple: #E879F9;
-  --gm-cyan: #FDE047;
-  --gm-border: rgba(240, 171, 252, 0.36);
-  --navy-top: #6D28D9;
-  --navy-mid: #7E22CE;
-  --navy-bot: #4F46E5;
-  --card-surface: rgba(107, 52, 199, 0.94);
-  --card-bg: rgba(107, 52, 199, 0.94);
-  --card-bg-strong: rgba(88, 28, 175, 0.98);
-}
-
-html, body {
-  background: linear-gradient(165deg, var(--gm-bg) 0%, var(--gm-bg-2) 52%, var(--gm-bg-3) 100%) !important;
-  color: #FFFFFF;
+  --gm-bg: #1B368A;
+  --gm-bg-2: #2440A1;
+  --gm-card: #2B49B5;
+  --gm-card-elev: #3556CC;
+  --gm-blue: #9747FF;
+  --gm-purple: #FF43B8;
+  --gm-cyan: #FFC83D;
+  --gm-border: rgba(151, 71, 255, 0.34);
 }
 
 #app {
-  background: linear-gradient(165deg, var(--gm-bg) 0%, var(--gm-bg-2) 52%, var(--gm-bg-3) 100%) !important;
+  background:
+    radial-gradient(circle at 82% 8%, rgba(0, 229, 255, 0.24) 0%, transparent 42%),
+    radial-gradient(circle at 14% 20%, rgba(22, 139, 255, 0.28) 0%, transparent 44%),
+    radial-gradient(circle at 50% 92%, rgba(122, 92, 255, 0.22) 0%, transparent 48%),
+    linear-gradient(175deg, var(--gm-bg) 0%, var(--gm-bg-2) 55%, #112F73 100%);
 }
 
-/* Keep background subtle & lightweight to prevent WebView scroll artifacts */
+/* Keep particles lightweight so Android WebView scrolling stays smooth */
 .bg-blobs { display: none; }
 .bg-particles { display: none; }
 
@@ -113,7 +97,7 @@ body.performance-mode .splash-emblem-ring {
 
 /* Screen Shell & Padding for Fixed 3-Tab Bottom Nav */
 .screen.has-bottom-nav {
-  background: linear-gradient(165deg, var(--gm-bg) 0%, var(--gm-bg-2) 52%, var(--gm-bg-3) 100%);
+  background: transparent;
   padding-top: max(8px, env(safe-area-inset-top));
   padding-left: 0;
   padding-right: 0;
@@ -133,34 +117,21 @@ body.performance-mode .splash-emblem-ring {
   box-sizing: border-box;
 }
 
-/* Secondary & modal surfaces shifted smoothly to blue-purple */
-.screen {
-  background: linear-gradient(165deg, var(--gm-bg) 0%, var(--gm-bg-2) 52%, var(--gm-bg-3) 100%);
-}
-.modal-card,
-.modal-panel,
-.overlay-card,
-.sheet-card {
-  background: linear-gradient(160deg, var(--gm-card-elev) 0%, var(--gm-bg-2) 100%) !important;
-  border-color: var(--gm-border) !important;
-  color: #FFFFFF !important;
-}
-
 /* 1. SPLASH SCREEN */
 .splash-screen {
-  background: linear-gradient(160deg, #38BDF8 0%, #2563EB 44%, #6D28D9 100%) !important;
+  background: radial-gradient(circle at 50% 34%, rgba(22, 139, 255, 0.34) 0%, rgba(0, 217, 255, 0.14) 30%, #13347D 72%);
 }
 .splash-emblem-ring {
   width: 128px;
   height: 128px;
   border-radius: 32px;
-  padding: 4px;
-  background: linear-gradient(135deg, #FFFFFF 0%, #67E8F9 45%, #E879F9 100%);
-  box-shadow: 0 12px 34px rgba(30, 58, 138, 0.38);
+  padding: 3px;
+  background: linear-gradient(135deg, var(--gm-cyan) 0%, var(--gm-blue) 45%, var(--gm-purple) 100%);
+  box-shadow: 0 0 32px rgba(22, 139, 255, 0.42), 0 0 56px rgba(0, 217, 255, 0.24);
   animation: gmLogoReveal 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .splash-emblem-img {
-  border-radius: 28px;
+  border-radius: 29px;
 }
 @keyframes gmLogoReveal {
   0% { opacity: 0; transform: scale(0.76) translateY(14px); }
@@ -170,14 +141,14 @@ body.performance-mode .splash-emblem-ring {
   font-size: clamp(32px, 8.5vw, 44px);
   font-weight: 900;
   letter-spacing: 1px;
-  background: linear-gradient(135deg, #FFFFFF 30%, #E0F2FE 70%, #FDE047 100%);
+  background: linear-gradient(135deg, #FFFFFF 12%, var(--gm-cyan) 54%, #B4D7FF 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   margin: 14px 0 6px;
 }
 .splash-sub {
-  color: #EEF2FF;
+  color: var(--gm-muted);
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -185,16 +156,16 @@ body.performance-mode .splash-emblem-ring {
 .splash-progress-wrap {
   margin-top: 22px;
   width: min(210px, 64vw);
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
 .splash-progress-fill {
   height: 100%;
   width: 0%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #FFFFFF, #67E8F9, #FDE047);
+  background: linear-gradient(90deg, var(--gm-blue), var(--gm-cyan), var(--gm-purple));
   animation: gmSplashFill 1.25s ease-out forwards;
 }
 @keyframes gmSplashFill {
@@ -214,7 +185,7 @@ body.performance-mode .splash-emblem-ring {
   position: relative;
   z-index: 5;
   background: var(--gm-bg);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.20);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 .gm-brand-row {
   display: flex;
@@ -227,7 +198,7 @@ body.performance-mode .splash-emblem-ring {
   height: 40px;
   border-radius: 12px;
   overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.60);
+  border: 1.5px solid rgba(0, 217, 255, 0.48);
   background: var(--gm-bg-2);
   flex-shrink: 0;
 }
@@ -241,7 +212,7 @@ body.performance-mode .splash-emblem-ring {
   font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.4px;
-  color: #FFFFFF;
+  color: var(--gm-text);
   line-height: 1.1;
 }
 .gm-brand-sub {
@@ -264,8 +235,8 @@ body.performance-mode .splash-emblem-ring {
   height: 48px;
   border-radius: 14px;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
-  color: #FFFFFF;
+  border: 1px solid var(--gm-border-soft);
+  color: var(--gm-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -280,7 +251,7 @@ body.performance-mode .splash-emblem-ring {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #FDE047;
+  background: #FF3B5C;
   border: 2px solid var(--gm-card);
 }
 .gm-avatar-btn {
@@ -288,7 +259,7 @@ body.performance-mode .splash-emblem-ring {
   height: 48px;
   border-radius: 14px;
   padding: 2px;
-  background: linear-gradient(135deg, #67E8F9, #E879F9);
+  background: linear-gradient(135deg, var(--gm-blue), var(--gm-purple));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -301,7 +272,7 @@ body.performance-mode .splash-emblem-ring {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #FFFFFF;
+  color: var(--gm-cyan);
   font-size: 16px;
   font-weight: 900;
 }
@@ -331,7 +302,7 @@ body.performance-mode .splash-emblem-ring {
 .gm-section-title {
   font-size: 14px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: var(--gm-text);
   letter-spacing: 0.25px;
   display: inline-flex;
   align-items: center;
@@ -342,7 +313,7 @@ body.performance-mode .splash-emblem-ring {
   padding: 0 8px;
   font-size: 12px;
   font-weight: 800;
-  color: var(--gm-gold);
+  color: var(--gm-cyan);
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -353,12 +324,12 @@ body.performance-mode .splash-emblem-ring {
   position: relative;
   width: 100%;
   box-sizing: border-box;
-  border-radius: 22px;
+  border-radius: 20px;
   overflow: hidden;
   min-height: 152px;
   background: var(--gm-card);
-  border: 1.5px solid var(--gm-border);
-  box-shadow: var(--gm-glow);
+  border: 1px solid var(--gm-border);
+  box-shadow: 0 8px 20px rgba(10, 26, 68, 0.34);
   display: flex;
   align-items: flex-end;
   padding: 14px;
@@ -374,7 +345,7 @@ body.performance-mode .splash-emblem-ring {
 .gm-home-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(98deg, rgba(37, 99, 235, 0.90) 0%, rgba(91, 33, 182, 0.68) 56%, rgba(109, 40, 217, 0.24) 100%);
+  background: linear-gradient(98deg, rgba(16, 43, 105, 0.92) 0%, rgba(19, 52, 125, 0.68) 54%, rgba(19, 52, 125, 0.22) 100%);
 }
 .gm-home-hero-content {
   position: relative;
@@ -391,32 +362,32 @@ body.performance-mode .splash-emblem-ring {
   letter-spacing: 0.8px;
   padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(56, 189, 248, 0.30);
-  border: 1px solid rgba(186, 230, 253, 0.65);
-  color: #FFFFFF;
+  background: rgba(22, 139, 255, 0.26);
+  border: 1px solid rgba(0, 217, 255, 0.48);
+  color: var(--gm-cyan);
 }
 .gm-badge-pill.gold {
-  background: rgba(253, 224, 71, 0.24);
-  border-color: rgba(253, 224, 71, 0.72);
+  background: rgba(255, 200, 61, 0.18);
+  border-color: rgba(255, 200, 61, 0.48);
   color: var(--gm-gold);
 }
 .gm-hero-heading {
   font-size: 20px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: var(--gm-text);
   line-height: 1.15;
   margin: 0;
 }
 .gm-hero-desc {
   font-size: 12px;
-  color: #EEF2FF;
+  color: var(--gm-muted);
   line-height: 1.35;
 }
 .gm-primary-btn {
   min-height: 48px;
   padding: 10px 18px;
   border-radius: 15px;
-  background: linear-gradient(135deg, #38BDF8 0%, #8B5CF6 100%);
+  background: linear-gradient(135deg, var(--gm-blue) 0%, var(--gm-purple) 100%);
   color: #FFFFFF;
   font-size: 13.5px;
   font-weight: 900;
@@ -424,8 +395,7 @@ body.performance-mode .splash-emblem-ring {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow: 0 6px 16px rgba(30, 58, 138, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   transition: transform 110ms ease, filter 120ms ease;
 }
 .gm-primary-btn:active { transform: scale(0.97); }
@@ -435,14 +405,14 @@ body.performance-mode .splash-emblem-ring {
   padding: 10px 16px;
   border-radius: 15px;
   background: var(--gm-card-elev);
-  color: #FFFFFF;
+  color: var(--gm-text);
   font-size: 13px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
 }
 .gm-secondary-btn:active { transform: scale(0.97); }
 .gm-secondary-btn .icon { width: 17px; height: 17px; }
@@ -455,14 +425,14 @@ body.performance-mode .splash-emblem-ring {
   gap: 10px;
   padding: 10px 13px;
   margin-bottom: 12px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
 }
 .gm-welcome-name {
   font-size: 14px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: var(--gm-text);
 }
 .gm-welcome-sub {
   font-size: 11px;
@@ -472,9 +442,9 @@ body.performance-mode .splash-emblem-ring {
   min-height: 48px;
   padding: 6px 12px;
   border-radius: 14px;
-  background: rgba(253, 224, 71, 0.22);
-  border: 1.5px solid rgba(253, 224, 71, 0.65);
-  color: #FEF08A;
+  background: rgba(255, 200, 61, 0.16);
+  border: 1px solid rgba(255, 200, 61, 0.42);
+  color: var(--gm-gold);
   font-size: 13px;
   font-weight: 900;
   display: inline-flex;
@@ -490,9 +460,8 @@ body.performance-mode .splash-emblem-ring {
   gap: 12px;
   padding: 10px;
   border-radius: 18px;
-  background: linear-gradient(135deg, #2B6CE8 0%, #5B3FD0 100%);
-  border: 1.5px solid rgba(186, 230, 253, 0.45);
-  box-shadow: var(--gm-glow);
+  background: linear-gradient(135deg, rgba(22, 139, 255, 0.28), rgba(31, 75, 166, 0.96));
+  border: 1px solid rgba(0, 217, 255, 0.36);
 }
 .gm-continue-thumb {
   width: 78px;
@@ -509,7 +478,7 @@ body.performance-mode .splash-emblem-ring {
 .gm-continue-title {
   font-size: 14.5px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: var(--gm-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -528,15 +497,14 @@ body.performance-mode .splash-emblem-ring {
   gap: 12px;
   padding: 13px;
   border-radius: 18px;
-  background: linear-gradient(135deg, #4F46E5 0%, #7E22CE 100%);
-  border: 1.5px solid rgba(253, 224, 71, 0.62);
-  box-shadow: var(--gm-glow);
+  background: linear-gradient(135deg, rgba(255, 200, 61, 0.16) 0%, rgba(151, 71, 255, 0.22) 100%);
+  border: 1px solid rgba(255, 200, 61, 0.40);
 }
 .gm-challenge-icon {
   width: 44px;
   height: 44px;
   border-radius: 14px;
-  background: rgba(253, 224, 71, 0.24);
+  background: rgba(255, 200, 61, 0.22);
   color: var(--gm-gold);
   display: flex;
   align-items: center;
@@ -565,10 +533,9 @@ body.performance-mode .splash-emblem-ring {
   border-radius: 18px;
   overflow: hidden;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   text-align: left;
   transition: transform 110ms ease, border-color 140ms ease;
-  box-shadow: 0 6px 14px rgba(30, 27, 75, 0.22);
 }
 .gm-shelf-card:active { transform: scale(0.97); }
 .gm-shelf-thumb-wrap {
@@ -590,7 +557,7 @@ body.performance-mode .splash-emblem-ring {
 .gm-card-title {
   font-size: 13px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: var(--gm-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -612,12 +579,12 @@ body.performance-mode .splash-emblem-ring {
   letter-spacing: 0.5px;
   padding: 3px 7px;
   border-radius: 999px;
-  background: rgba(30, 58, 138, 0.88);
-  color: #FFFFFF;
-  border: 1px solid rgba(186, 230, 253, 0.60);
+  background: rgba(16, 43, 105, 0.86);
+  color: var(--gm-cyan);
+  border: 1px solid rgba(0, 217, 255, 0.42);
 }
-.gm-tag-float.new { color: #86EFAC; border-color: rgba(134, 239, 172, 0.70); }
-.gm-tag-float.hot { color: var(--gm-gold); border-color: rgba(253, 224, 71, 0.70); }
+.gm-tag-float.new { color: #2EE59D; border-color: rgba(46, 229, 157, 0.52); }
+.gm-tag-float.hot { color: var(--gm-gold); border-color: rgba(255, 200, 61, 0.52); }
 
 /* SHORTCUT ROW (Rewards / Shop / Relics / Ranks) */
 .gm-quick-row {
@@ -632,7 +599,7 @@ body.performance-mode .splash-emblem-ring {
   padding: 8px 4px;
   border-radius: 15px;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -640,11 +607,11 @@ body.performance-mode .splash-emblem-ring {
   gap: 4px;
   font-size: 10.5px;
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--gm-text);
 }
 .gm-quick-tile .icon { width: 19px; height: 19px; color: var(--gm-cyan); }
 .gm-quick-tile.gold .icon { color: var(--gm-gold); }
-.gm-quick-tile.purple .icon { color: #F0ABFC; }
+.gm-quick-tile.purple .icon { color: var(--gm-purple); }
 .gm-quick-dot {
   position: absolute;
   top: 7px;
@@ -652,7 +619,7 @@ body.performance-mode .splash-emblem-ring {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #FDE047;
+  background: #FF3B5C;
 }
 
 /* 5. GAMES LIBRARY PAGE */
@@ -661,14 +628,14 @@ body.performance-mode .splash-emblem-ring {
   display: flex;
   align-items: center;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   border-radius: 15px;
   padding: 0 6px 0 12px;
   min-height: 48px;
   margin-bottom: 10px;
   flex-shrink: 0;
 }
-.gm-search-box:focus-within { border-color: #FFFFFF; }
+.gm-search-box:focus-within { border-color: var(--gm-cyan); }
 .gm-search-box .icon { width: 18px; height: 18px; color: var(--gm-muted); }
 .gm-search-input {
   flex: 1;
@@ -676,12 +643,12 @@ body.performance-mode .splash-emblem-ring {
   border: none;
   outline: none;
   background: transparent;
-  color: #FFFFFF;
+  color: var(--gm-text);
   font-size: 13.5px;
   font-weight: 600;
   padding: 12px 8px;
 }
-.gm-search-input::placeholder { color: var(--gm-muted); opacity: 0.85; }
+.gm-search-input::placeholder { color: var(--gm-muted); opacity: 0.78; }
 
 .gm-cat-strip {
   display: flex;
@@ -697,7 +664,7 @@ body.performance-mode .splash-emblem-ring {
   padding: 0 14px;
   border-radius: 999px;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   color: var(--gm-muted);
   font-size: 12px;
   font-weight: 800;
@@ -705,9 +672,9 @@ body.performance-mode .splash-emblem-ring {
   flex-shrink: 0;
 }
 .gm-cat-chip.active {
-  background: linear-gradient(135deg, #38BDF8, #C084FC);
+  background: linear-gradient(135deg, var(--gm-blue), var(--gm-purple));
   color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.55);
+  border-color: transparent;
 }
 
 .gm-lib-grid {
@@ -722,10 +689,9 @@ body.performance-mode .splash-emblem-ring {
   border-radius: 18px;
   overflow: hidden;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   display: flex;
   flex-direction: column;
-  box-shadow: 0 6px 14px rgba(30, 27, 75, 0.22);
 }
 .gm-lib-thumb {
   position: relative;
@@ -749,16 +715,16 @@ body.performance-mode .splash-emblem-ring {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: rgba(30, 58, 138, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(16, 43, 105, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #FFFFFF;
 }
 .gm-fav-btn.active .gm-fav-pill {
-  color: #F472B6;
-  border-color: rgba(244, 114, 182, 0.85);
+  color: #FF437A;
+  border-color: rgba(255, 67, 122, 0.55);
 }
 .gm-fav-pill .icon { width: 16px; height: 16px; }
 .gm-lib-body {
@@ -790,8 +756,8 @@ body.performance-mode .splash-emblem-ring {
   width: 100%;
   margin-top: 4px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #38BDF8, #8B5CF6);
-  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: linear-gradient(135deg, rgba(22, 139, 255, 0.42), rgba(151, 71, 255, 0.36));
+  border: 1px solid rgba(0, 217, 255, 0.48);
   color: #FFFFFF;
   font-size: 12px;
   font-weight: 900;
@@ -810,14 +776,14 @@ body.performance-mode .splash-emblem-ring {
   border-radius: 22px;
   overflow: hidden;
   background: var(--gm-card);
-  border: 1.5px solid var(--gm-border);
+  border: 1px solid var(--gm-border);
   box-shadow: var(--gm-glow);
   margin-bottom: 14px;
 }
 .gm-details-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(37, 99, 235, 0.14) 30%, rgba(76, 29, 149, 0.88) 100%);
+  background: linear-gradient(180deg, rgba(16, 43, 105, 0.12) 35%, rgba(16, 43, 105, 0.88) 100%);
 }
 .gm-details-overlay {
   position: absolute;
@@ -837,7 +803,7 @@ body.performance-mode .splash-emblem-ring {
 }
 .gm-stat-box {
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   border-radius: 15px;
   padding: 10px 8px;
   text-align: center;
@@ -845,7 +811,7 @@ body.performance-mode .splash-emblem-ring {
 .gm-stat-val {
   font-size: 16px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: var(--gm-text);
 }
 .gm-stat-lbl {
   font-size: 10px;
@@ -866,21 +832,20 @@ body.performance-mode .splash-emblem-ring {
   padding: 10px 12px;
   border-radius: 14px;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   font-size: 12.5px;
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--gm-text);
 }
 .gm-highlight-item .icon { width: 16px; height: 16px; color: var(--gm-cyan); }
 
 /* 7. ME PROFILE PAGE */
 .gm-me-hero {
-  background: linear-gradient(145deg, #2B6CE8 0%, #6D28D9 100%);
-  border: 1.5px solid var(--gm-border);
+  background: linear-gradient(145deg, rgba(22, 139, 255, 0.28), var(--gm-card));
+  border: 1px solid var(--gm-border);
   border-radius: 22px;
   padding: 16px;
   margin-bottom: 12px;
-  box-shadow: var(--gm-glow);
 }
 .gm-me-top {
   display: flex;
@@ -890,18 +855,18 @@ body.performance-mode .splash-emblem-ring {
 .gm-xp-track {
   height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
   margin-top: 6px;
 }
 .gm-xp-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #FFFFFF, #67E8F9, #FDE047);
+  background: linear-gradient(90deg, var(--gm-blue), var(--gm-cyan), var(--gm-purple));
 }
 .gm-card {
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   border-radius: 18px;
   padding: 13px;
   margin-bottom: 12px;
@@ -913,7 +878,7 @@ body.performance-mode .splash-emblem-ring {
   gap: 10px;
   min-height: 52px;
   padding: 6px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 .gm-setting-row:last-child { border-bottom: none; }
 .gm-toggle-btn {
@@ -922,14 +887,14 @@ body.performance-mode .splash-emblem-ring {
   border-radius: 14px;
   font-size: 12px;
   font-weight: 900;
-  background: rgba(255, 255, 255, 0.14);
-  color: #E0E7FF;
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--gm-muted);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 .gm-toggle-btn.on {
-  background: rgba(56, 189, 248, 0.34);
-  color: #FFFFFF;
-  border-color: rgba(186, 230, 253, 0.78);
+  background: rgba(22, 139, 255, 0.34);
+  color: var(--gm-cyan);
+  border-color: rgba(0, 217, 255, 0.52);
 }
 .gm-theme-row {
   display: grid;
@@ -942,8 +907,8 @@ body.performance-mode .splash-emblem-ring {
   padding: 8px 6px;
   border-radius: 14px;
   background: var(--gm-bg-2);
-  border: 1.5px solid var(--gm-border);
-  color: #E0E7FF;
+  border: 1.5px solid var(--gm-border-soft);
+  color: var(--gm-muted);
   font-size: 11px;
   font-weight: 800;
   display: flex;
@@ -953,12 +918,11 @@ body.performance-mode .splash-emblem-ring {
   gap: 4px;
 }
 .gm-theme-btn.active {
-  border-color: var(--gm-gold);
+  border-color: var(--gm-cyan);
   color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.18);
 }
 .gm-theme-dot {
-  width: 22px;
+  width: 18px;
   height: 10px;
   border-radius: 999px;
 }
@@ -968,7 +932,7 @@ body.performance-mode .splash-emblem-ring {
   justify-content: space-between;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 .gm-history-row:last-child { border-bottom: none; }
 .gm-badge-grid {
@@ -980,11 +944,11 @@ body.performance-mode .splash-emblem-ring {
   border-radius: 14px;
   padding: 10px;
   background: var(--gm-bg-2);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .gm-ach-card.earned {
-  border-color: rgba(253, 224, 71, 0.72);
-  background: rgba(253, 224, 71, 0.18);
+  border-color: rgba(255, 200, 61, 0.50);
+  background: rgba(255, 200, 61, 0.14);
 }
 
 /* 8. FIXED 3-TAB BOTTOM NAVIGATION (HOME | GAMES | ME) */
@@ -1000,15 +964,15 @@ body.performance-mode .splash-emblem-ring {
   margin: 0 !important;
   height: calc(var(--gm-nav-h) + env(safe-area-inset-bottom));
   padding: 6px max(12px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  border-radius: 22px 22px 0 0;
-  background: linear-gradient(90deg, #1E40AF 0%, #4338CA 52%, #6D28D9 100%);
-  border-top: 1.5px solid rgba(255, 255, 255, 0.34);
+  border-radius: 20px 20px 0 0;
+  background: #102B69;
+  border-top: 1px solid rgba(0, 217, 255, 0.36);
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   align-items: stretch;
   gap: 8px;
   z-index: 60;
-  box-shadow: 0 -8px 24px rgba(30, 27, 75, 0.32);
+  box-shadow: 0 -8px 24px rgba(10, 26, 68, 0.45);
   box-sizing: border-box;
 }
 #bottom-nav.bottom-nav.hidden {
@@ -1020,7 +984,7 @@ body.performance-mode .splash-emblem-ring {
   min-height: 48px;
   height: 100%;
   border-radius: 14px;
-  color: #DBEAFE;
+  color: #C6D8FA;
   background: transparent;
   display: flex;
   flex-direction: column;
@@ -1053,12 +1017,12 @@ body.performance-mode .splash-emblem-ring {
 }
 #bottom-nav .bottom-nav-btn.active {
   color: #FFFFFF;
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.44), rgba(192, 132, 252, 0.44));
-  border-color: rgba(255, 255, 255, 0.56);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  background: linear-gradient(135deg, rgba(22, 139, 255, 0.44), rgba(151, 71, 255, 0.36));
+  border-color: rgba(0, 217, 255, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 #bottom-nav .bottom-nav-btn.active .icon {
-  color: #FDE047;
+  color: #00D9FF;
   transform: none;
 }
 #bottom-nav .bottom-nav-btn.active::before {
@@ -1070,7 +1034,7 @@ body.performance-mode .splash-emblem-ring {
   width: 30px;
   height: 3px;
   border-radius: 0 0 999px 999px;
-  background: linear-gradient(90deg, #FFFFFF, #FDE047);
+  background: linear-gradient(90deg, var(--gm-cyan), var(--gm-purple));
 }
 
 /* 9. LAZY LOADING PROGRESS OVERLAY */
@@ -1078,7 +1042,7 @@ body.performance-mode .splash-emblem-ring {
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: rgba(37, 99, 235, 0.94);
+  background: rgba(16, 43, 105, 0.94);
   display: none;
   flex-direction: column;
   align-items: center;
@@ -1090,8 +1054,8 @@ body.performance-mode .splash-emblem-ring {
 .gm-loader-card {
   width: 100%;
   max-width: 320px;
-  background: linear-gradient(155deg, var(--gm-card-elev), var(--gm-bg-2));
-  border: 1.5px solid var(--gm-border);
+  background: var(--gm-card);
+  border: 1px solid var(--gm-border);
   border-radius: 24px;
   padding: 24px 20px;
   display: flex;
@@ -1103,21 +1067,21 @@ body.performance-mode .splash-emblem-ring {
   width: 100%;
   height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
 .gm-loader-bar-fill {
   height: 100%;
   width: 12%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #FFFFFF, #67E8F9, #FDE047);
+  background: linear-gradient(90deg, var(--gm-blue), var(--gm-cyan), var(--gm-purple));
   transition: width 160ms ease;
 }
 .gm-empty-card {
   padding: 24px 16px;
   border-radius: 18px;
   background: var(--gm-card);
-  border: 1px solid var(--gm-border);
+  border: 1px solid var(--gm-border-soft);
   text-align: center;
   color: var(--gm-muted);
   font-size: 12.5px;
@@ -1127,14 +1091,331 @@ body.performance-mode .splash-emblem-ring {
   height: 56px;
   border-radius: 16px;
   overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.56);
+  border: 1.5px solid rgba(0, 217, 255, 0.48);
   flex-shrink: 0;
 }
 .gm-about-logo img { width: 100%; height: 100%; object-fit: cover; }
 
-/* Game hub pills & legacy cards contrast boost on blue/purple */
-.hub-count-pill {
-  background: rgba(255, 255, 255, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.42);
+/* =========================================================
+   10. ORIGINAL CUBE MASTER GLOWING HOME DASHBOARD (BLUE)
+   ========================================================= */
+.home-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 10px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 6;
+}
+.home-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  max-width: 46%;
+  padding: 5px 14px 5px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(16, 48, 118, 0.90) 0%, rgba(26, 72, 168, 0.86) 100%);
+  border: 1.5px solid rgba(0, 229, 255, 0.54);
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  color: #FFFFFF;
+  flex-shrink: 1;
+  min-width: 0;
+  transition: transform 110ms ease;
+}
+.home-profile-pill:active { transform: scale(0.96); }
+.home-profile-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+.home-profile-avatar .icon { width: 19px; height: 19px; }
+.home-profile-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.home-top-icon-btn {
+  position: relative;
+  min-width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(58, 116, 224, 0.44) 0%, rgba(24, 62, 152, 0.62) 100%);
+  border: 1.5px solid rgba(132, 206, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(10, 26, 68, 0.26);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 110ms ease;
+}
+.home-top-icon-btn:active { transform: scale(0.94); }
+.home-top-icon-btn.gift {
+  background: linear-gradient(180deg, rgba(0, 229, 255, 0.34) 0%, rgba(22, 139, 255, 0.38) 100%);
+  border-color: rgba(0, 245, 212, 0.62);
+  color: #D4FFF8;
+  box-shadow: 0 0 14px rgba(0, 245, 212, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.home-top-icon-btn .icon { width: 21px; height: 21px; }
+.cm-notif-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #00F5D4;
+  border: 2px solid #13347D;
+  box-shadow: 0 0 10px rgba(0, 245, 212, 0.85);
+}
+.home-coin-pill-btn {
+  min-height: 48px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 200, 61, 0.28) 0%, rgba(162, 92, 16, 0.34) 100%);
+  border: 1.5px solid rgba(255, 212, 38, 0.62);
+  box-shadow: 0 0 14px rgba(255, 200, 61, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  transition: transform 110ms ease;
+}
+.home-coin-pill-btn:active { transform: scale(0.95); }
+.home-coin-pill-btn .coin-glyph {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFD426;
+  filter: drop-shadow(0 0 6px rgba(255, 212, 38, 0.55));
+}
+
+/* Glowing Hero Card tuned for smooth blue Cube Master aesthetic */
+.cm-hero-card {
+  margin: 0 0 12px;
+  padding: 13px 13px;
+  border-radius: 26px;
+  background: #1A3F94;
+  border: 1.5px solid rgba(0, 245, 212, 0.52);
+  box-shadow: inset 0 1px 0 rgba(210, 255, 252, 0.48), 0 10px 26px rgba(10, 26, 68, 0.34), 0 0 24px rgba(0, 217, 255, 0.26);
+  contain: layout paint;
+}
+.cm-hero-card .home-hero-art {
+  opacity: 0.90;
+}
+.cm-hero-card .home-hero-scrim {
+  background: linear-gradient(105deg, rgba(16, 48, 122, 0.80) 0%, rgba(28, 72, 174, 0.56) 56%, rgba(62, 64, 184, 0.34) 100%);
+}
+.cm-hero-card .home-brand-pill {
+  font-size: 9px;
+  letter-spacing: 0.9px;
+  background: rgba(0, 245, 212, 0.22);
+  border-color: rgba(0, 245, 212, 0.55);
+  color: #D0FFF8;
+  max-width: 100%;
+  line-height: 1.25;
+}
+.cm-hero-card .hero-stat-chip {
+  background: rgba(16, 44, 110, 0.62);
+  border-color: rgba(255, 255, 255, 0.24);
+  font-size: 10.5px;
+  padding: 3px 8px;
+}
+.cm-hero-card .hero-stat-chip.rank {
+  border-color: rgba(255, 200, 61, 0.65);
+  color: #FFD426;
+}
+.cm-hero-card .hero-stat-chip.star .icon { color: #FFD426; }
+.cm-hero-card .hero-stat-chip.relic .icon { color: #B8F5FF; }
+
+/* Full-width Glossy Glowing Play CTA */
+.cm-play-btn {
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 18px;
+  margin-bottom: 12px;
+  border-radius: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: linear-gradient(96deg, #1EF2BE 0%, #00D9FF 48%, #7C7EFF 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.62);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.58), 0 5px 0 #1C3E99, 0 12px 26px rgba(0, 229, 255, 0.36);
+  color: #061A3E;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform 110ms ease, box-shadow 110ms ease;
+}
+.cm-play-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #1C3E99, 0 6px 14px rgba(0, 229, 255, 0.25);
+}
+.cm-play-btn .home-play-pill-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: rgba(6, 26, 62, 0.16);
+  color: #061A3E;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cm-play-btn .home-play-pill-icon .icon { width: 17px; height: 17px; }
+.cm-play-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 2x3 Glowing Quick-Action Grid (Shop | Relics | Road / Streak | Spin | Quests) */
+.cm-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.cm-quick-tile {
+  position: relative;
+  min-height: 50px;
+  padding: 0 8px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  border: 1.5px solid rgba(160, 224, 255, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 14px rgba(10, 26, 68, 0.28);
+  transition: transform 110ms ease;
+}
+.cm-quick-tile:active { transform: scale(0.95); }
+.cm-quick-tile .icon { width: 18px; height: 18px; flex-shrink: 0; }
+
+.cm-quick-tile.shop {
+  background: linear-gradient(180deg, rgba(168, 92, 24, 0.68) 0%, rgba(78, 42, 18, 0.86) 100%);
+  border-color: rgba(255, 190, 92, 0.66);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 188, 0.34), 0 0 14px rgba(255, 152, 32, 0.24);
+}
+.cm-quick-tile.relics {
+  background: linear-gradient(180deg, rgba(20, 134, 152, 0.72) 0%, rgba(16, 72, 110, 0.88) 100%);
+  border-color: rgba(0, 245, 212, 0.66);
+  box-shadow: inset 0 1px 0 rgba(210, 255, 248, 0.34), 0 0 14px rgba(0, 245, 212, 0.24);
+}
+.cm-quick-tile.road {
+  background: linear-gradient(180deg, rgba(32, 116, 206, 0.76) 0%, rgba(20, 62, 136, 0.90) 100%);
+  border-color: rgba(92, 208, 255, 0.68);
+  box-shadow: inset 0 1px 0 rgba(214, 242, 255, 0.34), 0 0 14px rgba(0, 204, 255, 0.24);
+}
+.cm-quick-tile.streak {
+  background: linear-gradient(180deg, rgba(24, 128, 178, 0.74) 0%, rgba(18, 68, 126, 0.88) 100%);
+  border-color: rgba(0, 229, 255, 0.62);
+  box-shadow: inset 0 1px 0 rgba(214, 248, 255, 0.32), 0 0 14px rgba(0, 229, 255, 0.22);
+}
+.cm-quick-tile.spin {
+  background: linear-gradient(180deg, rgba(132, 108, 42, 0.70) 0%, rgba(46, 54, 124, 0.88) 100%);
+  border-color: rgba(255, 214, 72, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 242, 190, 0.34), 0 0 14px rgba(255, 212, 38, 0.22);
+}
+.cm-quick-tile.quests {
+  background: linear-gradient(180deg, rgba(84, 72, 204, 0.76) 0%, rgba(42, 40, 138, 0.90) 100%);
+  border-color: rgba(168, 128, 255, 0.68);
+  box-shadow: inset 0 1px 0 rgba(232, 216, 255, 0.34), 0 0 14px rgba(151, 71, 255, 0.24);
+}
+
+.cm-tile-pill {
+  position: absolute;
+  top: -7px;
+  right: -3px;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #13347D;
+  line-height: 1;
+}
+.cm-tile-pill.cyan {
+  background: #00F5D4;
+  color: #04242C;
+  box-shadow: 0 0 10px rgba(0, 245, 212, 0.55);
+}
+.cm-tile-pill.gold {
+  background: #FFD426;
+  color: #2B1700;
+  box-shadow: 0 0 10px rgba(255, 212, 38, 0.55);
+}
+.cm-tile-dot {
+  position: absolute;
+  top: -5px;
+  right: -2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #00F5D4;
+  border: 2px solid #13347D;
+  box-shadow: 0 0 10px rgba(0, 245, 212, 0.85);
+}
+
+.cm-section-label {
+  color: rgba(232, 242, 255, 0.86);
+  margin: 2px 2px 10px;
+}
+
+/* 2-Column Glowing Arcade Cards on smooth blue surface */
+.cm-arcade-grid {
+  margin-bottom: 18px;
+}
+.cm-arcade-card {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--card-accent, #00E5FF) 30%, #1C479F) 0%, #163B8C 100%);
+  border: 1.5px solid color-mix(in srgb, var(--card-accent, #00E5FF) 66%, rgba(255, 255, 255, 0.36));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 8px 18px rgba(10, 26, 68, 0.30), 0 0 18px color-mix(in srgb, var(--card-accent, #00E5FF) 24%, transparent);
+  padding: 9px 10px;
+  min-height: 158px;
+}
+.cm-preview-frame {
+  height: 74px;
+  background: #0F2B6B;
+  border: 1.2px solid rgba(255, 255, 255, 0.28);
+}
+.cm-arcade-card .mode-card-name {
   color: #FFFFFF;
 }
+.cm-arcade-card .mode-card-meta {
+  color: #D2E3FF;
+}
+.cm-arcade-card .card-relic-pill {
+  background: rgba(12, 34, 88, 0.78);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
