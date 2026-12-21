@@ -74,7 +74,7 @@ export const GAME_METADATA = {
     highlights: ['Drag-to-Deploy Strategy', '1s Surge Upgrades', 'Challenging AI Maps'],
   },
   timerush: {
-    coverUrl: null,
+    coverUrl: 'img/cover-timerush.jpg',
     genre: 'Racing',
     popular: true,
     isNew: false,
@@ -84,7 +84,7 @@ export const GAME_METADATA = {
     highlights: ['Speed Combo Race', 'Bonus Time Boosts', '1000 Timed Stages'],
   },
   arrows: {
-    coverUrl: null,
+    coverUrl: 'img/cover-arrows.jpg',
     genre: 'Arcade',
     popular: false,
     isNew: true,
@@ -94,7 +94,7 @@ export const GAME_METADATA = {
     highlights: ['1000 Handcrafted Grids', 'Daily Challenge Mode', 'Heart Shield Upgrades'],
   },
   blocks: {
-    coverUrl: null,
+    coverUrl: 'img/cover-blocks.jpg',
     genre: 'Arcade',
     popular: true,
     isNew: false,
@@ -104,7 +104,7 @@ export const GAME_METADATA = {
     highlights: ['8x8 Tactical Matrix', 'Blast Combo Multipliers', '8 Unlockable Themes'],
   },
   candy: {
-    coverUrl: null,
+    coverUrl: 'img/cover-candy.jpg',
     genre: 'Arcade',
     popular: true,
     isNew: false,
@@ -114,7 +114,7 @@ export const GAME_METADATA = {
     highlights: ['Special Combo Swaps', 'Lollipop Hammer Boost', 'Vibrant Jewel Art'],
   },
   ludo: {
-    coverUrl: null,
+    coverUrl: 'img/cover-ludo.jpg',
     genre: 'Casual',
     popular: true,
     isNew: false,
@@ -124,7 +124,7 @@ export const GAME_METADATA = {
     highlights: ['Up to 4 Human / AI Seats', 'Fast Bot Mode Toggle', 'Golden Dice Upgrades'],
   },
   cube2048: {
-    coverUrl: null,
+    coverUrl: 'img/cover-cube2048.jpg',
     genre: 'Casual',
     popular: false,
     isNew: false,
@@ -134,7 +134,7 @@ export const GAME_METADATA = {
     highlights: ['Classic Merge Physics', 'Shuffle & Hint Tools', 'Power Starter Upgrades'],
   },
   classic: {
-    coverUrl: null,
+    coverUrl: 'img/cover-classic.jpg',
     genre: 'Puzzle',
     popular: true,
     isNew: false,
@@ -144,7 +144,7 @@ export const GAME_METADATA = {
     highlights: ['1000 Verified Levels', 'Smart Solver Hints', 'Extra Tube & Undo'],
   },
   water: {
-    coverUrl: null,
+    coverUrl: 'img/cover-water.jpg',
     genre: 'Puzzle',
     popular: false,
     isNew: false,
@@ -154,7 +154,7 @@ export const GAME_METADATA = {
     highlights: ['Smooth Pour Physics', 'Colorblind Symbols', '1000 Relaxing Levels'],
   },
   screw: {
-    coverUrl: null,
+    coverUrl: 'img/cover-screw.jpg',
     genre: 'Puzzle',
     popular: false,
     isNew: false,
@@ -164,7 +164,7 @@ export const GAME_METADATA = {
     highlights: ['Physics Plate Drops', 'Extra Hole Upgrade', 'Smart Unbolt Solver'],
   },
   mystery: {
-    coverUrl: null,
+    coverUrl: 'img/cover-mystery.jpg',
     genre: 'Puzzle',
     popular: false,
     isNew: false,
@@ -174,7 +174,7 @@ export const GAME_METADATA = {
     highlights: ['Hidden Mystery Layers', 'Reveal All Booster', '1000 Vault Stages'],
   },
   flow: {
-    coverUrl: null,
+    coverUrl: 'img/cover-flow.jpg',
     genre: 'Puzzle',
     popular: false,
     isNew: false,

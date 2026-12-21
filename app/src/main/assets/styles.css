@@ -191,7 +191,7 @@ button:focus-visible {
 .screen.game-screen {
   padding-left: 0;
   padding-right: 0;
-  padding-top: 0;
+  padding-top: var(--ad-top-h, 0px);
   padding-bottom: calc(var(--ad-h) + env(safe-area-inset-bottom));
 }
 
@@ -3280,7 +3280,7 @@ body.reduced-motion *::after {
   right: 0;
   max-width: none;
   z-index: 6;
-  background: linear-gradient(180deg, rgba(4, 10, 30, 0.84) 0%, rgba(4, 10, 30, 0.42) 72%, rgba(4, 10, 30, 0) 100%);
+  background: linear-gradient(180deg, rgba(16, 78, 198, 0.90) 0%, rgba(22, 102, 224, 0.62) 72%, rgba(22, 102, 224, 0) 100%);
   padding-bottom: 10px;
 }
 
@@ -3294,9 +3294,9 @@ body.reduced-motion *::after {
   z-index: 6;
   margin: 0;
   padding: 6px 10px;
-  background: rgba(5, 13, 36, 0.74);
-  border-color: rgba(0, 229, 255, 0.34);
-  backdrop-filter: blur(12px);
+  background: rgba(16, 86, 214, 0.86);
+  border-color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px);
 }
 
 .game-screen[data-fullscreen-mode="statewar"] .game-bottom-bar {
@@ -3307,9 +3307,9 @@ body.reduced-motion *::after {
   z-index: 6;
   margin: 0;
   padding: 6px 10px;
-  background: rgba(5, 13, 36, 0.78);
-  border-color: rgba(0, 229, 255, 0.34);
-  backdrop-filter: blur(12px);
+  background: rgba(16, 86, 214, 0.88);
+  border-color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px);
 }
 
 .game-screen[data-fullscreen-mode="statewar"] .fps-badge {

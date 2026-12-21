@@ -5,7 +5,7 @@
 import { dbCache } from './dbCache.js';
 import { getGameMeta } from './gameManager.js';
 
-const ARTWORK_VERSION = 2;
+const ARTWORK_VERSION = 4;
 const coverMemoryMap = new Map();
 const pendingRenders = new Map();
 
@@ -47,15 +47,16 @@ function roundRectPath(ctx, x, y, w, h, r) {
 
 function drawGridBg(ctx, w, h, accent, bgTop, bgBot) {
   const g = ctx.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, bgTop);
-  g.addColorStop(1, bgBot);
+  g.addColorStop(0, '#0E64FA');
+  g.addColorStop(0.55, '#0B49CE');
+  g.addColorStop(1, '#1A3EC2');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle horizon glow
-  const rg = ctx.createRadialGradient(w * 0.5, h * 0.42, 10, w * 0.5, h * 0.42, w * 0.65);
-  rg.addColorStop(0, `${accent}44`);
-  rg.addColorStop(1, 'rgba(9,13,24,0)');
+  // Subtle bright horizon glow
+  const rg = ctx.createRadialGradient(w * 0.5, h * 0.42, 10, w * 0.5, h * 0.42, w * 0.68);
+  rg.addColorStop(0, `${accent}77`);
+  rg.addColorStop(1, 'rgba(14,100,250,0)');
   ctx.fillStyle = rg;
   ctx.fillRect(0, 0, w, h);
 
@@ -476,7 +477,27 @@ function drawBespokeArtwork(canvas, modeId) {
 export function getImmediateCoverUrl(modeId) {
   const meta = getGameMeta(modeId);
   if (meta.coverUrl) return meta.coverUrl;
-  return coverMemoryMap.get(modeId) || null;
+  if (coverMemoryMap.has(modeId)) return coverMemoryMap.get(modeId);
+  // Synchronously generate once so every game card shows a crisp logo on first paint
+  try {
+    const canvas = document.createElement('canvas');
+    drawBespokeArtwork(canvas, modeId);
+    let dataUrl = '';
+    try {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    } catch (_e) {
+      dataUrl = canvas.toDataURL('image/png');
+    }
+    if (dataUrl && dataUrl.startsWith('data:image/')) {
+      coverMemoryMap.set(modeId, dataUrl);
+      const cacheKey = `cover_v${ARTWORK_VERSION}_${modeId}`;
+      dbCache.setCachedAsset(cacheKey, dataUrl, ARTWORK_VERSION).catch(() => {});
+      return dataUrl;
+    }
+  } catch (_err) {
+    // Fallback to async path
+  }
+  return null;
 }
 
 export async function getOrCreateCoverUrl(modeId) {

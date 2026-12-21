@@ -1,6 +1,23 @@
 import { AD_DEFAULTS } from '../config.js';
 
 const AD_STATE_KEY = 'gm_rewarded_ad_state_v1';
+const INTERSTITIAL_COUNTER_KEY = 'gm_interstitial_wins_v1';
+
+function loadInterWins() {
+  try {
+    return Math.max(0, Math.floor(Number(localStorage.getItem(INTERSTITIAL_COUNTER_KEY) || 0) || 0));
+  } catch (_e) {
+    return 0;
+  }
+}
+
+function saveInterWins(n) {
+  try {
+    localStorage.setItem(INTERSTITIAL_COUNTER_KEY, String(Math.max(0, Math.floor(n))));
+  } catch (_e) {
+    // Ignore storage issues safely
+  }
+}
 
 function todayKey() {
   const d = new Date();
@@ -177,7 +194,7 @@ class BridgeManager {
     if (!window.GameBridge) {
       window.GameBridge = createMockBridge();
     }
-    this.winsSinceInterstitial = 0;
+    this.winsSinceInterstitial = loadInterWins();
     this.lastInterstitialAt = 0;
     this.justWatchedRewarded = false;
     this.bannerPlacement = 'hidden';
@@ -274,7 +291,8 @@ class BridgeManager {
 
   setBannerPlacement(mode) {
     if (!this.isAdsEnabled()) return;
-    const normalized = mode === 'top' || mode === 'bottom' ? mode : 'hidden';
+    const normalized =
+      mode === 'top' || mode === 'game_top' || mode === 'bottom' ? mode : 'hidden';
     if (this.bannerPlacement === normalized) return;
     this.bannerPlacement = normalized;
     try {
@@ -312,19 +330,21 @@ class BridgeManager {
     if (!this.isAdsEnabled()) return;
 
     const cfg = this.config;
-    const firstLvl = Number(cfg.firstInterstitialLevel ?? 3);
-    const every = Math.max(1, Number(cfg.interstitialEvery ?? 3));
-    const minGapMs = Math.max(0, Number(cfg.interstitialMinGapSec ?? 90)) * 1000;
+    const firstLvl = Math.max(1, Number(cfg.firstInterstitialLevel ?? 1));
+    const every = Math.max(1, Number(cfg.interstitialEvery ?? 5));
+    const minGapMs = Math.max(0, Number(cfg.interstitialMinGapSec ?? 20)) * 1000;
 
-    this.winsSinceInterstitial += 1;
+    this.winsSinceInterstitial = Math.max(0, Number(this.winsSinceInterstitial) || 0) + 1;
+    saveInterWins(this.winsSinceInterstitial);
 
-    // Never show interstitial right after a rewarded ad
+    // Avoid firing interstitial immediately back-to-back after a rewarded video on the same screen;
+    // keep the counter ready so the next level transition shows Inter_ad without losing count.
     if (this.justWatchedRewarded) {
       this.justWatchedRewarded = false;
       return;
     }
 
-    if (completedLevel < firstLvl) return;
+    if ((Number(completedLevel) || 1) < firstLvl) return;
     if (this.winsSinceInterstitial < every) return;
 
     const now = Date.now();
@@ -333,6 +353,7 @@ class BridgeManager {
     }
 
     this.winsSinceInterstitial = 0;
+    saveInterWins(0);
     this.lastInterstitialAt = now;
     try {
       await Promise.race([

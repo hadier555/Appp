@@ -17,6 +17,7 @@ import android.os.VibratorManager
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -26,6 +27,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -33,6 +37,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,8 +82,23 @@ private const val PLACEMENT_REWARDED = "Rewarded_ads"
 private const val BANNER_HEIGHT_DP = 50
 private const val BANNER_GAP_DP = 6
 private const val BANNER_TOTAL_HEIGHT_DP = BANNER_HEIGHT_DP + BANNER_GAP_DP
+private const val BANNER_REFRESH_MS = 40_000L
 private const val HOME_HEADER_OFFSET_DP = 66
 private const val BOTTOM_NAV_OFFSET_DP = 72
+
+private fun Activity.hideSystemBarsImmersive() {
+  WindowCompat.setDecorFitsSystemWindows(window, false)
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    val lp = window.attributes
+    lp.layoutInDisplayCutoutMode =
+      WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    window.attributes = lp
+  }
+  val controller = WindowCompat.getInsetsController(window, window.decorView)
+  controller.systemBarsBehavior =
+    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+  controller.hide(WindowInsetsCompat.Type.systemBars())
+}
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,10 +107,18 @@ class MainActivity : ComponentActivity() {
       statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
     )
+    hideSystemBarsImmersive()
     setContent {
       MaterialTheme {
         GameMasterHost(activity = this, onExitApp = { finish() })
       }
+    }
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      hideSystemBarsImmersive()
     }
   }
 }
@@ -173,9 +201,9 @@ private fun bridgeInjectionScript(): String {
             interstitial: '$PLACEMENT_INTERSTITIAL',
             rewarded: '$PLACEMENT_REWARDED'
           },
-          interstitialEvery: 3,
-          interstitialMinGapSec: 90,
-          firstInterstitialLevel: 3
+          interstitialEvery: 5,
+          interstitialMinGapSec: 20,
+          firstInterstitialLevel: 1
         },
         showBanner: function() { window._AndroidBridge && window._AndroidBridge.showBanner(); },
         hideBanner: function() { window._AndroidBridge && window._AndroidBridge.hideBanner(); },
@@ -261,6 +289,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   var interstitialReady by remember { mutableStateOf(false) }
   var rewardedReady by remember { mutableStateOf(false) }
   var adShowing by remember { mutableStateOf(false) }
+  var isAppResumed by remember { mutableStateOf(true) }
   var bannerViewRef by remember { mutableStateOf<BannerView?>(null) }
 
   fun dispatchAdStatus() {
@@ -274,7 +303,12 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
 
   fun dispatchBannerMetrics() {
     val active = bannerPlacement != "hidden" && bannerLoaded
-    val topDp = if (active && bannerPlacement == "top") BANNER_TOTAL_HEIGHT_DP else 0
+    val topDp =
+      if (active && (bannerPlacement == "top" || bannerPlacement == "game_top")) {
+        BANNER_TOTAL_HEIGHT_DP
+      } else {
+        0
+      }
     val botDp = if (active && bannerPlacement == "bottom") BANNER_TOTAL_HEIGHT_DP else 0
     mainHandler.post {
       webViewRef?.evaluateJavascript(
@@ -353,10 +387,12 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
     UnityAds.load(PLACEMENT_REWARDED, rewardedLoadListener)
   }
 
-  fun loadBannerIfNeeded() {
-    if (!unityInitialized || bannerLoaded || bannerLoadInFlight) return
+  fun loadBannerIfNeeded(forceRefresh: Boolean = false) {
+    if (!unityInitialized || bannerLoadInFlight) return
+    if (!forceRefresh && bannerLoaded) return
     val bv = bannerViewRef ?: return
     bannerLoadInFlight = true
+    Log.d(UNITY_TAG, if (forceRefresh) "Refreshing Unity Banner (40s cycle)..." else "Loading Unity Banner...")
     bv.load()
   }
 
@@ -380,7 +416,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           ) {
             mainHandler.post {
               bannerLoadInFlight = false
-              bannerLoaded = false
+              // Keep existing visible banner if a background refresh failed transiently
               Log.w(UNITY_TAG, "Banner failed to load: ${errorInfo?.errorMessage}")
               dispatchBannerMetrics()
               dispatchAdStatus()
@@ -446,6 +482,26 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
     }
   }
 
+  // Auto-refresh Unity Banner every 40 seconds while visible and app is active
+  DisposableEffect(bannerPlacement, unityInitialized, isAppResumed, adShowing) {
+    val shouldRefresh = bannerPlacement != "hidden" && unityInitialized && isAppResumed && !adShowing
+    val refreshRunnable =
+      object : Runnable {
+        override fun run() {
+          if (bannerPlacement != "hidden" && unityInitialized && isAppResumed && !adShowing) {
+            loadBannerIfNeeded(forceRefresh = true)
+            mainHandler.postDelayed(this, BANNER_REFRESH_MS)
+          }
+        }
+      }
+    if (shouldRefresh) {
+      mainHandler.postDelayed(refreshRunnable, BANNER_REFRESH_MS)
+    }
+    onDispose {
+      mainHandler.removeCallbacks(refreshRunnable)
+    }
+  }
+
   val jsBridge = remember {
     NativeJsBridge(
       context = context,
@@ -466,6 +522,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           val normalized =
             when (mode) {
               "top" -> "top"
+              "game_top" -> "game_top"
               "bottom" -> "bottom"
               else -> "hidden"
             }
@@ -501,6 +558,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               ) {
                 Log.w(UNITY_TAG, "Interstitial show failed: $error - $message")
                 adShowing = false
+                activity.hideSystemBarsImmersive()
                 loadInterstitial()
                 resolveInterstitial()
               }
@@ -514,6 +572,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 state: UnityAds.UnityAdsShowCompletionState,
               ) {
                 adShowing = false
+                activity.hideSystemBarsImmersive()
                 loadInterstitial()
                 resolveInterstitial()
               }
@@ -547,6 +606,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               ) {
                 Log.w(UNITY_TAG, "Rewarded show failed: $error - $message")
                 adShowing = false
+                activity.hideSystemBarsImmersive()
                 loadRewarded()
                 resolveRewarded(false, "failed")
               }
@@ -561,6 +621,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               ) {
                 val earned = state == UnityAds.UnityAdsShowCompletionState.COMPLETED
                 adShowing = false
+                activity.hideSystemBarsImmersive()
                 loadRewarded()
                 resolveRewarded(earned, if (earned) "completed" else "skipped")
               }
@@ -585,10 +646,13 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
       val wv = webViewRef ?: return@LifecycleEventObserver
       when (event) {
         Lifecycle.Event.ON_PAUSE -> {
+          isAppResumed = false
           wv.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:pause'));", null)
           wv.onPause()
         }
         Lifecycle.Event.ON_RESUME -> {
+          isAppResumed = true
+          activity.hideSystemBarsImmersive()
           wv.onResume()
           wv.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:resume'));", null)
         }
@@ -605,9 +669,12 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   }
 
   val showBannerContainer = bannerPlacement != "hidden" && bannerLoaded
-  val isBannerTop = bannerPlacement == "top"
+  val isBannerTop = bannerPlacement == "top" || bannerPlacement == "game_top"
+  val isBannerGameTop = bannerPlacement == "game_top"
 
-  Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A49CF))) {
+  Box(
+    modifier = Modifier.fillMaxSize().background(Color(0xFF0A49CF)).displayCutoutPadding()
+  ) {
     AndroidView(
       modifier = Modifier.fillMaxSize().testTag("game_webview"),
       factory = { ctx ->
@@ -618,7 +685,6 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
               ViewGroup.LayoutParams.MATCH_PARENT,
             )
           setBackgroundColor(AndroidColor.parseColor("#0A49CF"))
-          setLayerType(View.LAYER_TYPE_HARDWARE, null)
           overScrollMode = View.OVER_SCROLL_NEVER
           isLongClickable = false
           setOnLongClickListener { true }
@@ -688,6 +754,28 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                       R.drawable.img_cover_agario_1797738723574
                     "img/cover-statewar.jpg" ->
                       R.drawable.img_cover_statewar_1797738723764
+                    "img/cover-ludo.jpg" ->
+                      R.drawable.img_cover_ludo_1797813372900
+                    "img/cover-candy.jpg" ->
+                      R.drawable.img_cover_candy_1797813374980
+                    "img/cover-blocks.jpg" ->
+                      R.drawable.img_cover_blocks_1797813375598
+                    "img/cover-timerush.jpg" ->
+                      R.drawable.img_cover_timerush_1797813376441
+                    "img/cover-arrows.jpg" ->
+                      R.drawable.img_cover_arrows_1797813376062
+                    "img/cover-classic.jpg" ->
+                      R.drawable.img_cover_classic_1797813419853
+                    "img/cover-water.jpg" ->
+                      R.drawable.img_cover_water_1797813419410
+                    "img/cover-mystery.jpg" ->
+                      R.drawable.img_cover_mystery_1797813420743
+                    "img/cover-screw.jpg" ->
+                      R.drawable.img_cover_screw_1797813421712
+                    "img/cover-flow.jpg" ->
+                      R.drawable.img_cover_flow_1797813421855
+                    "img/cover-cube2048.jpg" ->
+                      R.drawable.img_cover_cube2048_1797813423271
                     "img/artifacts-emblem.jpg" ->
                       R.drawable.artifacts_emblem_1797382806767
                     else -> null
@@ -754,8 +842,11 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           Modifier.align(if (isBannerTop) Alignment.TopCenter else Alignment.BottomCenter)
             .fillMaxWidth()
             .then(
-              if (isBannerTop) Modifier.statusBarsPadding().padding(top = HOME_HEADER_OFFSET_DP.dp)
-              else Modifier.navigationBarsPadding().padding(bottom = BOTTOM_NAV_OFFSET_DP.dp)
+              when {
+                isBannerGameTop -> Modifier.statusBarsPadding()
+                isBannerTop -> Modifier.statusBarsPadding().padding(top = HOME_HEADER_OFFSET_DP.dp)
+                else -> Modifier.navigationBarsPadding().padding(bottom = BOTTOM_NAV_OFFSET_DP.dp)
+              }
             )
             .height(BANNER_TOTAL_HEIGHT_DP.dp)
             .background(Color(0xFF0B3EA8))

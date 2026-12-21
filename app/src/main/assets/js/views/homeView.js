@@ -2,7 +2,6 @@
 
 import { GAME_MODES, getMaxLevelForMode, getModeById } from '../../config.js';
 import { getImmediateCoverUrl, hydrateCoverImages } from '../artwork.js';
-import { adsBridge } from '../bridge.js';
 import { getGameMeta } from '../gameManager.js';
 import { ICONS } from '../icons.js';
 import { escapeHtml, renderCoverImgTag } from '../shared/ui.js';
@@ -62,11 +61,6 @@ export function renderHomeDashboard(container, ctx) {
   const newModes = GAME_MODES.filter((m) => getGameMeta(m.id).isNew)
     .sort((a, b) => getGameMeta(b.id).addedOrder - getGameMeta(a.id).addedOrder);
 
-  const homeAdCount = adsBridge.getDailyAdCount('home_watch_50');
-  const homeAdLeft = Math.max(0, 8 - homeAdCount);
-  const homeAdCd = adsBridge.getCooldownLeftSec('home_watch_50', 20);
-  const homeAdDisabled = homeAdLeft <= 0 || homeAdCd > 0;
-
   const claimableCount =
     (storage.canClaimDaily() ? 1 : 0) +
     (storage.canFreeSpin() ? 1 : 0) +
@@ -78,20 +72,6 @@ export function renderHomeDashboard(container, ctx) {
 
   container.innerHTML = `
     <div class="gm-top-ad-spacer" aria-hidden="true"></div>
-
-    <div class="gm-reward-promo-strip">
-      <div class="gm-promo-icon-box">
-        <span class="icon">${ICONS.gift}</span>
-      </div>
-      <div style="flex:1;min-width:0;">
-        <div class="gm-promo-title">Watch Ad &amp; Get <span>+50 Coins</span></div>
-        <div class="gm-promo-sub">${homeAdLeft > 0 ? `${homeAdLeft}/8 bonus ads left today${homeAdCd > 0 ? ` • Wait ${homeAdCd}s` : ''}` : 'Daily limit reached! Back tomorrow.'}</div>
-      </div>
-      <button type="button" class="gm-gold-btn" id="gm-home-watch-ad-btn" ${homeAdDisabled ? 'disabled' : ''}>
-        <span>${homeAdCd > 0 ? `${homeAdCd}s` : homeAdLeft > 0 ? 'Watch Now' : 'Done'}</span>
-        ${homeAdLeft > 0 && homeAdCd <= 0 ? `<span class="icon">${ICONS.play}</span>` : ''}
-      </button>
-    </div>
 
     <div class="gm-player-card">
       <div class="gm-player-top">
@@ -259,17 +239,6 @@ export function renderHomeDashboard(container, ctx) {
       showSlide(heroSlideIndex + 1);
     }, 4500);
   }
-
-  container.querySelector('#gm-home-watch-ad-btn')?.addEventListener('click', () => {
-    actions.watchRewardedOffer({
-      id: 'home_watch_50',
-      title: 'Home Bonus Coins',
-      coins: 50,
-      xp: 20,
-      maxDaily: 8,
-      cooldownSec: 20,
-    });
-  });
 
   container.querySelector('#gm-daily-ad-bonus-btn')?.addEventListener('click', () => {
     actions.watchRewardedOffer({

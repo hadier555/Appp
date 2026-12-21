@@ -564,6 +564,12 @@ class ColorSortManiaApp {
       this.renderer.resize();
     });
 
+    window.addEventListener('gamebridge:banner', () => {
+      if (this.currentScreen === 'game' && this.renderer) {
+        window.requestAnimationFrame(() => this.renderer.resize());
+      }
+    });
+
     // Android back button event from wrapper
     window.addEventListener('gamebridge:back', () => {
       this.handleBackEvent();
@@ -680,9 +686,10 @@ class ColorSortManiaApp {
       });
     }
 
-    // Reserve Unity Banner strictly on Home (top, below header) and Me (bottom, above nav)
+    // Show Unity Banner on Home (top below header), during every game (top clean slot), and Me (bottom above nav)
     const bannerMode =
       screenName === 'home' ? 'top'
+      : screenName === 'game' ? 'game_top'
       : screenName === 'me' ? 'bottom'
       : 'hidden';
     adsBridge.setBannerPlacement(bannerMode);
@@ -4918,7 +4925,7 @@ class ColorSortManiaApp {
     this.openModal(
       'ludo-win',
       `
-      <h2 class="modal-title">${isHumanWinner ? 'YOU ARE COMPLETED!' : `${winner.name} WINS!`}</h2>
+      <h2 class="modal-title">${isHumanWinner ? 'VICTORY!' : `${winner.name} WINS!`}</h2>
       <p class="modal-sub">${winner.colorName} (${winner.name}) reached Home with all 4 pawns!</p>
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:14px;">
         ${doneSummary}
@@ -4937,8 +4944,15 @@ class ColorSortManiaApp {
       `
     );
 
-    $('btn-ludo-rematch').addEventListener('click', () => {
+    $('btn-ludo-rematch').addEventListener('click', async () => {
       audio.playTap();
+      if (isHumanWinner) {
+        try {
+          await adsBridge.maybeShowInterstitialOnNext(this.gameState?.level || 1);
+        } catch (_err) {
+          // Never block rematch
+        }
+      }
       this.startLudoMatch(storage.data.ludoSeats, (this.gameState?.level || 1) + (isHumanWinner ? 1 : 0));
     });
     $('btn-ludo-change').addEventListener('click', () => {

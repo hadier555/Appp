@@ -442,9 +442,9 @@ export const TROPHY_ROAD_MILESTONES = [
 
 export const AD_DEFAULTS = {
   adsEnabled: true,
-  interstitialEvery: 3,
-  interstitialMinGapSec: 90,
-  firstInterstitialLevel: 3,
+  interstitialEvery: 5,
+  interstitialMinGapSec: 20,
+  firstInterstitialLevel: 1,
 };
 
 export const GAME_CATEGORIES = [

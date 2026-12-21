@@ -43,5 +43,5 @@ export function isLowEndDevice() {
 export function renderCoverImgTag(mode, className = 'gm-cover-img', immediateUrl = null) {
   const alt = escapeHtml(`${mode.name} artwork`);
   const srcAttr = immediateUrl ? `src="${escapeHtml(immediateUrl)}"` : '';
-  return `<img class="${escapeHtml(className)}" ${srcAttr} data-cover-mode="${escapeHtml(mode.id)}" alt="${alt}" loading="lazy" decoding="async" />`;
+  return `<img class="${escapeHtml(className)}" ${srcAttr} data-cover-mode="${escapeHtml(mode.id)}" alt="${alt}" decoding="sync" />`;
 }

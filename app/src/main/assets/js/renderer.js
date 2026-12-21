@@ -4774,17 +4774,22 @@ export class GameRenderer {
     const w = this.width;
     const h = this.height;
     const skin = getSkinById('statewar', state.skinId);
-    const isRoyal = skin.id === 'statewar_royal';
-    const isCrimson = skin.id === 'statewar_crimson';
 
-    this.drawSkinBackground(ctx, w, h, skin, timeSec, 'statewar');
+    // Crisp light State.io ocean backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#EEF3F7');
+    bgGrad.addColorStop(0.55, '#E4ECF2');
+    bgGrad.addColorStop(1, '#DCE6EE');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
     const m = this.computeStateWarMetrics();
     this.updateParticlesAndPopups(dt);
 
     const zoom = state.zoom || 1;
     const panX = state.panX || 0;
     const panY = state.panY || 0;
-    const badgeScale = Math.min(1.42, Math.max(0.88, Math.sqrt(zoom)));
+    const badgeScale = Math.min(1.42, Math.max(0.86, Math.sqrt(zoom)));
 
     // Helper for world -> viewport screen coords
     const tracePoly = (targetCtx, poly, ox = 0, oy = 0, baseX = m.x, baseY = m.y) => {
@@ -4800,9 +4805,9 @@ export class GameRenderer {
       targetCtx.closePath();
     };
 
-    // 1. Cached Full-Screen Smooth Blue Tactical Ocean + Bathymetric Radar + Extruded Territories
+    // 1. Cached State.io Light Map + Faint Neighbor Continents + Crisp White-Bordered Flat Territories
     const ownersSig = state.states.map((s) => `${s.owner}:${s.fortLevel || 0}`).join(',');
-    const swCacheKey = `sw_v5|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
+    const swCacheKey = `sw_sio_v1|${skin.id}|${state.level}|${m.w.toFixed(1)}|${m.h.toFixed(1)}|${zoom.toFixed(3)}|${panX.toFixed(4)}|${panY.toFixed(4)}|${this.dpr}|${ownersSig}`;
     if (this.boardCacheKey !== swCacheKey) {
       this.boardCacheKey = swCacheKey;
       const bc = this.boardCacheCanvas;
@@ -4812,114 +4817,33 @@ export class GameRenderer {
       bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       bctx.save();
-      const seaGrad = bctx.createRadialGradient(m.w * 0.5, m.h * 0.44, 18, m.w * 0.5, m.h * 0.5, Math.max(m.w, m.h) * 0.88);
-      if (isRoyal) {
-        seaGrad.addColorStop(0, '#26449E');
-        seaGrad.addColorStop(0.55, '#1B337A');
-        seaGrad.addColorStop(1, '#12245C');
-      } else if (isCrimson) {
-        seaGrad.addColorStop(0, '#303985');
-        seaGrad.addColorStop(0.55, '#1F2A6B');
-        seaGrad.addColorStop(1, '#131C4D');
-      } else {
-        seaGrad.addColorStop(0, '#205EB5');
-        seaGrad.addColorStop(0.52, '#17458E');
-        seaGrad.addColorStop(1, '#102F69');
-      }
+      const seaGrad = bctx.createLinearGradient(0, 0, 0, m.h);
+      seaGrad.addColorStop(0, '#EEF3F7');
+      seaGrad.addColorStop(1, '#DFE8F0');
       bctx.fillStyle = seaGrad;
       bctx.fillRect(0, 0, m.w, m.h);
 
-      // Precision latitude/longitude radar grid
-      const gridStep = 38 * zoom;
-      const panShiftX = (-panX * m.w * zoom) % gridStep;
-      const panShiftY = (-panY * m.h * zoom) % gridStep;
-      bctx.strokeStyle = isRoyal
-        ? 'rgba(192, 132, 252, 0.11)'
-        : isCrimson
-        ? 'rgba(244, 63, 94, 0.11)'
-        : 'rgba(0, 217, 255, 0.10)';
-      bctx.lineWidth = 1;
-      for (let gx = panShiftX; gx < m.w; gx += gridStep) {
-        bctx.beginPath();
-        bctx.moveTo(gx, 0);
-        bctx.lineTo(gx, m.h);
-        bctx.stroke();
-      }
-      for (let gy = panShiftY; gy < m.h; gy += gridStep) {
-        bctx.beginPath();
-        bctx.moveTo(0, gy);
-        bctx.lineTo(m.w, gy);
-        bctx.stroke();
-      }
+      // Subtle distant landmass silhouettes around edges (exact State.io map feel)
+      bctx.fillStyle = '#D5DFE7';
+      bctx.beginPath();
+      bctx.ellipse(m.w * 0.04, m.h * 0.25, m.w * 0.16, m.h * 0.22, -0.25, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.beginPath();
+      bctx.ellipse(m.w * 0.98, m.h * 0.62, m.w * 0.18, m.h * 0.28, 0.2, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.beginPath();
+      bctx.ellipse(m.w * 0.14, m.h * 0.92, m.w * 0.22, m.h * 0.12, 0.12, 0, Math.PI * 2);
+      bctx.fill();
 
-      // Concentric tactical radar range rings around map center
-      const radX = m.w * 0.5 - panX * m.w * zoom;
-      const radY = m.h * 0.5 - panY * m.h * zoom;
-      bctx.save();
-      bctx.strokeStyle = isRoyal
-        ? 'rgba(192, 132, 252, 0.14)'
-        : isCrimson
-        ? 'rgba(244, 63, 94, 0.13)'
-        : 'rgba(0, 217, 255, 0.12)';
-      bctx.lineWidth = 1.1;
-      for (let rr = 0.18; rr <= 0.62; rr += 0.14) {
-        bctx.beginPath();
-        bctx.arc(radX, radY, Math.min(m.w, m.h) * rr * zoom, 0, Math.PI * 2);
-        bctx.stroke();
-      }
-      bctx.restore();
-
-      // Glowing supply-lane links between neighboring territories
-      bctx.save();
-      bctx.setLineDash([4, 7]);
-      bctx.lineWidth = 1.6;
-      bctx.strokeStyle = 'rgba(148, 197, 255, 0.28)';
-      for (const s of state.states) {
-        const ax = m.w * 0.5 + (s.cx - 0.5 - panX) * m.w * zoom;
-        const ay = m.h * 0.5 + (s.cy - 0.5 - panY) * m.h * zoom;
-        for (const nbId of s.neighbors) {
-          if (nbId <= s.id) continue;
-          const nb = state.states[nbId];
-          if (!nb) continue;
-          const bx = m.w * 0.5 + (nb.cx - 0.5 - panX) * m.w * zoom;
-          const by = m.h * 0.5 + (nb.cy - 0.5 - panY) * m.h * zoom;
-          bctx.beginPath();
-          bctx.moveTo(ax, ay);
-          bctx.lineTo(bx, by);
-          bctx.stroke();
-        }
-      }
-      bctx.restore();
-
-      const extrudeY = 12 * Math.min(1.4, Math.sqrt(zoom));
-      // Ambient oceanic drop shadow + glowing perimeter contour + 3D bevel
+      // Soft continent drop shadow under the states
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
-        const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
-
-        // Soft seabed shadow
-        tracePoly(bctx, s.poly, 0, extrudeY + 6, 0, 0);
-        bctx.fillStyle = 'rgba(6, 18, 46, 0.45)';
+        tracePoly(bctx, s.poly, 0, 6 * zoom, 0, 0);
+        bctx.fillStyle = 'rgba(42, 62, 86, 0.11)';
         bctx.fill();
-
-        // Faction-tinted coastal aura
-        tracePoly(bctx, s.poly, 0, extrudeY * 0.4, 0, 0);
-        bctx.lineJoin = 'round';
-        bctx.lineWidth = 8 * Math.min(1.25, Math.sqrt(zoom));
-        bctx.strokeStyle = s.owner === 0 ? 'rgba(91, 127, 168, 0.18)' : (fac.glow || 'rgba(0,217,255,0.28)');
-        bctx.stroke();
-
-        // Extruded 3D metallic cliff side
-        tracePoly(bctx, s.poly, 0, extrudeY, 0, 0);
-        bctx.fillStyle = fac.dark;
-        bctx.fill();
-        bctx.lineWidth = 1.6;
-        bctx.lineJoin = 'round';
-        bctx.strokeStyle = 'rgba(10, 26, 62, 0.65)';
-        bctx.stroke();
       }
 
-      // Top faceted satin territory surface with tactical overlay lines
+      // Clean State.io pastel-vibrant flat territories with crisp white borders
       for (const s of state.states) {
         if (s.poly.length < 3) continue;
         const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
@@ -4928,73 +4852,31 @@ export class GameRenderer {
 
         tracePoly(bctx, s.poly, 0, 0, 0, 0);
         const polyGrad = bctx.createLinearGradient(
-          cpX - 48 * zoom,
-          cpY - 48 * zoom,
-          cpX + 54 * zoom,
-          cpY + 54 * zoom
+          cpX - 42 * zoom,
+          cpY - 42 * zoom,
+          cpX + 46 * zoom,
+          cpY + 46 * zoom
         );
+        // Subtle gentle tint so adjacent same-color states feel alive like State.io
         polyGrad.addColorStop(0, fac.light);
-        polyGrad.addColorStop(0.36, fac.hex);
-        polyGrad.addColorStop(1, fac.dark);
+        polyGrad.addColorStop(0.6, fac.hex);
+        polyGrad.addColorStop(1, fac.hex);
         bctx.fillStyle = polyGrad;
         bctx.fill();
 
-        bctx.save();
-        bctx.clip();
-        // Diagonal subtle tactical stripe pattern for enemy fortresses
-        if (s.owner > 1 && (s.fortLevel || 0) > 0) {
-          bctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
-          bctx.lineWidth = 3 * zoom;
-          for (let k = -120; k <= 120; k += 14) {
-            bctx.beginPath();
-            bctx.moveTo(cpX + k * zoom - 40 * zoom, cpY - 90 * zoom);
-            bctx.lineTo(cpX + k * zoom + 40 * zoom, cpY + 90 * zoom);
-            bctx.stroke();
-          }
-        }
-        // Crisp satin top bevel highlight
-        bctx.translate(cpX, cpY);
-        bctx.rotate(-0.48);
-        bctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
-        bctx.fillRect(-130 * zoom, -52 * zoom, 260 * zoom, 24 * zoom);
-        bctx.rotate(0.48);
-        // Citadel sector ring
-        bctx.strokeStyle = s.isCapital ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.16)';
-        bctx.lineWidth = s.isCapital ? 1.8 : 1.2;
-        bctx.beginPath();
-        bctx.arc(0, 0, (s.isCapital ? 28 : 22) * zoom, 0, Math.PI * 2);
-        bctx.stroke();
-        bctx.restore();
-
-        // Sharp illuminated territory border
-        tracePoly(bctx, s.poly, 0, 0, 0, 0);
+        // Crisp pure-white State.io border separating every state
         bctx.lineJoin = 'round';
-        bctx.strokeStyle = s.owner === 1
-          ? '#66E3FF'
-          : s.owner === 0
-          ? 'rgba(190, 210, 235, 0.42)'
-          : fac.border;
-        bctx.lineWidth = s.owner === 1 ? 2.6 : 2.1;
+        bctx.lineCap = 'round';
+        bctx.strokeStyle = '#FFFFFF';
+        bctx.lineWidth = 2.8 * Math.min(1.25, Math.sqrt(zoom));
         bctx.stroke();
       }
       bctx.restore();
     }
 
-    // Blit full-screen atlas & render dynamic highlights + sonar + artifacts + troops
+    // Blit cached State.io map
     ctx.save();
     ctx.drawImage(this.boardCacheCanvas, m.x, m.y, m.w, m.h);
-
-    const sonarCenter = this.worldToScreenStateWar(0.5, 0.5, state);
-    const sonarR = ((timeSec * 42) % (Math.max(m.w, m.h) * 0.6)) + 18;
-    ctx.beginPath();
-    ctx.arc(sonarCenter.x, sonarCenter.y, sonarR, 0, Math.PI * 2);
-    ctx.strokeStyle = isRoyal
-      ? 'rgba(255, 212, 38, 0.12)'
-      : isCrimson
-      ? 'rgba(255, 36, 102, 0.14)'
-      : 'rgba(0, 229, 255, 0.12)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
 
     const selectedState =
       state.selectedStateId !== null && state.selectedStateId !== undefined
@@ -5002,7 +4884,7 @@ export class GameRenderer {
         : null;
     const validTargetSet = new Set(selectedState ? selectedState.neighbors : []);
 
-    // Dynamic Territory Capture Flashes & Selection/Target Halos
+    // Dynamic Territory Capture Flashes & Selection/Target Borders
     for (const s of state.states) {
       if (s.poly.length < 3) continue;
       const isSel = state.selectedStateId === s.id || state.dragFromId === s.id;
@@ -5012,39 +4894,79 @@ export class GameRenderer {
 
       tracePoly(ctx, s.poly, 0, 0, m.x, m.y);
       if (s.captureFlash > 0) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${(s.captureFlash * 0.55).toFixed(2)})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${(s.captureFlash * 0.65).toFixed(2)})`;
         ctx.fill();
       }
       ctx.lineJoin = 'round';
       if (isSel) {
         const pulse = 0.5 + 0.5 * Math.sin(timeSec * 8);
-        ctx.strokeStyle = '#FFD426';
-        ctx.lineWidth = 3.4 + pulse * 1.4;
+        ctx.strokeStyle = '#1458E0';
+        ctx.lineWidth = 3.8 + pulse * 1.4;
         ctx.stroke();
       } else if (isHoverTarget) {
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 3.6;
+        ctx.strokeStyle = '#111820';
+        ctx.lineWidth = 4.0;
         ctx.stroke();
       } else if (isTargetable) {
-        const pulse = 0.55 + 0.45 * Math.sin(timeSec * 7);
-        ctx.strokeStyle = `rgba(0, 229, 255, ${pulse.toFixed(2)})`;
+        const pulse = 0.45 + 0.45 * Math.sin(timeSec * 7);
+        ctx.strokeStyle = `rgba(20, 88, 224, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 2.8;
         ctx.stroke();
       }
     }
 
-    // 4. Tactical Neighbor Dashed Connections when Selected
+    // State.io Segmented Top Territory Balance Bar inside canvas
+    const factionCounts = new Map();
+    let totalStates = 0;
+    for (const s of state.states) {
+      factionCounts.set(s.owner, (factionCounts.get(s.owner) || 0) + 1);
+      totalStates += 1;
+    }
+    if (totalStates > 0) {
+      const barW = Math.min(260, m.w * 0.64);
+      const barH = 12;
+      const barX = m.x + (m.w - barW) * 0.5;
+      const barY = m.y + Math.max(108, m.h * 0.145);
+      ctx.save();
+      roundedRectPath(ctx, barX - 2, barY - 2, barW + 4, barH + 4, 8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 32, 48, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      roundedRectPath(ctx, barX, barY, barW, barH, 6);
+      ctx.clip();
+      const order = [1, 2, 3, 4, 5, 0];
+      let curX = barX;
+      for (const fid of order) {
+        const cnt = factionCounts.get(fid) || 0;
+        if (cnt <= 0) continue;
+        const segW = (cnt / totalStates) * barW;
+        const fac = STATE_FACTIONS[fid] || STATE_FACTIONS[0];
+        ctx.fillStyle = fac.hex;
+        ctx.fillRect(curX, barY, segW + 0.5, barH);
+        if (curX > barX) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(curX - 0.8, barY, 1.6, barH);
+        }
+        curX += segW;
+      }
+      ctx.restore();
+    }
+
+    // 4. Clean Dashed Neighbor Hint when Selected
     if (selectedState && selectedState.owner === 1) {
       const fromPt = this.worldToScreenStateWar(selectedState.cx, selectedState.cy, state);
       ctx.save();
-      ctx.setLineDash([5, 5]);
+      ctx.setLineDash([6, 6]);
       ctx.lineDashOffset = -timeSec * 28;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       for (const nbId of selectedState.neighbors) {
         const nb = state.states[nbId];
         if (!nb) continue;
         const toPt = this.worldToScreenStateWar(nb.cx, nb.cy, state);
-        ctx.strokeStyle = nb.owner === 1 ? 'rgba(0, 229, 255, 0.68)' : 'rgba(255, 212, 38, 0.75)';
+        ctx.strokeStyle = nb.owner === 1 ? 'rgba(46, 98, 127, 0.45)' : 'rgba(20, 24, 31, 0.42)';
         ctx.beginPath();
         ctx.moveTo(fromPt.x, fromPt.y);
         ctx.lineTo(toPt.x, toPt.y);
@@ -5053,7 +4975,7 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 4b. Smooth Active Troop Stream Conduits
+    // 4b. Active Troop Stream Subtle Guide Lines
     if (state.streams && state.streams.length > 0) {
       for (const stream of state.streams) {
         const fromS = state.states[stream.fromId];
@@ -5061,14 +4983,11 @@ export class GameRenderer {
         if (!fromS || !toS) continue;
         const p1 = this.worldToScreenStateWar(fromS.cx, fromS.cy, state);
         const p2 = this.worldToScreenStateWar(toS.cx, toS.cy, state);
-        const fac = STATE_FACTIONS[stream.owner] || STATE_FACTIONS[1];
-
         ctx.save();
-        ctx.strokeStyle = `${fac.light}77`;
-        ctx.lineWidth = 4.5 * badgeScale;
-        ctx.lineCap = 'round';
-        ctx.setLineDash([7, 8]);
-        ctx.lineDashOffset = -timeSec * 44;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 3.2 * badgeScale;
+        ctx.setLineDash([6, 7]);
+        ctx.lineDashOffset = -timeSec * 40;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
@@ -5077,7 +4996,7 @@ export class GameRenderer {
       }
     }
 
-    // 5. Marching Troop Squads (Smooth 60fps Soldier Cubes in Flight)
+    // 5. Marching Troop Columns (Crisp State.io Round Dot Formations!)
     for (const march of state.marches) {
       const fromS = state.states[march.fromId];
       const toS = state.states[march.toId];
@@ -5085,6 +5004,7 @@ export class GameRenderer {
       const p1 = this.worldToScreenStateWar(fromS.cx, fromS.cy, state);
       const p2 = this.worldToScreenStateWar(toS.cx, toS.cy, state);
       const fac = STATE_FACTIONS[march.owner] || STATE_FACTIONS[1];
+      const dotColor = fac.dot || fac.dark || '#2E627F';
 
       const dx = p2.x - p1.x;
       const dy = p2.y - p1.y;
@@ -5094,191 +5014,110 @@ export class GameRenderer {
       const pxN = -uy;
       const pyN = ux;
 
-      // Subtle glowing supply route line
-      ctx.save();
-      ctx.strokeStyle = `${fac.light}55`;
-      ctx.lineWidth = 3 * badgeScale;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.stroke();
-
-      const ang = Math.atan2(dy, dx);
       const prog = Math.max(0, Math.min(1, march.progress));
-      const squadCount = Math.min(5, Math.max(2, Math.ceil(march.amount / 3)));
-      for (let i = squadCount - 1; i >= 0; i--) {
-        const tUnit = Math.max(0, prog - i * 0.055);
-        const lateral = i === 0 ? 0 : (i % 2 === 0 ? 1 : -1) * 5.8 * badgeScale;
-        const bob = Math.sin(timeSec * 18 + i * 1.4) * 1.8;
+      const dotCount = Math.min(9, Math.max(3, Math.ceil(march.amount / 2)));
+      const cols = dotCount >= 6 ? 3 : 2;
+      const dotR = 4.6 * badgeScale;
+
+      ctx.save();
+      for (let i = dotCount - 1; i >= 0; i--) {
+        const row = Math.floor(i / cols);
+        const col = i % cols;
+        const tUnit = Math.max(0, Math.min(1, prog - row * 0.052));
+        const lateralCenter = (cols - 1) * 0.5;
+        const lateral = (col - lateralCenter) * 10.5 * badgeScale;
+        const bob = Math.sin(timeSec * 14 + i * 1.1) * 1.2;
         const mx = p1.x + dx * tUnit + pxN * lateral;
         const my = p1.y + dy * tUnit + pyN * lateral + bob;
-        const cs = (i === 0 ? 7.2 : 5.4) * badgeScale;
 
-        // Directional 3D Soldier Chevron / Dart Squad Unit
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(ang);
-        ctx.fillStyle = 'rgba(6, 16, 48, 0.24)';
+        // Soft State.io shadow
         ctx.beginPath();
-        ctx.moveTo(cs * 1.25, 2);
-        ctx.lineTo(-cs * 0.85, -cs * 0.85 + 2);
-        ctx.lineTo(-cs * 0.35, 2);
-        ctx.lineTo(-cs * 0.85, cs * 0.85 + 2);
-        ctx.closePath();
+        ctx.arc(mx, my + 1.8, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
         ctx.fill();
 
+        // Crisp flat dot
         ctx.beginPath();
-        ctx.moveTo(cs * 1.25, 0);
-        ctx.lineTo(-cs * 0.85, -cs * 0.85);
-        ctx.lineTo(-cs * 0.35, 0);
-        ctx.lineTo(-cs * 0.85, cs * 0.85);
-        ctx.closePath();
-        ctx.fillStyle = fac.hex;
+        ctx.arc(mx, my, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = dotColor;
         ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.stroke();
-        ctx.restore();
       }
-
-      // Floating squad strength pill on lead unit
-      const lx = p1.x + dx * prog;
-      const ly = p1.y + dy * prog - 15 * badgeScale;
-      ctx.font = `900 ${Math.round(10 * badgeScale)}px system-ui, -apple-system, sans-serif`;
-      const txt = String(march.amount);
-      const pw = Math.max(20, ctx.measureText(txt).width + 10);
-      roundedRectPath(ctx, lx - pw / 2, ly - 8, pw, 16, 8);
-      ctx.fillStyle = fac.dark;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.stroke();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(txt, lx, ly + 0.5);
       ctx.restore();
     }
 
-    // 6. State Fortress Base Badges & Fluttering Pennant Flags
+    // 6. State.io Circular State Dots & Bold Dark Troop Count Underneath
     for (const s of state.states) {
       const fac = STATE_FACTIONS[s.owner] || STATE_FACTIONS[0];
       const cp = this.worldToScreenStateWar(s.cx, s.cy, state);
-      const pulseScale = 1 + (s.pulseAnim || 0) * 0.22;
-      const r = 17.5 * badgeScale * pulseScale;
+      const pulseScale = 1 + (s.pulseAnim || 0) * 0.18;
+      const r = (s.isCapital ? 16.5 : 14.5) * badgeScale * pulseScale;
+      const dotColor = s.owner === 0 ? '#FFFFFF' : (fac.dot || fac.dark);
 
       ctx.save();
-      ctx.translate(cp.x, cp.y);
+      ctx.translate(cp.x, cp.y - 4 * badgeScale);
 
-      if (s.owner === 1) {
-        const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.65);
-        halo.addColorStop(0, 'rgba(0, 229, 255, 0.48)');
-        halo.addColorStop(1, 'rgba(0, 229, 255, 0)');
-        ctx.fillStyle = halo;
+      // Subtle selection glow ring
+      if (state.selectedStateId === s.id) {
+        const pulse = 0.5 + 0.5 * Math.sin(timeSec * 8);
         ctx.beginPath();
-        ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Fluttering Faction Pennant Flag above owned bases
-      if (s.owner > 0) {
-        const wave = Math.sin(timeSec * 5.2 + s.id * 1.3) * 2.2 * badgeScale;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2.0 * badgeScale;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.72);
-        ctx.lineTo(0, -r * 1.72);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 1.72);
-        ctx.quadraticCurveTo(8 * badgeScale, -r * 1.56 + wave, 14 * badgeScale, -r * 1.46 - wave * 0.5);
-        ctx.lineTo(0, -r * 1.24);
-        ctx.closePath();
-        ctx.fillStyle = s.owner === 1 ? '#FFD426' : fac.light;
-        ctx.fill();
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = fac.dark;
+        ctx.arc(0, 0, r + 5.5 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#1458E0';
+        ctx.lineWidth = 3;
         ctx.stroke();
       }
 
-      // Armored Hexagonal Citadel Ring for Fortified Enemy Capitals
-      if ((s.fortLevel || 0) > 0 && s.owner > 1) {
-        ctx.save();
-        const hr = r + 7.2 * badgeScale;
-        ctx.beginPath();
-        for (let hi = 0; hi < 6; hi++) {
-          const ha = (hi * Math.PI) / 3 - Math.PI / 6;
-          const hx = Math.cos(ha) * hr;
-          const hy = Math.sin(ha) * hr;
-          if (hi === 0) ctx.moveTo(hx, hy);
-          else ctx.lineTo(hx, hy);
-        }
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(16, 43, 105, 0.80)';
-        ctx.fill();
-        ctx.strokeStyle = state.config?.enemyTierColor || '#FFC83D';
-        ctx.lineWidth = 2.0;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // 3D Bastion Base Ring
+      // Soft drop shadow beneath circle
       ctx.beginPath();
-      ctx.arc(0, 3, r + 2.4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(6, 18, 46, 0.45)';
+      ctx.arc(0, 2.2, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
       ctx.fill();
 
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#0F2A63';
-      ctx.fill();
-
-      // Badge 3D sphere
-      const bGrad = ctx.createRadialGradient(-r * 0.28, -r * 0.3, r * 0.08, 0, 0, r);
-      bGrad.addColorStop(0, fac.light);
-      bGrad.addColorStop(0.55, fac.hex);
-      bGrad.addColorStop(1, fac.dark);
+      // Main State.io flat circular troop emblem
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fillStyle = bGrad;
+      ctx.fillStyle = dotColor;
       ctx.fill();
 
-      ctx.lineWidth = s.owner === 1 ? 2.4 : 1.8;
-      ctx.strokeStyle = state.selectedStateId === s.id ? '#FFC83D' : s.owner === 1 ? '#66E3FF' : 'rgba(255,255,255,0.85)';
-      ctx.stroke();
-
-      // Subtle capacity fill arc for active bases
-      if (s.owner > 0 && s.maxTroops > 0) {
-        const capPct = Math.min(1, s.troops / s.maxTroops);
+      // For fortified / capital states, draw a crisp mini inner star/crown emblem or fort ring
+      if ((s.fortLevel || 0) > 0 && s.owner > 1) {
         ctx.beginPath();
-        ctx.arc(0, 0, r + 4.0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * capPct);
-        ctx.strokeStyle = s.owner === 1 ? '#00D9FF' : fac.light;
+        ctx.arc(0, 0, r + 3.2, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2.0;
         ctx.stroke();
       }
-
-      // Enemy Fort Level Pips along bottom edge
-      if ((s.fortLevel || 0) > 0 && s.owner > 1) {
-        const pips = Math.min(3, s.fortLevel);
-        for (let pi = 0; pi < pips; pi++) {
-          const px = (pi - (pips - 1) * 0.5) * 7.5 * badgeScale;
-          ctx.beginPath();
-          ctx.arc(px, r + 5.2 * badgeScale, 2.4 * badgeScale, 0, Math.PI * 2);
-          ctx.fillStyle = state.config?.enemyTierColor || '#FFC83D';
-          ctx.fill();
-        }
+      if (s.isCapital && s.owner > 0) {
+        // Clean State.io mini tri-stripe flag badge inside the capital circle
+        const fw = r * 1.1;
+        const fh = r * 0.72;
+        ctx.save();
+        roundedRectPath(ctx, -fw / 2, -fh / 2, fw, fh, 3);
+        ctx.clip();
+        ctx.fillStyle = '#FFD82E';
+        ctx.fillRect(-fw / 2, -fh / 2, fw, fh / 3);
+        ctx.fillStyle = fac.hex;
+        ctx.fillRect(-fw / 2, -fh / 6, fw, fh / 3);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(-fw / 2, fh / 6, fw, fh / 3);
+        ctx.restore();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        roundedRectPath(ctx, -fw / 2, -fh / 2, fw, fh, 3);
+        ctx.stroke();
       }
 
+      // Bold dark troop number neatly BELOW the circular dot (exact State.io style!)
       const countTxt = String(Math.floor(s.troops));
-      ctx.font = `900 ${Math.round((countTxt.length >= 3 ? 11.5 : 13.5) * badgeScale)}px system-ui, -apple-system, sans-serif`;
+      const fontSz = Math.round(13.5 * badgeScale);
+      ctx.font = `900 ${fontSz}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(6, 12, 24, 0.45)';
-      ctx.fillText(countTxt, 0, 1.5);
-      ctx.fillStyle = fac.text;
-      ctx.fillText(countTxt, 0, 0.6);
+      ctx.textBaseline = 'top';
+      // Crisp thin white halo so number stays 100% legible over any border/march
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.strokeText(countTxt, 0, r + 3.5 * badgeScale);
+      ctx.fillStyle = '#111820';
+      ctx.fillText(countTxt, 0, r + 3.5 * badgeScale);
       ctx.restore();
     }
 
@@ -6670,6 +6509,25 @@ export class GameRenderer {
       ctx.stroke();
     }
 
+    // 4b. Expanding Muzzle Shockwave Rings
+    for (const mr of state.muzzleRings || []) {
+      const rxPx = toPxX(mr.x);
+      const ryPx = toPxY(mr.y);
+      const alpha = Math.max(0, 1 - mr.progress);
+      const ringRx = 5 + mr.progress * 14;
+      const ringRy = 9 + mr.progress * 26;
+      ctx.save();
+      ctx.translate(rxPx, ryPx);
+      ctx.rotate(mr.angle || 0);
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = mr.color || '#38BDF8';
+      ctx.lineWidth = 2.6 * alpha;
+      ctx.beginPath();
+      ctx.ellipse(mr.progress * 8, 0, ringRx, ringRy, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 5. 3-Wave Neon Germs, Scary Nightmare Beasts & Giant Boss Monster
     let activeBoss = null;
     for (const mon of state.monsters || []) {
@@ -6823,6 +6681,114 @@ export class GameRenderer {
       ctx.restore();
     }
 
+    // 6b. Animated Collectible Gun Artifacts (Shoot or Catch to Activate!)
+    for (const art of state.gunArtifacts || []) {
+      const ax = toPxX(art.x);
+      const ay = toPxY(art.y);
+      const pulse = 1 + Math.sin(timeSec * 6.5 + (art.phase || 0)) * 0.08;
+      const ar = 20 * pulse;
+
+      ctx.save();
+      ctx.translate(ax, ay);
+
+      // Soft pulsing radial aura
+      const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, ar * 2.1);
+      aura.addColorStop(0, `${art.hex}CC`);
+      aura.addColorStop(0.55, `${art.secondary}44`);
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, ar * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer counter-rotating dashed energy ring
+      ctx.save();
+      ctx.rotate(-(art.angle || timeSec * 1.4));
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = art.hex;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, ar * 1.28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Rotating inner halo dots
+      ctx.save();
+      ctx.rotate(art.angle || timeSec * 1.4);
+      ctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 3; i++) {
+        const da = (i * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(Math.cos(da) * ar * 1.28, Math.sin(da) * ar * 1.28, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Relic badge core
+      ctx.beginPath();
+      ctx.arc(0, 0, ar, 0, Math.PI * 2);
+      const coreGrad = ctx.createLinearGradient(-ar, -ar, ar, ar);
+      coreGrad.addColorStop(0, 'rgba(11, 29, 76, 0.96)');
+      coreGrad.addColorStop(1, 'rgba(6, 16, 46, 0.98)');
+      ctx.fillStyle = coreGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = art.hex;
+      ctx.stroke();
+
+      // Floating glowing weapon relic glyph
+      this.drawCanvasArtifactGlyph(ctx, 0, 0, ar * 0.66, art.shape, art.hex, art.secondary);
+
+      // Crisp short label pill underneath
+      const lbl = art.short || 'RELIC';
+      ctx.font = '900 8px system-ui, -apple-system, sans-serif';
+      const lw = Math.max(46, ctx.measureText(lbl).width + 12);
+      roundedRectPath(ctx, -lw / 2, ar + 4, lw, 14, 7);
+      ctx.fillStyle = 'rgba(5, 14, 40, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = art.hex;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, 0, ar + 11.5);
+      ctx.restore();
+    }
+
+    // 6c. Artifact Collection Shockwaves
+    for (const fx of state.artifactFx || []) {
+      const fxX = toPxX(fx.x);
+      const fxY = toPxY(fx.y);
+      const alpha = Math.max(0, 1 - fx.progress);
+      const r1 = 18 + fx.progress * 68;
+      const r2 = 12 + fx.progress * 44;
+      ctx.save();
+      ctx.translate(fxX, fxY);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = fx.color || '#00F5E9';
+      ctx.lineWidth = 4 * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.2 * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r2, 0, Math.PI * 2);
+      ctx.stroke();
+      this.drawCanvasArtifactGlyph(
+        ctx,
+        0,
+        -fx.progress * 34,
+        14 * (1 + fx.progress * 0.4),
+        fx.shape || 'bolt',
+        fx.color || '#00F5E9',
+        fx.secondary || '#1D8BFF'
+      );
+      ctx.restore();
+    }
+
     // 7. Spinning Brass/Red-Shell Casings, Wood Splinters & Crown Gold Coins
     for (const cs of state.casings) {
       ctx.save();
@@ -6869,6 +6835,22 @@ export class GameRenderer {
       ctx.fillStyle = '#D97706';
       ctx.beginPath();
       ctx.arc(0, 0, cr * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 7b. Crisp Directional Hit Sparks on Monster Impacts
+    for (const hs of state.hitSparks || []) {
+      const sx = toPxX(hs.x);
+      const sy = toPxY(hs.y);
+      const alpha = Math.max(0, Math.min(1, hs.life / hs.maxLife));
+      const ang = Math.atan2(hs.vy, hs.vx);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(ang);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = hs.color || '#FFE600';
+      roundedRectPath(ctx, -hs.size * 1.9, -hs.size * 0.45, hs.size * 3.8, hs.size * 0.9, hs.size * 0.45);
       ctx.fill();
       ctx.restore();
     }
@@ -6949,18 +6931,39 @@ export class GameRenderer {
     }
     ctx.restore();
 
-    // 10. Left-Mounted High-Detail Side-Profile Gun Rig + Glowing Touch Ring
+    // 10. Left-Mounted High-Detail Side-Profile Gun Rig + Idle Sway + Glowing Touch Ring
+    const idleBobY = this.reducedMotion ? 0 : Math.sin(timeSec * 3.2) * 2.4;
     ctx.save();
-    ctx.translate(gx, gy);
+    ctx.translate(gx, gy + idleBobY);
 
-    // Outer tactile aim ring behind gun (like Shoot the Box!)
-    const ringGlow = state.firing ? 0.85 : 0.45;
+    // Outer tactile aim ring behind gun (brighter + colored when artifact power-up active!)
+    const ringGlow = state.firing ? 0.92 : state.powerUp ? 0.8 : 0.48;
+    const ringColor =
+      state.powerUp === 'rapid'
+        ? '#FFD82E'
+        : state.powerUp === 'shield'
+        ? '#00FF9D'
+        : state.powerUp === 'spread'
+        ? '#E879F9'
+        : '#00E5FF';
+    if (state.powerUp) {
+      ctx.save();
+      ctx.rotate(timeSec * 2.2);
+      ctx.setLineDash([7, 5]);
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 2, 35, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     ctx.beginPath();
     ctx.arc(0, 2, 29, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(4, 14, 34, 0.55)';
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = `rgba(0, 229, 255, ${ringGlow.toFixed(2)})`;
+    ctx.strokeStyle = state.powerUp ? ringColor : `rgba(0, 229, 255, ${ringGlow.toFixed(2)})`;
     ctx.stroke();
 
     ctx.rotate(state.aimAngle);
@@ -6973,6 +6976,49 @@ export class GameRenderer {
     ctx.scale(0.88, 0.88);
     this.drawGunWeaponSilhouette(ctx, weapon.gunModel, bodyMain, bodyLight, bodyDark, state.muzzleFlash || 0);
     ctx.restore();
+
+    // 10b. Top-Left Collected Gun Artifact Counter Pill
+    if ((state.collectedArtifacts || 0) > 0 || (state.gunArtifacts && state.gunArtifacts.length > 0)) {
+      ctx.save();
+      const px = m.x + 12;
+      const py = m.y + 12;
+      roundedRectPath(ctx, px, py, 82, 24, 12);
+      ctx.fillStyle = 'rgba(5, 16, 46, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = '#00F5E9';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      this.drawCanvasArtifactGlyph(ctx, px + 14, py + 12, 7.5, 'bolt', '#FFD82E', '#00F5E9');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 10px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`RELICS ${state.collectedArtifacts || 0}`, px + 26, py + 12.5);
+      ctx.restore();
+    }
+
+    // 10c. Floating Artifact Acquired Banner
+    if ((state.lastArtifactTimer || 0) > 0 && state.lastArtifactBanner) {
+      const bAlpha = Math.min(1, state.lastArtifactTimer * 1.4);
+      const lift = (1.9 - Math.min(1.9, state.lastArtifactTimer)) * 10;
+      ctx.save();
+      ctx.globalAlpha = bAlpha;
+      const bw = 228;
+      const bx = m.x + m.w * 0.5 - bw * 0.5;
+      const by = m.y + (activeBoss ? 92 : 56) - lift * 0.4;
+      roundedRectPath(ctx, bx, by, bw, 28, 14);
+      ctx.fillStyle = 'rgba(5, 16, 46, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = state.lastArtifactHex || '#00F5E9';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = state.lastArtifactHex || '#FFD82E';
+      ctx.font = '900 10.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(state.lastArtifactBanner, m.x + m.w * 0.5, by + 14.5);
+      ctx.restore();
+    }
 
     // 11. Bold Top-Right COMBO X{N} Counter (100% unobstructed!)
     if ((state.combo || 0) >= 1) {

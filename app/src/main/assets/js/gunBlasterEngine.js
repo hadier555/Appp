@@ -127,6 +127,49 @@ export const GUN_BOSS_TITLES = [
   'CRIMSON DOOM KING',
 ];
 
+export const GUN_ARTIFACT_TYPES = [
+  {
+    id: 'plasma_core',
+    name: 'Plasma Core',
+    short: 'OVERCHARGE',
+    shape: 'bolt',
+    hex: '#00F5E9',
+    secondary: '#1D8BFF',
+    coins: 15,
+    powerUp: 'pierce',
+  },
+  {
+    id: 'golden_drum',
+    name: 'Golden Drum',
+    short: 'GOLD DRUM',
+    shape: 'crown',
+    hex: '#FFD82E',
+    secondary: '#FF9F1A',
+    coins: 25,
+    powerUp: 'rapid',
+  },
+  {
+    id: 'aegis_crest',
+    name: 'Aegis Crest',
+    short: 'AEGIS',
+    shape: 'shield',
+    hex: '#00FF9D',
+    secondary: '#10B981',
+    coins: 20,
+    powerUp: 'shield',
+  },
+  {
+    id: 'hydra_prism',
+    name: 'Hydra Prism',
+    short: 'HYDRA 5X',
+    shape: 'prism',
+    hex: '#E879F9',
+    secondary: '#9B4DFF',
+    coins: 22,
+    powerUp: 'spread',
+  },
+];
+
 export const DEFAULT_WEAPON_SPEC = {
   id: 'gun_neon',
   name: 'Pistol',
@@ -403,6 +446,15 @@ export function generateGunLevel(
     coinParticles: [],
     pickups: [],
     blasts: [],
+    gunArtifacts: [],
+    artifactSpawnTimer: 3.8,
+    artifactFx: [],
+    hitSparks: [],
+    muzzleRings: [],
+    collectedArtifacts: 0,
+    lastArtifactBanner: null,
+    lastArtifactHex: '#00F5E9',
+    lastArtifactTimer: 0,
     spawnTimer: 0.45,
     wave1Spawned: 0,
     wave1Killed: 0,
@@ -511,6 +563,17 @@ export function fireGunRound(state) {
     });
   }
 
+  state.muzzleRings = state.muzzleRings || [];
+  if (state.muzzleRings.length < 10) {
+    state.muzzleRings.push({
+      x: mx,
+      y: my,
+      angle: baseAng,
+      color: state.powerUp === 'pierce' ? '#00F5E9' : state.powerUp === 'rapid' ? '#FFD82E' : (weapon.bulletColor || '#38BDF8'),
+      progress: 0,
+    });
+  }
+
   state.recoil = 1.0;
   state.muzzleFlash = 1.0;
 }
@@ -550,6 +613,78 @@ function applyPowerUp(state, kind, events) {
   state.ammo = state.maxAmmo;
   state.reloadTimer = 0;
   events.powerUp = kind;
+}
+
+function spawnGunArtifact(state, x = 0.96, y = null, forcedId = null) {
+  state.gunArtifacts = state.gunArtifacts || [];
+  if (state.gunArtifacts.length >= 2) return;
+  const spec =
+    (forcedId && GUN_ARTIFACT_TYPES.find((a) => a.id === forcedId)) ||
+    GUN_ARTIFACT_TYPES[Math.floor(nextRand(state) * GUN_ARTIFACT_TYPES.length)];
+  const clampedY = y !== null ? Math.max(0.22, Math.min(0.78, y)) : 0.24 + nextRand(state) * 0.52;
+  state.gunArtifacts.push({
+    id: state.nextId++,
+    kind: spec.id,
+    name: spec.name,
+    short: spec.short,
+    shape: spec.shape,
+    hex: spec.hex,
+    secondary: spec.secondary,
+    coins: spec.coins,
+    powerUp: spec.powerUp,
+    x,
+    y: clampedY,
+    baseY: clampedY,
+    vx: -0.095,
+    angle: 0,
+    phase: nextRand(state) * Math.PI * 2,
+    radius: 0.044,
+  });
+}
+
+function collectGunArtifact(state, art, events) {
+  state.collectedArtifacts = (state.collectedArtifacts || 0) + 1;
+  state.coinsCollected += art.coins;
+  events.coinsEarned += art.coins;
+  state.score += art.coins * 4;
+  applyPowerUp(state, art.powerUp, events);
+
+  state.artifactFx = state.artifactFx || [];
+  state.artifactFx.push({
+    x: art.x,
+    y: art.y,
+    color: art.hex,
+    secondary: art.secondary,
+    shape: art.shape,
+    progress: 0,
+  });
+  spawnCoinBurst(state, art.x, art.y, 8);
+  events.coinBurst += 1;
+  state.screenShake = Math.max(state.screenShake || 0, 0.3);
+  state.lastArtifactBanner = `${art.name.toUpperCase()}  +${art.coins} COINS`;
+  state.lastArtifactHex = art.hex;
+  state.lastArtifactTimer = 1.9;
+}
+
+function emitHitSparks(state, x, y, color, isCrit) {
+  state.hitSparks = state.hitSparks || [];
+  const count = isCrit ? 7 : 4;
+  const avail = Math.max(0, 56 - state.hitSparks.length);
+  const emit = Math.min(count, avail);
+  for (let i = 0; i < emit; i++) {
+    const ang = Math.PI + (nextRand(state) - 0.5) * 2.1;
+    const spd = 0.22 + nextRand(state) * (isCrit ? 0.34 : 0.22);
+    state.hitSparks.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      color: isCrit ? '#FFE600' : color,
+      life: 0.24 + nextRand(state) * 0.16,
+      maxLife: 0.4,
+      size: isCrit ? 4.2 : 3.0,
+    });
+  }
 }
 
 function detonateMonstersQueue(state, initialMonsters, events) {
@@ -637,6 +772,8 @@ function detonateMonstersQueue(state, initialMonsters, events) {
         kind,
         pulse: 0,
       });
+    } else if (mon.isScary && !mon.isBoss && nextRand(state) < 0.28) {
+      spawnGunArtifact(state, Math.min(0.92, Math.max(0.45, mon.x)), mon.y);
     }
 
     if (mon.type === 'boom_germ') {
@@ -668,12 +805,14 @@ function detonateMonstersQueue(state, initialMonsters, events) {
     state.waveBannerTimer = 2.0;
     state.waveBannerText = 'WAVE 2 • SCARY NIGHTMARE MONSTERS!';
     state.spawnTimer = 0.55;
+    spawnGunArtifact(state, 0.94, 0.36);
     events.waveChanged = 2;
   } else if (state.wave === 2 && state.wave2Killed >= state.config.wave2Target) {
     state.wave = 3;
     state.bossCountdown = 1.6;
     state.waveBannerTimer = 2.1;
     state.waveBannerText = 'DANGER • BIG BOSS MONSTER COMING!';
+    spawnGunArtifact(state, 0.92, 0.64, 'golden_drum');
     events.waveChanged = 3;
   }
 
@@ -736,6 +875,14 @@ export function stepGunSimulation(state, rawDt) {
   state.screenShake = Math.max(0, (state.screenShake || 0) - dt * 3.2);
   if ((state.waveBannerTimer || 0) > 0) {
     state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+  }
+  if ((state.lastArtifactTimer || 0) > 0) {
+    state.lastArtifactTimer = Math.max(0, state.lastArtifactTimer - dt);
+  }
+  state.artifactSpawnTimer = (state.artifactSpawnTimer ?? 7.0) - dt;
+  if (state.artifactSpawnTimer <= 0) {
+    spawnGunArtifact(state, 0.96, null);
+    state.artifactSpawnTimer = 8.5 + nextRand(state) * 3.5;
   }
   if (state.comboTimer > 0) {
     state.comboTimer = Math.max(0, state.comboTimer - dt);
@@ -838,6 +985,16 @@ export function stepGunSimulation(state, rawDt) {
       }
     }
 
+    if (state.gunArtifacts && state.gunArtifacts.length > 0) {
+      for (let aIdx = state.gunArtifacts.length - 1; aIdx >= 0; aIdx--) {
+        const art = state.gunArtifacts[aIdx];
+        if (art && Math.hypot(b.x - art.x, b.y - art.y) <= 0.064) {
+          collectGunArtifact(state, art, events);
+          state.gunArtifacts.splice(aIdx, 1);
+        }
+      }
+    }
+
     let consumed = false;
     for (let mIdx = state.monsters.length - 1; mIdx >= 0; mIdx--) {
       const mon = state.monsters[mIdx];
@@ -854,6 +1011,8 @@ export function stepGunSimulation(state, rawDt) {
         mon.hitFlash = 1.0;
         mon.wobble = 1.0;
         mon.knockVx = mon.isBoss ? 0.05 : 0.14;
+        const mStyle = GUN_MONSTER_TYPES[mon.type] || GUN_MONSTER_TYPES.slime;
+        emitHitSparks(state, b.x, b.y, mStyle.light || '#FFFFFF', !!b.isCrit);
         events.hits += 1;
         if (b.isCrit) {
           events.crits += 1;
@@ -905,6 +1064,31 @@ export function stepGunSimulation(state, rawDt) {
       state.pickups.splice(i, 1);
     } else if (pk.x < -0.05) {
       state.pickups.splice(i, 1);
+    }
+  }
+
+  // 4b. Advance animated floating Gun Artifacts
+  if (state.gunArtifacts && state.gunArtifacts.length > 0) {
+    for (let i = state.gunArtifacts.length - 1; i >= 0; i--) {
+      const art = state.gunArtifacts[i];
+      if (!art) {
+        state.gunArtifacts.splice(i, 1);
+        continue;
+      }
+      art.phase += dt * 3.8;
+      art.angle += dt * 1.4;
+      art.x += art.vx * dt;
+      art.y = art.baseY + Math.sin(art.phase) * 0.032;
+      if (state.powerUp === 'magnet') {
+        art.baseY += (state.gunY - art.baseY) * Math.min(1, dt * 3.2);
+        art.x -= 0.08 * dt;
+      }
+      if (art.x <= state.gunX + 0.065) {
+        collectGunArtifact(state, art, events);
+        state.gunArtifacts.splice(i, 1);
+      } else if (art.x < -0.06) {
+        state.gunArtifacts.splice(i, 1);
+      }
     }
   }
 
@@ -971,6 +1155,30 @@ export function stepGunSimulation(state, rawDt) {
     const bl = state.blasts[i];
     bl.progress += dt * 2.8;
     if (bl.progress >= 1) state.blasts.splice(i, 1);
+  }
+  if (state.muzzleRings) {
+    for (let i = state.muzzleRings.length - 1; i >= 0; i--) {
+      const mr = state.muzzleRings[i];
+      mr.progress += dt * 5.2;
+      if (mr.progress >= 1) state.muzzleRings.splice(i, 1);
+    }
+  }
+  if (state.hitSparks) {
+    for (let i = state.hitSparks.length - 1; i >= 0; i--) {
+      const hs = state.hitSparks[i];
+      hs.x += hs.vx * dt;
+      hs.y += hs.vy * dt;
+      hs.vy += 0.35 * dt;
+      hs.life -= dt;
+      if (hs.life <= 0) state.hitSparks.splice(i, 1);
+    }
+  }
+  if (state.artifactFx) {
+    for (let i = state.artifactFx.length - 1; i >= 0; i--) {
+      const fx = state.artifactFx[i];
+      fx.progress += dt * 2.1;
+      if (fx.progress >= 1) state.artifactFx.splice(i, 1);
+    }
   }
 
   return events;
