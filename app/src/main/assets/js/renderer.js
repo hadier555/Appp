@@ -4923,7 +4923,23 @@ export class GameRenderer {
       totalStates += 1;
     }
     if (totalStates > 0) {
-      const barW = Math.min(260, m.w * 0.64);
+      const order = [1, 2, 3, 4, 5, 0];
+      if (!state._smoothBal) {
+        state._smoothBal = {};
+        for (const fid of order) {
+          state._smoothBal[fid] = (factionCounts.get(fid) || 0) / totalStates;
+        }
+      }
+      const lerpAlpha = Math.min(1, Math.max(0.06, dt * 6.5));
+      let sumSmooth = 0;
+      for (const fid of order) {
+        const target = (factionCounts.get(fid) || 0) / totalStates;
+        const cur = state._smoothBal[fid] ?? target;
+        const next = cur + (target - cur) * lerpAlpha;
+        state._smoothBal[fid] = next < 0.001 && target === 0 ? 0 : next;
+        sumSmooth += state._smoothBal[fid];
+      }
+      const barW = Math.min(264, m.w * 0.66);
       const barH = 12;
       const barX = m.x + (m.w - barW) * 0.5;
       const barY = m.y + Math.max(108, m.h * 0.145);
@@ -4937,21 +4953,28 @@ export class GameRenderer {
 
       roundedRectPath(ctx, barX, barY, barW, barH, 6);
       ctx.clip();
-      const order = [1, 2, 3, 4, 5, 0];
       let curX = barX;
+      const norm = sumSmooth > 0 ? sumSmooth : 1;
       for (const fid of order) {
-        const cnt = factionCounts.get(fid) || 0;
-        if (cnt <= 0) continue;
-        const segW = (cnt / totalStates) * barW;
+        const frac = (state._smoothBal[fid] || 0) / norm;
+        if (frac <= 0.001) continue;
+        const segW = frac * barW;
         const fac = STATE_FACTIONS[fid] || STATE_FACTIONS[0];
         ctx.fillStyle = fac.hex;
-        ctx.fillRect(curX, barY, segW + 0.5, barH);
+        ctx.fillRect(curX, barY, segW + 0.6, barH);
         if (curX > barX) {
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(curX - 0.8, barY, 1.6, barH);
         }
         curX += segW;
       }
+      // Subtle glossy top highlight across the balance bar
+      const barSheen = ctx.createLinearGradient(0, barY, 0, barY + barH);
+      barSheen.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      barSheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
+      barSheen.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
+      ctx.fillStyle = barSheen;
+      ctx.fillRect(barX, barY, barW, barH);
       ctx.restore();
     }
 

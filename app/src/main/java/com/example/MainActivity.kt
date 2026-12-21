@@ -740,51 +740,51 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 if (uri.host != ASSET_HOST) return null
                 val rawPath = uri.path?.removePrefix("/assets/")?.trimStart('/') ?: return null
                 if (rawPath.contains("..")) return null
-                val drawableRes =
+                val (drawableRes, mime) =
                   when (rawPath) {
-                    "img/game-logo.jpg", "img/gm-logo.jpg" ->
-                      R.drawable.img_gm_blue_logo_1797765039847
+                    "img/game-logo.jpg", "img/gm-logo.jpg", "img/game-logo.png" ->
+                      R.drawable.img_gm_app_logo to "image/png"
                     "img/home-hero.jpg", "img/gm-hero.jpg" ->
-                      R.drawable.img_gm_blue_hero_1797765039592
+                      R.drawable.img_gm_blue_hero_1797765039592 to "image/jpeg"
                     "img/default-avatar.jpg" ->
-                      R.drawable.img_gm_blue_avatar_1797765042018
+                      R.drawable.img_gm_blue_avatar_1797765042018 to "image/jpeg"
                     "img/cover-gunblaster.jpg" ->
-                      R.drawable.img_cover_gunblaster_1797738721542
+                      R.drawable.img_cover_gunblaster_1797738721542 to "image/jpeg"
                     "img/cover-agario.jpg" ->
-                      R.drawable.img_cover_agario_1797738723574
+                      R.drawable.img_cover_agario_1797738723574 to "image/jpeg"
                     "img/cover-statewar.jpg" ->
-                      R.drawable.img_cover_statewar_1797738723764
+                      R.drawable.img_cover_statewar_1797738723764 to "image/jpeg"
                     "img/cover-ludo.jpg" ->
-                      R.drawable.img_cover_ludo_1797813372900
+                      R.drawable.img_cover_ludo_1797813372900 to "image/jpeg"
                     "img/cover-candy.jpg" ->
-                      R.drawable.img_cover_candy_1797813374980
+                      R.drawable.img_cover_candy_1797813374980 to "image/jpeg"
                     "img/cover-blocks.jpg" ->
-                      R.drawable.img_cover_blocks_1797813375598
+                      R.drawable.img_cover_blocks_1797813375598 to "image/jpeg"
                     "img/cover-timerush.jpg" ->
-                      R.drawable.img_cover_timerush_1797813376441
+                      R.drawable.img_cover_timerush_1797813376441 to "image/jpeg"
                     "img/cover-arrows.jpg" ->
-                      R.drawable.img_cover_arrows_1797813376062
+                      R.drawable.img_cover_arrows_bright_1797857960730 to "image/jpeg"
                     "img/cover-classic.jpg" ->
-                      R.drawable.img_cover_classic_1797813419853
+                      R.drawable.img_cover_classic_1797813419853 to "image/jpeg"
                     "img/cover-water.jpg" ->
-                      R.drawable.img_cover_water_1797813419410
+                      R.drawable.img_cover_water_1797813419410 to "image/jpeg"
                     "img/cover-mystery.jpg" ->
-                      R.drawable.img_cover_mystery_1797813420743
+                      R.drawable.img_cover_mystery_bright_1797857960385 to "image/jpeg"
                     "img/cover-screw.jpg" ->
-                      R.drawable.img_cover_screw_1797813421712
+                      R.drawable.img_cover_screw_bright_1797857961027 to "image/jpeg"
                     "img/cover-flow.jpg" ->
-                      R.drawable.img_cover_flow_1797813421855
+                      R.drawable.img_cover_flow_bright_1797857961466 to "image/jpeg"
                     "img/cover-cube2048.jpg" ->
-                      R.drawable.img_cover_cube2048_1797813423271
+                      R.drawable.img_cover_cube2048_1797813423271 to "image/jpeg"
                     "img/artifacts-emblem.jpg" ->
-                      R.drawable.artifacts_emblem_1797382806767
-                    else -> null
+                      R.drawable.artifacts_emblem_1797382806767 to "image/jpeg"
+                    else -> null to "image/jpeg"
                   }
                 if (drawableRes != null) {
                   return try {
                     val headers = mapOf("Cache-Control" to "public, max-age=31536000, immutable")
                     WebResourceResponse(
-                      "image/jpeg",
+                      mime,
                       "UTF-8",
                       200,
                       "OK",

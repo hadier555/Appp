@@ -54,6 +54,7 @@ function createDefaultSave() {
     stars,
     unlockedSkins,
     selectedSkin,
+    adUnlockProgress: {},
     bestScores,
     playerName: 'Champion',
     avatarId: PLAYER_AVATARS[0].id,
@@ -337,6 +338,13 @@ export function sanitizeSave(raw) {
   if (raw.unlockedSkins && typeof raw.unlockedSkins === 'object') {
     for (const [k, v] of Object.entries(raw.unlockedSkins)) {
       if (v === true) save.unlockedSkins[k] = true;
+    }
+  }
+  if (raw.adUnlockProgress && typeof raw.adUnlockProgress === 'object') {
+    for (const [k, v] of Object.entries(raw.adUnlockProgress)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        save.adUnlockProgress[k] = Math.min(100, Math.floor(v));
+      }
     }
   }
 
@@ -1112,7 +1120,56 @@ class StorageManager {
 
   unlockSkin(skinId) {
     this.data.unlockedSkins[skinId] = true;
+    if (this.data.adUnlockProgress && this.data.adUnlockProgress[skinId]) {
+      delete this.data.adUnlockProgress[skinId];
+    }
     this.persist();
+  }
+
+  getAdUnlockCount(skinId) {
+    const val = this.data.adUnlockProgress?.[skinId];
+    return typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
+  }
+
+  incrementAdUnlock(skinId) {
+    if (!this.data.adUnlockProgress || typeof this.data.adUnlockProgress !== 'object') {
+      this.data.adUnlockProgress = {};
+    }
+    const next = this.getAdUnlockCount(skinId) + 1;
+    this.data.adUnlockProgress[skinId] = Math.min(100, next);
+    this.persist();
+    return this.data.adUnlockProgress[skinId];
+  }
+
+  resetAdUnlock(skinId) {
+    if (this.data.adUnlockProgress && this.data.adUnlockProgress[skinId]) {
+      delete this.data.adUnlockProgress[skinId];
+      this.persist();
+    }
+  }
+
+  getRequiredAdsForSkin(skin, isGun = false) {
+    if (!skin || skin.free) return 0;
+    const price = Number(skin.price ?? skin.cost ?? 0);
+    if (price <= 0) return 0;
+    const tier = String(skin.tier || '').toUpperCase();
+    if (isGun) {
+      if (tier === 'MYTHIC+' || tier === 'LEGEND') return 22;
+      if (tier === 'MYTHIC') return 18;
+      if (tier === 'ELITE') return 14;
+      if (price <= 220) return 5;
+      if (price <= 450) return 8;
+      if (price <= 750) return 10;
+      if (price <= 1150) return 14;
+      if (price <= 1650) return 18;
+      return 22;
+    }
+    if (tier === 'MYTHIC+' || tier === 'LEGEND') return 15;
+    if (tier === 'MYTHIC' || tier === 'ELITE') return 12;
+    if (price <= 300) return 5;
+    if (price <= 550) return 8;
+    if (price <= 900) return 12;
+    return 15;
   }
 
   selectSkin(modeId, skinId) {

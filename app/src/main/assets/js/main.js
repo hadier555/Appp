@@ -43,6 +43,13 @@ import { storage } from './storage.js';
 import { renderHomeDashboard } from './views/homeView.js';
 import { renderGameDetails, renderGamesLibrary } from './views/gamesView.js';
 import { renderMeDashboard } from './views/meView.js';
+import {
+  ensureSeededNotifications,
+  getUnreadNotificationCount,
+  installFirebaseNotificationHook,
+  pushNotificationRecord,
+  renderNotificationsPage,
+} from './views/notificationsView.js';
 
 // Lazy-bound game engine exports (NONE of the 11 engine modules are loaded at startup!)
 let findArrowHint, generateArrowLevel, reviveArrowPlayer, stepArrowAnimations, tapArrowCell, undoArrowMove;
@@ -214,11 +221,26 @@ class ColorSortManiaApp {
       } catch (_) {}
     }
 
+    this.notificationsReturnTo = 'home';
+    this.unreadNotifCount = 0;
+    this.loaderTipTimer = 0;
+    this.loaderTipIdx = 0;
+
     this.applyRuntimePreferences();
     this.initStaticIcons();
     this.bindEvents();
     this.syncCoinsUI();
     this.renderHome();
+
+    installFirebaseNotificationHook((unread) => {
+      this.syncUnreadNotificationsBadge(unread);
+    });
+    ensureSeededNotifications()
+      .then((list) => {
+        const unread = list.filter((n) => !n.read).length;
+        this.syncUnreadNotificationsBadge(unread);
+      })
+      .catch(() => {});
 
     // Start 60fps loop
     requestAnimationFrame((ts) => this.loop(ts));
@@ -282,6 +304,7 @@ class ColorSortManiaApp {
     setHtml('btn-details-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-rewards-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-lb-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-notif-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('levels-coin-icon', ICONS.coin);
     setHtml('skins-coin-icon', ICONS.coin);
     setHtml('game-coin-icon', ICONS.coin);
@@ -327,7 +350,18 @@ class ColorSortManiaApp {
 
     $('btn-notifications')?.addEventListener('click', () => {
       audio.playTap();
-      this.openNotificationsModal();
+      if (this.currentScreen !== 'notifications') {
+        this.notificationsReturnTo = this.currentScreen || 'home';
+      }
+      this.navigateTo('notifications');
+    });
+    $('btn-notif-back')?.addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo(this.notificationsReturnTo || 'home');
+    });
+    $('btn-notif-clear-all')?.addEventListener('click', () => {
+      audio.playTap();
+      this.openClearNotificationsConfirmModal();
     });
     $('btn-details-back')?.addEventListener('click', () => {
       audio.playTap();
@@ -630,6 +664,10 @@ class ColorSortManiaApp {
       this.navigateTo('home');
       return;
     }
+    if (this.currentScreen === 'notifications') {
+      this.navigateTo(this.notificationsReturnTo || 'home');
+      return;
+    }
     if (this.currentScreen === 'game-details') {
       this.navigateTo(this.detailsReturnTo || 'games');
       return;
@@ -660,6 +698,7 @@ class ColorSortManiaApp {
       rewards: $('screen-rewards'),
       leaderboard: $('screen-leaderboard'),
       me: $('screen-me'),
+      notifications: $('screen-notifications'),
       levels: $('screen-levels'),
       skins: $('screen-skins'),
       game: $('screen-game'),
@@ -706,6 +745,8 @@ class ColorSortManiaApp {
       this.renderLeaderboardPage();
     } else if (screenName === 'me') {
       this.renderMePage();
+    } else if (screenName === 'notifications') {
+      this.renderNotificationsScreen();
     } else if (screenName === 'skins') {
       this.previewAccum = 0.05;
     } else if (screenName === 'game') {
@@ -752,12 +793,140 @@ class ColorSortManiaApp {
       readyCount > 0 ||
       claimableTrophies > 0;
 
-    const notifDot = $('notif-dot');
-    if (notifDot) notifDot.style.display = anyReady ? 'block' : 'none';
+    this.syncUnreadNotificationsBadge(this.unreadNotifCount);
     const navRwDot = $('nav-rewards-dot');
     if (navRwDot) navRwDot.style.display = anyReady ? 'block' : 'none';
     const homeCoinsVal = $('gm-home-coins-val');
     if (homeCoinsVal) homeCoinsVal.textContent = coins;
+  }
+
+  syncUnreadNotificationsBadge(unreadCount = null) {
+    if (typeof unreadCount === 'number' && Number.isFinite(unreadCount)) {
+      this.unreadNotifCount = Math.max(0, Math.floor(unreadCount));
+    }
+    const notifDot = $('notif-dot');
+    if (!notifDot) return;
+    if (this.unreadNotifCount > 0) {
+      notifDot.style.display = 'inline-flex';
+      notifDot.classList.add('has-count');
+      notifDot.textContent = this.unreadNotifCount > 99 ? '99+' : String(this.unreadNotifCount);
+    } else {
+      notifDot.style.display = 'none';
+      notifDot.classList.remove('has-count');
+      notifDot.textContent = '';
+    }
+  }
+
+  renderNotificationsScreen() {
+    const container = $('gm-notifications-body');
+    if (!container) return;
+    renderNotificationsPage(container, {
+      actions: {
+        onTap: () => audio.playTap(),
+        toast: (msg) => this.showToast(msg),
+        syncUnreadBadge: (count) => this.syncUnreadNotificationsBadge(count),
+        openDetails: (modeId) => {
+          this.detailsModeId = modeId;
+          this.detailsReturnTo = 'games';
+          this.navigateTo('game-details');
+        },
+        openScreen: (screen) => {
+          if (screen && screen !== 'notifications') {
+            this.navigateTo(screen);
+          }
+        },
+      },
+    }).catch(() => {});
+  }
+
+  openClearNotificationsConfirmModal() {
+    this.openModal(
+      'clear-notifications-confirm',
+      `
+      <button id="btn-clrn-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+      <h2 class="modal-title">Clear All Notifications?</h2>
+      <p class="modal-sub">This will permanently remove your saved notification history from this device.</p>
+      <div style="display:flex;gap:10px;width:100%;margin-top:8px;">
+        <button id="btn-clrn-cancel" type="button" class="btn-secondary" style="flex:1;">Cancel</button>
+        <button id="btn-clrn-yes" type="button" class="btn-primary" style="flex:1;background:linear-gradient(135deg,#FF4D6D,#C81D4E);">Clear All</button>
+      </div>
+      `
+    );
+    $('btn-clrn-close')?.addEventListener('click', () => this.closeModal());
+    $('btn-clrn-cancel')?.addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+    });
+    $('btn-clrn-yes')?.addEventListener('click', async () => {
+      audio.playTap();
+      await dbCache.clearNotifications();
+      this.syncUnreadNotificationsBadge(0);
+      this.closeModal();
+      this.renderNotificationsScreen();
+      this.showToast('All notifications cleared');
+    });
+  }
+
+  showCoinCongrats({ amount = 0, title = 'Congratulations!', subtitle = 'Coins added to your wallet!', badge = 'REWARD CLAIMED', unit = 'Coins' } = {}) {
+    const existing = document.getElementById('gm-congrats-overlay');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'gm-congrats-overlay';
+    overlay.className = 'gm-congrats-overlay';
+    const sparks = [
+      'top:8px;left:6px;animation-delay:0s;',
+      'top:10px;right:8px;animation-delay:0.35s;background:#31F0FF;box-shadow:0 0 10px #31F0FF;',
+      'bottom:12px;left:4px;animation-delay:0.7s;background:#C084FC;box-shadow:0 0 10px #C084FC;',
+      'bottom:10px;right:6px;animation-delay:1.0s;',
+      'top:42%;left:-8px;width:7px;height:7px;animation-delay:0.2s;',
+      'top:44%;right:-8px;width:7px;height:7px;animation-delay:0.55s;background:#31F0FF;',
+    ];
+    overlay.innerHTML = `
+      <div class="gm-congrats-card" role="dialog" aria-live="polite">
+        <div class="gm-congrats-rays" aria-hidden="true"></div>
+        <div class="gm-congrats-badge">${escapeHtml(badge)}</div>
+        <div class="gm-congrats-coin-wrap">
+          ${sparks.map((st) => `<span class="gm-congrats-spark" style="${st}"></span>`).join('')}
+          <div class="gm-congrats-coin"><span class="icon">${ICONS.coin}</span></div>
+        </div>
+        <h2 class="gm-congrats-title">${escapeHtml(title)}</h2>
+        ${
+          amount > 0
+            ? `<div class="gm-congrats-amount" id="gm-congrats-num">+0 ${escapeHtml(unit)}</div>`
+            : `<div class="gm-congrats-amount" style="font-size:24px;">UNLOCKED!</div>`
+        }
+        <p class="gm-congrats-sub">${escapeHtml(subtitle)}</p>
+        <button type="button" class="gm-congrats-btn" id="gm-congrats-ok">Awesome!</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    this.confetti?.start();
+
+    // Animated number count-up
+    if (amount > 0) {
+      const numEl = overlay.querySelector('#gm-congrats-num');
+      const startTs = performance.now();
+      const dur = 580;
+      const tick = (now) => {
+        if (!document.body.contains(overlay)) return;
+        const t = Math.min(1, (now - startTs) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const val = Math.round(amount * eased);
+        if (numEl) numEl.textContent = `+${val} ${unit}`;
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    const close = () => {
+      audio.playTap();
+      overlay.remove();
+    };
+    overlay.querySelector('#gm-congrats-ok')?.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
   }
 
   showToast(message) {
@@ -780,22 +949,45 @@ class ColorSortManiaApp {
     const fillEl = $('gm-loader-fill');
     const trackEl = $('gm-loader-track');
     const actionsEl = $('gm-loader-actions');
+    const tipEl = $('gm-loader-tip');
     if (!overlay) return;
     overlay.classList.add('active');
     if (titleEl) titleEl.textContent = isError ? `Failed to Load ${gameName}` : `Loading ${gameName}`;
     if (statusEl) {
       statusEl.textContent = status;
-      statusEl.style.color = isError ? '#FF6B81' : '#A5B1C5';
+      statusEl.style.color = isError ? '#FF8BA0' : '#DCEBFF';
     }
     if (fillEl) fillEl.style.width = `${Math.max(4, Math.min(100, pct))}%`;
     if (trackEl) trackEl.style.display = isError ? 'none' : 'block';
     if (actionsEl) actionsEl.style.display = isError ? 'flex' : 'none';
     this.lastLoadRetryFn = isError ? retryFn : null;
+
+    const tips = [
+      'Tip: Collect glowing artifacts in battles for bonus power!',
+      'Tip: Unlock rare guns & skins by watching short rewarded ads!',
+      'Tip: Capture neutral states fast in State War to build momentum!',
+      'Tip: Claim daily streak rewards every day to multiply coins!',
+      'Tip: Check the Notifications bell for new games and updates!',
+    ];
+    if (tipEl && !isError) {
+      tipEl.textContent = tips[this.loaderTipIdx % tips.length];
+      if (!this.loaderTipTimer) {
+        this.loaderTipTimer = window.setInterval(() => {
+          this.loaderTipIdx = (this.loaderTipIdx + 1) % tips.length;
+          const el = $('gm-loader-tip');
+          if (el) el.textContent = tips[this.loaderTipIdx];
+        }, 2100);
+      }
+    }
   }
 
   hideGameLoader() {
     const overlay = $('gm-loader-overlay');
     if (overlay) overlay.classList.remove('active');
+    if (this.loaderTipTimer) {
+      window.clearInterval(this.loaderTipTimer);
+      this.loaderTipTimer = 0;
+    }
     this.lastLoadRetryFn = null;
   }
 
@@ -1032,10 +1224,14 @@ class ColorSortManiaApp {
       }
     }
     audio.playJackpot();
-    this.confetti.start();
     this.syncCoinsUI();
     this.refreshActiveHubPage();
-    this.showToast(`Reward earned: +${coins} Coins${xp > 0 ? ` & +${xp} XP` : ''}${extraTxt}!`);
+    this.showCoinCongrats({
+      amount: coins,
+      title: 'Congratulations!',
+      subtitle: `${title}${xp > 0 ? ` • +${xp} XP` : ''}${extraTxt}`,
+      badge: 'AD REWARD EARNED',
+    });
     return true;
   }
 
@@ -1442,10 +1638,24 @@ class ColorSortManiaApp {
           const gained = storage.claimDaily(1);
           if (gained > 0) {
             audio.playJackpot();
-            this.confetti.start();
             this.syncCoinsUI();
-            this.showToast(`+${gained} Streak Coins claimed!`);
             this.renderRewardsPage();
+            this.showCoinCongrats({
+              amount: gained,
+              title: 'Daily Streak Claimed!',
+              subtitle: 'Come back tomorrow for an even bigger reward!',
+              badge: 'DAILY REWARD',
+            });
+            pushNotificationRecord(
+              {
+                type: 'daily_reward',
+                title: `Daily Streak Reward Claimed`,
+                message: `You collected +${gained} Streak Coins today. Keep your streak going!`,
+                targetScreen: 'rewards',
+                read: true,
+              },
+              (unread) => this.syncUnreadNotificationsBadge(unread)
+            ).catch(() => {});
           }
         });
       }
@@ -1524,8 +1734,13 @@ class ColorSortManiaApp {
             if (res.xpRes?.leveledUp) audio.playLevelUpRank();
             else audio.playJackpot();
             this.syncCoinsUI();
-            this.showToast(`Daily Mission: +${res.mission.rewardCoins} Coins & +${res.mission.rewardXp} XP!`);
             this.renderRewardsPage();
+            this.showCoinCongrats({
+              amount: res.mission.rewardCoins,
+              title: 'Mission Complete!',
+              subtitle: `${res.mission.title} • +${res.mission.rewardXp} XP`,
+              badge: 'DAILY MISSION',
+            });
           }
         });
       });
@@ -1535,8 +1750,13 @@ class ColorSortManiaApp {
           if (reward > 0) {
             audio.playJackpot();
             this.syncCoinsUI();
-            this.showToast(`Quest Complete: +${reward} Coins!`);
             this.renderRewardsPage();
+            this.showCoinCongrats({
+              amount: reward,
+              title: 'Quest Complete!',
+              subtitle: 'Milestone reward added to your wallet!',
+              badge: 'MILESTONE',
+            });
           }
         });
       });
@@ -1588,10 +1808,14 @@ class ColorSortManiaApp {
           const res = storage.claimTrophyMilestone(btn.getAttribute('data-rw-trophy'));
           if (res) {
             audio.playJackpot();
-            this.confetti.start();
             this.syncCoinsUI();
-            this.showToast(`Claimed +${res.milestone.coins} Coins & +${res.milestone.xp} XP!`);
             this.renderRewardsPage();
+            this.showCoinCongrats({
+              amount: res.milestone.coins,
+              title: 'Trophy Reward!',
+              subtitle: `${res.milestone.title} • +${res.milestone.xp} XP`,
+              badge: 'TROPHY ROAD',
+            });
           }
         });
       });
@@ -1600,10 +1824,14 @@ class ColorSortManiaApp {
           const res = storage.claimSeasonTier(btn.getAttribute('data-rw-season'));
           if (res) {
             audio.playJackpot();
-            this.confetti.start();
             this.syncCoinsUI();
-            this.showToast(`Tier ${res.tier.tier}: +${res.tier.coins} Coins & +${res.tier.xp} XP!`);
             this.renderRewardsPage();
+            this.showCoinCongrats({
+              amount: res.tier.coins,
+              title: `Season Tier ${res.tier.tier}!`,
+              subtitle: `Unlocked +${res.tier.xp} XP bonus!`,
+              badge: 'SEASON PASS',
+            });
           }
         });
       });
@@ -1677,10 +1905,14 @@ class ColorSortManiaApp {
         return;
       }
       audio.playJackpot();
-      this.confetti.start();
       this.syncCoinsUI();
       this.refreshActiveHubPage();
-      this.showToast(`Daily Vault: +${res.coins} Coins & +${res.xp} XP!`);
+      this.showCoinCongrats({
+        amount: res.coins,
+        title: 'Daily Vault Opened!',
+        subtitle: `Grabbed +${res.xp} XP bonus!`,
+        badge: 'FREE COINS',
+      });
       return;
     }
 
@@ -2401,32 +2633,71 @@ class ColorSortManiaApp {
         });
         actionsEl.appendChild(coinBtn);
 
-        if (adsOn && price <= 500) {
+        const reqAds = storage.getRequiredAdsForSkin(skin, isGunMode);
+        if (adsOn && reqAds > 0) {
+          const watched = storage.getAdUnlockCount(skin.id);
+          const pct = Math.min(100, Math.round((watched / reqAds) * 100));
+          const left = Math.max(0, reqAds - watched);
+
+          const adWrap = document.createElement('div');
+          adWrap.className = 'gm-ad-unlock-wrap';
+          adWrap.innerHTML = `
+            <div class="gm-ad-unlock-meta">
+              <span>${tierRaw} UNLOCK</span>
+              <strong>${watched} / ${reqAds} Ads</strong>
+            </div>
+            <div class="gm-ad-unlock-track"><div class="gm-ad-unlock-fill" style="width:${pct}%;"></div></div>
+          `;
+
           const adBtn = document.createElement('button');
           adBtn.type = 'button';
           adBtn.className = 'btn-accent';
-          adBtn.innerHTML = `<span class="icon">${ICONS.adTv}</span><span>Watch Ad: Unlock</span>`;
+          adBtn.innerHTML = `<span class="icon">${ICONS.adTv}</span><span>Watch Ad (${watched}/${reqAds}) &bull; ${left} left</span>`;
           adBtn.addEventListener('click', async () => {
             audio.playTap();
             const res = await adsBridge.showRewardedDetailed(`skin_unlock_${skin.id}`);
             if (res.earned) {
-              storage.unlockSkin(skin.id);
-              storage.selectSkin(modeId, skin.id);
-              if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
-                this.applySkinToActiveGame();
+              const nextCount = storage.incrementAdUnlock(skin.id);
+              if (nextCount >= reqAds) {
+                storage.unlockSkin(skin.id);
+                storage.selectSkin(modeId, skin.id);
+                if (this.skinsReturnTo === 'game' && this.gameState && this.gameState.modeId === modeId) {
+                  this.applySkinToActiveGame();
+                }
+                audio.playJackpot();
+                this.renderSkinPicker(modeId);
+                this.showCoinCongrats({
+                  amount: 0,
+                  title: `${skin.name} Unlocked!`,
+                  subtitle: `Equipped automatically for ${mode.shortName}!`,
+                  badge: `${tierRaw} ${isGunMode ? 'WEAPON' : 'SKIN'}`,
+                });
+                pushNotificationRecord(
+                  {
+                    type: 'achievement',
+                    title: `Unlocked ${skin.name}`,
+                    message: `You completed ${reqAds} ads and unlocked ${skin.name} in ${mode.name}!`,
+                    targetScreen: 'game-details',
+                    targetModeId: modeId,
+                    read: false,
+                  },
+                  (unread) => this.syncUnreadNotificationsBadge(unread)
+                ).catch(() => {});
+              } else {
+                audio.playCoin();
+                this.renderSkinPicker(modeId);
+                this.showToast(`Progress saved: ${nextCount}/${reqAds} Ads for ${skin.name}!`);
               }
-              audio.playCoin();
-              this.renderSkinPicker(modeId);
-              this.showToast(`${skin.name} unlocked!`);
             } else if (res.status === 'skipped') {
-              this.showToast('Ad skipped — watch the full video to unlock.');
+              this.showToast('Ad skipped — watch the full video for progress.');
             } else if (res.status === 'busy') {
               this.showToast('Please wait — ad is already loading.');
             } else {
               this.showToast('No Ads Available. Try Again Later.');
             }
           });
-          actionsEl.appendChild(adBtn);
+          adWrap.appendChild(adBtn);
+          actionsEl.appendChild(adWrap);
         }
       }
 
@@ -7276,6 +7547,12 @@ class ColorSortManiaApp {
         this.syncCoinsUI();
         this.closeModal();
         this.showToast(`+${gained} Coins claimed!`);
+        this.showCoinCongrats({
+          amount: gained,
+          title: 'Daily Reward Claimed!',
+          subtitle: 'Keep playing daily for bigger bonuses!',
+          badge: 'DAILY STREAK',
+        });
       });
     }
 
@@ -7287,10 +7564,14 @@ class ColorSortManiaApp {
         if (res.earned && res.status === 'completed' && adsBridge.recordRewardedClaim('daily_x3', res.nonce)) {
           const gained = storage.claimDaily(3);
           audio.playJackpot();
-          this.confetti.start();
           this.syncCoinsUI();
           this.closeModal();
-          this.showToast(`+${gained} Streak Coins claimed!`);
+          this.showCoinCongrats({
+            amount: gained,
+            title: 'Triple Reward Claimed!',
+            subtitle: '3X daily streak bonus added to your wallet!',
+            badge: '3X BONUS',
+          });
         } else if (res.status === 'skipped') {
           this.showToast('Ad skipped. No bonus granted.');
           this.showSkipOfferPopup({ id: 'daily_x3_retry', title: 'Want Extra Coins?', coins: 90, xp: 20 });
@@ -7478,8 +7759,12 @@ class ColorSortManiaApp {
           storage.recordSpin(won.coins, usedFree);
           this.syncCoinsUI();
           audio.playJackpot();
-          this.confetti.start();
-          this.showToast(`Won +${won.coins} Coins!`);
+          this.showCoinCongrats({
+            amount: won.coins,
+            title: 'Lucky Spin Winner!',
+            subtitle: 'Spin again tomorrow or watch an ad!',
+            badge: 'LUCKY SPIN',
+          });
           const sub = $('spin-sub-text');
           if (sub) sub.textContent = `Jackpot! You won +${won.coins} coins!`;
           const freeBtn = $('btn-spin-free');
@@ -7883,7 +8168,12 @@ class ColorSortManiaApp {
             else audio.playJackpot();
             this.syncCoinsUI();
             this.renderHome();
-            this.showToast(`Daily Mission: +${res.mission.rewardCoins} Coins & +${res.mission.rewardXp} XP!`);
+            this.showCoinCongrats({
+              amount: res.mission.rewardCoins,
+              title: 'Mission Complete!',
+              subtitle: `${res.mission.title} • +${res.mission.rewardXp} XP`,
+              badge: 'DAILY MISSION',
+            });
             renderQuests('daily');
           }
         });
@@ -7897,7 +8187,12 @@ class ColorSortManiaApp {
             audio.playJackpot();
             this.syncCoinsUI();
             this.renderHome();
-            this.showToast(`Quest Complete: +${reward} Coins!`);
+            this.showCoinCongrats({
+              amount: reward,
+              title: 'Quest Complete!',
+              subtitle: 'Milestone coins added to your wallet!',
+              badge: 'MILESTONE',
+            });
             renderQuests('milestones');
           }
         });
@@ -8307,6 +8602,8 @@ class ColorSortManiaApp {
         })
         .join('');
 
+      const isGunMode = modeId === 'gunblaster';
+      const adsOn = adsBridge.isAdsEnabled();
       const selectedSkinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
       const skinsHtml = mode.skins
         .map((sk) => {
@@ -8314,21 +8611,39 @@ class ColorSortManiaApp {
           const isEquipped = selectedSkinId === sk.id;
           const price = getSkinPrice(sk);
           const canAfford = storage.data.coins >= price;
+          const reqAds = unlocked ? 0 : storage.getRequiredAdsForSkin(sk, isGunMode);
+          const watched = unlocked ? 0 : storage.getAdUnlockCount(sk.id);
+          const pct = reqAds > 0 ? Math.min(100, Math.round((watched / reqAds) * 100)) : 0;
           return `
             <div class="upgrade-card mode-skin-row${isEquipped ? ' equipped' : ''}">
               <span class="mode-skin-swatch" style="background:linear-gradient(135deg,${sk.accent || '#00F5E9'},${sk.bgBottom || '#0D214A'});"></span>
               <div class="upgrade-info">
                 <div class="upgrade-name">${sk.name} <span class="mode-skin-tier">${sk.tier || 'STARTER'}</span></div>
                 <div class="upgrade-desc">${sk.desc}</div>
+                ${
+                  !unlocked && adsOn && reqAds > 0
+                    ? `<div class="gm-ad-unlock-track" style="margin-top:6px;"><div class="gm-ad-unlock-fill" style="width:${pct}%;"></div></div>
+                       <div style="font-size:10px;font-weight:800;color:#FFE45C;margin-top:2px;">Ad Unlock: ${watched}/${reqAds}</div>`
+                    : ''
+                }
               </div>
-              <button
-                type="button"
-                class="quest-claim-btn mode-upg-btn"
-                data-mode-skin="${sk.id}"
-                ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
-              >
-                ${isEquipped ? '<span>Equipped</span>' : unlocked ? '<span>Equip</span>' : `<span class="icon">${ICONS.coin}</span><span>${price}</span>`}
-              </button>
+              <div class="gm-mode-skin-actions">
+                <button
+                  type="button"
+                  class="quest-claim-btn mode-upg-btn"
+                  data-mode-skin="${sk.id}"
+                  ${isEquipped || (!unlocked && !canAfford) ? 'disabled' : ''}
+                >
+                  ${isEquipped ? '<span>Equipped</span>' : unlocked ? '<span>Equip</span>' : `<span class="icon">${ICONS.coin}</span><span>${price}</span>`}
+                </button>
+                ${
+                  !unlocked && adsOn && reqAds > 0
+                    ? `<button type="button" class="gm-ad-mini-btn" data-mode-skin-ad="${sk.id}">
+                        <span class="icon">${ICONS.adTv}</span><span>Ad ${watched}/${reqAds}</span>
+                       </button>`
+                    : ''
+                }
+              </div>
             </div>
           `;
         })
@@ -8413,6 +8728,42 @@ class ColorSortManiaApp {
               audio.playInvalid();
               this.showToast(`Need ${price} coins!`);
             }
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-mode-skin-ad]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const skId = btn.getAttribute('data-mode-skin-ad');
+          const sk = getSkinById(modeId, skId);
+          if (!sk || storage.isSkinUnlocked(skId)) return;
+          const reqAds = storage.getRequiredAdsForSkin(sk, modeId === 'gunblaster');
+          audio.playTap();
+          const res = await adsBridge.showRewardedDetailed(`skin_unlock_${skId}`);
+          if (res.earned) {
+            const nextCount = storage.incrementAdUnlock(skId);
+            if (nextCount >= reqAds) {
+              storage.unlockSkin(skId);
+              storage.selectSkin(modeId, skId);
+              this.applySkinToActiveGame();
+              audio.playJackpot();
+              this.showCoinCongrats({
+                amount: 0,
+                title: `${sk.name} Unlocked!`,
+                subtitle: `Equipped live for ${mode.shortName}!`,
+                badge: `${sk.tier || 'PRO'} UNLOCK`,
+              });
+            } else {
+              audio.playCoin();
+              this.showToast(`Progress saved: ${nextCount}/${reqAds} Ads for ${sk.name}!`);
+            }
+            renderModeModal('skins');
+          } else if (res.status === 'skipped') {
+            this.showToast('Ad skipped — watch the full video for progress.');
+          } else if (res.status === 'busy') {
+            this.showToast('Please wait — ad is already loading.');
+          } else {
+            this.showToast('No Ads Available. Try Again Later.');
           }
         });
       });
@@ -8665,7 +9016,12 @@ class ColorSortManiaApp {
             this.confetti.start();
             this.syncCoinsUI();
             this.renderHome();
-            this.showToast(`Claimed +${res.milestone.coins} Coins & +${res.milestone.xp} XP!`);
+            this.showCoinCongrats({
+              amount: res.milestone.coins,
+              title: 'Trophy Milestone!',
+              subtitle: `${res.milestone.title} • +${res.milestone.xp} XP`,
+              badge: 'TROPHY ROAD',
+            });
             renderRoad('road');
           }
         });
@@ -8678,10 +9034,14 @@ class ColorSortManiaApp {
           if (res) {
             if (res.xpRes?.leveledUp) audio.playLevelUpRank();
             else audio.playJackpot();
-            this.confetti.start();
             this.syncCoinsUI();
             this.renderHome();
-            this.showToast(`Tier ${res.tier.tier}: +${res.tier.coins} Coins & +${res.tier.xp} XP!`);
+            this.showCoinCongrats({
+              amount: res.tier.coins,
+              title: `Season Tier ${res.tier.tier}!`,
+              subtitle: `Unlocked +${res.tier.xp} XP bonus!`,
+              badge: 'SEASON PASS',
+            });
             renderRoad('season');
           }
         });

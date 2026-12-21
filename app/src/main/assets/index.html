@@ -179,6 +179,21 @@
       </div>
     </section>
 
+    <!-- 2G. DEDICATED NOTIFICATIONS PAGE (Dark Navy #090D18, Neon Blue #168BFF, Purple #9747FF) -->
+    <section id="screen-notifications" class="screen gm-ntf-screen" aria-label="Notifications">
+      <div class="screen-inner">
+        <header class="gm-ntf-header">
+          <button id="btn-notif-back" type="button" class="gm-ntf-icon-btn" aria-label="Back"></button>
+          <div class="gm-ntf-header-mid">
+            <h1 class="gm-ntf-header-title">Notifications</h1>
+            <span id="notif-page-unread-pill" class="gm-ntf-unread-pill">0 Unread</span>
+          </div>
+          <button id="btn-notif-clear-all" type="button" class="gm-ntf-clear-btn">Clear All</button>
+        </header>
+        <div id="gm-notifications-body" class="gm-scroll gm-ntf-scroll"></div>
+      </div>
+    </section>
+
     <!-- 3. LEVEL MAP SCREEN -->
     <section id="screen-levels" class="screen" aria-label="Level Map">
       <div class="screen-inner">
@@ -281,12 +296,17 @@
   <!-- LAZY LOADING PROGRESS / ERROR OVERLAY -->
   <div id="gm-loader-overlay" class="gm-loader-overlay" aria-live="polite">
     <div class="gm-loader-card">
-      <div class="gm-about-logo"><img src="img/game-logo.jpg" alt="Game Master" /></div>
-      <div id="gm-loader-title" style="font-size:17px;font-weight:900;color:#FFFFFF;">Loading Game...</div>
-      <div id="gm-loader-status" style="font-size:12px;color:#A5B1C5;">Preparing module...</div>
+      <div class="gm-loader-logo-wrap">
+        <div class="gm-loader-ring outer" aria-hidden="true"></div>
+        <div class="gm-loader-ring inner" aria-hidden="true"></div>
+        <div class="gm-about-logo gm-loader-logo"><img src="img/game-logo.jpg" alt="Game Master" /></div>
+      </div>
+      <div id="gm-loader-title" class="gm-loader-title">Loading Game...</div>
+      <div id="gm-loader-status" class="gm-loader-status">Preparing module...</div>
       <div class="gm-loader-bar-track" id="gm-loader-track">
         <div class="gm-loader-bar-fill" id="gm-loader-fill"></div>
       </div>
+      <div id="gm-loader-tip" class="gm-loader-tip">Tip: Collect glowing artifacts in battles for bonus power!</div>
       <div id="gm-loader-actions" style="display:none;gap:10px;width:100%;margin-top:6px;">
         <button type="button" class="gm-secondary-btn" style="flex:1;" id="gm-loader-cancel">Back</button>
         <button type="button" class="gm-primary-btn" style="flex:1;" id="gm-loader-retry">Retry</button>

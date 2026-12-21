@@ -2,10 +2,12 @@
 // Gracefully falls back to in-memory storage if IndexedDB is unavailable.
 
 const DB_NAME = 'gamemaster_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_HISTORY = 'gameHistory';
 const STORE_ASSETS = 'assetCache';
 const STORE_SNAPSHOTS = 'gameSnapshots';
+const STORE_NOTIFICATIONS = 'notifications';
+const NOTIF_LS_KEY = 'gm_notifications_fallback_v1';
 
 class DbCacheManager {
   constructor() {
@@ -14,7 +16,9 @@ class DbCacheManager {
     this.memoryAssets = new Map();
     this.memoryHistory = [];
     this.memorySnapshots = new Map();
+    this.memoryNotifications = [];
     this.maxHistoryItems = 60;
+    this.maxNotificationItems = 100;
   }
 
   isSupported() {
@@ -41,6 +45,10 @@ class DbCacheManager {
           }
           if (!db.objectStoreNames.contains(STORE_SNAPSHOTS)) {
             db.createObjectStore(STORE_SNAPSHOTS, { keyPath: 'key' });
+          }
+          if (!db.objectStoreNames.contains(STORE_NOTIFICATIONS)) {
+            const ns = db.createObjectStore(STORE_NOTIFICATIONS, { keyPath: 'id' });
+            ns.createIndex('createdAt', 'createdAt', { unique: false });
           }
         };
         req.onsuccess = (ev) => {
@@ -303,6 +311,168 @@ class DbCacheManager {
       approxKb: Math.round(approxBytes / 1024),
       historyCount,
     };
+  }
+
+  // -------------------------
+  // NOTIFICATIONS HISTORY (IndexedDB + localStorage fallback)
+  // -------------------------
+  _readNotifFallback() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(NOTIF_LS_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  _writeNotifFallback(items) {
+    try {
+      localStorage.setItem(NOTIF_LS_KEY, JSON.stringify((items || []).slice(0, this.maxNotificationItems)));
+    } catch (_e) {
+      // Ignore quota errors safely
+    }
+  }
+
+  async getNotifications() {
+    const db = await this.open();
+    if (!db) {
+      const list = this.memoryNotifications.length > 0 ? this.memoryNotifications : this._readNotifFallback();
+      this.memoryNotifications = list.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      return this.memoryNotifications.slice();
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NOTIFICATIONS, 'readonly');
+        const req = tx.objectStore(STORE_NOTIFICATIONS).getAll();
+        req.onsuccess = () => {
+          const rows = Array.isArray(req.result) ? req.result : [];
+          rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          this.memoryNotifications = rows;
+          this._writeNotifFallback(rows);
+          resolve(rows.slice());
+        };
+        req.onerror = () => resolve(this._readNotifFallback());
+      } catch (_err) {
+        resolve(this._readNotifFallback());
+      }
+    });
+  }
+
+  async addNotification(item) {
+    const clean = {
+      id: String(item?.id || `ntf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
+      type: String(item?.type || 'announcement'),
+      title: String(item?.title || 'Notification'),
+      message: String(item?.message || ''),
+      targetScreen: String(item?.targetScreen || 'home'),
+      targetModeId: item?.targetModeId ? String(item.targetModeId) : null,
+      read: Boolean(item?.read),
+      createdAt: Number(item?.createdAt) || Date.now(),
+      source: String(item?.source || 'local'),
+    };
+    const existing = this.memoryNotifications.filter((n) => n.id !== clean.id);
+    this.memoryNotifications = [clean, ...existing].slice(0, this.maxNotificationItems);
+    this._writeNotifFallback(this.memoryNotifications);
+
+    const db = await this.open();
+    if (!db) return clean;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NOTIFICATIONS, 'readwrite');
+        tx.objectStore(STORE_NOTIFICATIONS).put(clean);
+        tx.oncomplete = () => resolve(clean);
+        tx.onerror = () => resolve(clean);
+      } catch (_err) {
+        resolve(clean);
+      }
+    });
+  }
+
+  async markNotificationRead(id, read = true) {
+    const idx = this.memoryNotifications.findIndex((n) => n.id === id);
+    if (idx !== -1) {
+      this.memoryNotifications[idx] = { ...this.memoryNotifications[idx], read: Boolean(read) };
+      this._writeNotifFallback(this.memoryNotifications);
+    }
+    const db = await this.open();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NOTIFICATIONS, 'readwrite');
+        const store = tx.objectStore(STORE_NOTIFICATIONS);
+        const req = store.get(id);
+        req.onsuccess = () => {
+          if (req.result) {
+            store.put({ ...req.result, read: Boolean(read) });
+          }
+        };
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+
+  async markAllNotificationsRead() {
+    this.memoryNotifications = this.memoryNotifications.map((n) => ({ ...n, read: true }));
+    this._writeNotifFallback(this.memoryNotifications);
+    const db = await this.open();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NOTIFICATIONS, 'readwrite');
+        const store = tx.objectStore(STORE_NOTIFICATIONS);
+        const req = store.openCursor();
+        req.onsuccess = (ev) => {
+          const cursor = ev.target.result;
+          if (cursor) {
+            if (!cursor.value.read) {
+              cursor.update({ ...cursor.value, read: true });
+            }
+            cursor.continue();
+          }
+        };
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+
+  async deleteNotification(id) {
+    this.memoryNotifications = this.memoryNotifications.filter((n) => n.id !== id);
+    this._writeNotifFallback(this.memoryNotifications);
+    const db = await this.open();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NOTIFICATIONS, 'readwrite');
+        tx.objectStore(STORE_NOTIFICATIONS).delete(id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+
+  async clearNotifications() {
+    this.memoryNotifications = [];
+    this._writeNotifFallback([]);
+    const db = await this.open();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NOTIFICATIONS, 'readwrite');
+        tx.objectStore(STORE_NOTIFICATIONS).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
   }
 }
 
