@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -35,6 +36,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -83,7 +85,7 @@ private const val BANNER_HEIGHT_DP = 50
 private const val BANNER_GAP_DP = 6
 private const val BANNER_TOTAL_HEIGHT_DP = BANNER_HEIGHT_DP + BANNER_GAP_DP
 private const val BANNER_REFRESH_MS = 40_000L
-private const val HOME_HEADER_OFFSET_DP = 66
+private const val BANNER_LOAD_TIMEOUT_MS = 15_000L
 private const val BOTTOM_NAV_OFFSET_DP = 72
 
 private fun Activity.hideSystemBarsImmersive() {
@@ -101,8 +103,41 @@ private fun Activity.hideSystemBarsImmersive() {
 }
 
 class MainActivity : ComponentActivity() {
+  private var pendingTargetScreen: String? = null
+  private var pendingTargetModeId: String? = null
+  private var onNotifTargetListener: ((String, String) -> Unit)? = null
+  private var onNotifPrefsChangedListener: (() -> Unit)? = null
+
+  private val notifPermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        GameNotificationManager.ensureChannels(this)
+        GameNotificationManager.postWelcomeNotificationIfNeeded(this)
+        if (GameNotificationManager.isEnabled(this)) {
+          GameNotificationManager.scheduleNext(this)
+        }
+      }
+      onNotifPrefsChangedListener?.invoke()
+    }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    GameNotificationManager.ensureChannels(this)
+    if (GameNotificationManager.hasPermission(this)) {
+      GameNotificationManager.postWelcomeNotificationIfNeeded(this)
+      if (GameNotificationManager.isEnabled(this)) {
+        GameNotificationManager.scheduleNext(this)
+      }
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      // Prompt once at launch so real Android reminders can be delivered
+      window.decorView.postDelayed({
+        if (!isFinishing && !isDestroyed && !GameNotificationManager.hasPermission(this)) {
+          requestNotifPermission()
+        }
+      }, 1600L)
+    }
+    captureLaunchIntent(intent)
+
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -112,6 +147,57 @@ class MainActivity : ComponentActivity() {
       MaterialTheme {
         GameMasterHost(activity = this, onExitApp = { finish() })
       }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    captureLaunchIntent(intent)
+  }
+
+  private fun captureLaunchIntent(intent: Intent?) {
+    val screen = intent?.getStringExtra(GameNotificationManager.EXTRA_OPEN_SCREEN)?.takeIf { it.isNotBlank() }
+    val modeId = intent?.getStringExtra(GameNotificationManager.EXTRA_OPEN_MODE_ID).orEmpty()
+    if (screen != null) {
+      pendingTargetScreen = screen
+      pendingTargetModeId = modeId
+      intent?.removeExtra(GameNotificationManager.EXTRA_OPEN_SCREEN)
+      intent?.removeExtra(GameNotificationManager.EXTRA_OPEN_MODE_ID)
+      onNotifTargetListener?.invoke(screen, modeId)
+    }
+  }
+
+  fun setNotificationCallbacks(
+    onTarget: ((String, String) -> Unit)?,
+    onPrefsChanged: (() -> Unit)?,
+  ) {
+    onNotifTargetListener = onTarget
+    onNotifPrefsChangedListener = onPrefsChanged
+  }
+
+  fun consumePendingTarget(): Pair<String, String>? {
+    val s = pendingTargetScreen ?: return null
+    val m = pendingTargetModeId.orEmpty()
+    pendingTargetScreen = null
+    pendingTargetModeId = null
+    return s to m
+  }
+
+  fun requestNotifPermission() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      if (!GameNotificationManager.hasPermission(this)) {
+        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      } else {
+        GameNotificationManager.postWelcomeNotificationIfNeeded(this)
+        GameNotificationManager.scheduleNext(this)
+        onNotifPrefsChangedListener?.invoke()
+      }
+    } else {
+      GameNotificationManager.ensureChannels(this)
+      GameNotificationManager.postWelcomeNotificationIfNeeded(this)
+      GameNotificationManager.scheduleNext(this)
+      onNotifPrefsChangedListener?.invoke()
     }
   }
 
@@ -131,6 +217,8 @@ private class NativeJsBridge(
   private val onShowInterstitial: () -> Unit,
   private val onShowRewarded: () -> Unit,
   private val onPreloadRewarded: () -> Unit,
+  private val onRequestNotifPermission: () -> Unit,
+  private val onNotifPrefsChanged: () -> Unit,
   private val onExitApp: () -> Unit,
 ) {
   @JavascriptInterface fun showBanner() = onShowBanner()
@@ -144,6 +232,43 @@ private class NativeJsBridge(
   @JavascriptInterface fun showRewarded() = onShowRewarded()
 
   @JavascriptInterface fun preloadRewarded() = onPreloadRewarded()
+
+  @JavascriptInterface fun getNotificationPrefs(): String = GameNotificationManager.getPrefsJson(context)
+
+  @JavascriptInterface
+  fun setNotificationEnabled(enabled: Boolean) {
+    GameNotificationManager.setEnabled(context, enabled)
+    if (enabled) {
+      if (!GameNotificationManager.hasPermission(context)) {
+        onRequestNotifPermission()
+      } else {
+        GameNotificationManager.postWelcomeNotificationIfNeeded(context)
+      }
+    }
+    onNotifPrefsChanged()
+  }
+
+  @JavascriptInterface
+  fun setNotificationIntervalHours(hours: Int) {
+    GameNotificationManager.setIntervalHours(context, hours)
+    onNotifPrefsChanged()
+  }
+
+  @JavascriptInterface fun requestNotificationPermission() = onRequestNotifPermission()
+
+  @JavascriptInterface
+  fun sendTestNotification(): Boolean {
+    if (!GameNotificationManager.hasPermission(context)) {
+      onRequestNotifPermission()
+      return false
+    }
+    val ok = GameNotificationManager.postNextReminder(context, isTest = true)
+    if (ok) onNotifPrefsChanged()
+    return ok
+  }
+
+  @JavascriptInterface
+  fun consumeNativeNotifications(): String = GameNotificationManager.consumePendingHistoryJson(context)
 
   @JavascriptInterface fun exitApp() = onExitApp()
 
@@ -264,6 +389,34 @@ private fun bridgeInjectionScript(): String {
         showRewarded: function() {
           return this.showRewardedDetailed().then(function(res) { return Boolean(res && res.earned); });
         },
+        getNotificationPrefs: function() {
+          try {
+            var raw = window._AndroidBridge && window._AndroidBridge.getNotificationPrefs();
+            return raw ? JSON.parse(raw) : { supported: false, hasPermission: false, enabled: false, intervalHours: 3 };
+          } catch (e) {
+            return { supported: false, hasPermission: false, enabled: false, intervalHours: 3 };
+          }
+        },
+        setNotificationEnabled: function(enabled) {
+          window._AndroidBridge && window._AndroidBridge.setNotificationEnabled(Boolean(enabled));
+        },
+        setNotificationIntervalHours: function(hours) {
+          window._AndroidBridge && window._AndroidBridge.setNotificationIntervalHours(Number(hours) || 3);
+        },
+        requestNotificationPermission: function() {
+          window._AndroidBridge && window._AndroidBridge.requestNotificationPermission();
+        },
+        sendTestNotification: function() {
+          return Boolean(window._AndroidBridge && window._AndroidBridge.sendTestNotification());
+        },
+        consumeNativeNotifications: function() {
+          try {
+            var raw = window._AndroidBridge && window._AndroidBridge.consumeNativeNotifications();
+            return raw ? JSON.parse(raw) : [];
+          } catch (e) {
+            return [];
+          }
+        },
         exitApp: function() { window._AndroidBridge && window._AndroidBridge.exitApp(); }
       };
       window.NativeHaptics = {
@@ -276,7 +429,7 @@ private fun bridgeInjectionScript(): String {
 @Suppress("DEPRECATION")
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
+private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -291,6 +444,27 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   var adShowing by remember { mutableStateOf(false) }
   var isAppResumed by remember { mutableStateOf(true) }
   var bannerViewRef by remember { mutableStateOf<BannerView?>(null) }
+  var initRetryAttempt by remember { mutableStateOf(0) }
+  var bannerRetryAttempt by remember { mutableStateOf(0) }
+  var interstitialRetryAttempt by remember { mutableStateOf(0) }
+  var rewardedRetryAttempt by remember { mutableStateOf(0) }
+  var disposed by remember { mutableStateOf(false) }
+  val bannerTimeoutRunnable = remember { mutableStateOf<Runnable?>(null) }
+  val bannerRetryRunnable = remember { mutableStateOf<Runnable?>(null) }
+  val interRetryRunnable = remember { mutableStateOf<Runnable?>(null) }
+  val rewRetryRunnable = remember { mutableStateOf<Runnable?>(null) }
+  val initRetryRunnable = remember { mutableStateOf<Runnable?>(null) }
+
+  fun backoffMs(attempt: Int): Long {
+    val clamped = attempt.coerceIn(0, 4)
+    return when (clamped) {
+      0 -> 3_000L
+      1 -> 6_000L
+      2 -> 12_000L
+      3 -> 22_000L
+      else -> 35_000L
+    }
+  }
 
   fun dispatchAdStatus() {
     mainHandler.post {
@@ -337,11 +511,92 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
     }
   }
 
+  fun cancelRunnable(holder: androidx.compose.runtime.MutableState<Runnable?>) {
+    holder.value?.let { mainHandler.removeCallbacks(it) }
+    holder.value = null
+  }
+
+  fun scheduleInterstitialRetry() {
+    if (disposed || !unityInitialized || interstitialReady) return
+    cancelRunnable(interRetryRunnable)
+    val delay = backoffMs(interstitialRetryAttempt)
+    interstitialRetryAttempt = (interstitialRetryAttempt + 1).coerceAtMost(5)
+    val r = Runnable {
+      interRetryRunnable.value = null
+      if (!disposed && unityInitialized && !interstitialReady) {
+        UnityAds.load(PLACEMENT_INTERSTITIAL, object : IUnityAdsLoadListener {
+          override fun onUnityAdsAdLoaded(placementId: String) {
+            mainHandler.post {
+              Log.d(UNITY_TAG, "Interstitial loaded (retry): $placementId")
+              interstitialRetryAttempt = 0
+              interstitialReady = true
+            }
+          }
+
+          override fun onUnityAdsFailedToLoad(
+            placementId: String,
+            error: UnityAds.UnityAdsLoadError,
+            message: String,
+          ) {
+            mainHandler.post {
+              Log.w(UNITY_TAG, "Interstitial retry failed ($placementId): $error - $message")
+              interstitialReady = false
+              scheduleInterstitialRetry()
+            }
+          }
+        })
+      }
+    }
+    interRetryRunnable.value = r
+    mainHandler.postDelayed(r, delay)
+  }
+
+  fun scheduleRewardedRetry() {
+    if (disposed || !unityInitialized || rewardedReady) return
+    cancelRunnable(rewRetryRunnable)
+    val delay = backoffMs(rewardedRetryAttempt)
+    rewardedRetryAttempt = (rewardedRetryAttempt + 1).coerceAtMost(5)
+    val r = Runnable {
+      rewRetryRunnable.value = null
+      if (!disposed && unityInitialized && !rewardedReady) {
+        UnityAds.load(PLACEMENT_REWARDED, object : IUnityAdsLoadListener {
+          override fun onUnityAdsAdLoaded(placementId: String) {
+            mainHandler.post {
+              Log.d(UNITY_TAG, "Rewarded loaded (retry): $placementId")
+              rewardedRetryAttempt = 0
+              rewardedReady = true
+              dispatchAdStatus()
+            }
+          }
+
+          override fun onUnityAdsFailedToLoad(
+            placementId: String,
+            error: UnityAds.UnityAdsLoadError,
+            message: String,
+          ) {
+            mainHandler.post {
+              Log.w(UNITY_TAG, "Rewarded retry failed ($placementId): $error - $message")
+              rewardedReady = false
+              dispatchAdStatus()
+              scheduleRewardedRetry()
+            }
+          }
+        })
+      }
+    }
+    rewRetryRunnable.value = r
+    mainHandler.postDelayed(r, delay)
+  }
+
   val interstitialLoadListener = remember {
     object : IUnityAdsLoadListener {
       override fun onUnityAdsAdLoaded(placementId: String) {
-        Log.d(UNITY_TAG, "Interstitial loaded: $placementId")
-        interstitialReady = true
+        mainHandler.post {
+          Log.d(UNITY_TAG, "Interstitial loaded: $placementId")
+          interstitialRetryAttempt = 0
+          cancelRunnable(interRetryRunnable)
+          interstitialReady = true
+        }
       }
 
       override fun onUnityAdsFailedToLoad(
@@ -349,8 +604,11 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
         error: UnityAds.UnityAdsLoadError,
         message: String,
       ) {
-        Log.w(UNITY_TAG, "Interstitial failed to load ($placementId): $error - $message")
-        interstitialReady = false
+        mainHandler.post {
+          Log.w(UNITY_TAG, "Interstitial failed to load ($placementId): $error - $message")
+          interstitialReady = false
+          scheduleInterstitialRetry()
+        }
       }
     }
   }
@@ -358,9 +616,13 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   val rewardedLoadListener = remember {
     object : IUnityAdsLoadListener {
       override fun onUnityAdsAdLoaded(placementId: String) {
-        Log.d(UNITY_TAG, "Rewarded loaded: $placementId")
-        rewardedReady = true
-        dispatchAdStatus()
+        mainHandler.post {
+          Log.d(UNITY_TAG, "Rewarded loaded: $placementId")
+          rewardedRetryAttempt = 0
+          cancelRunnable(rewRetryRunnable)
+          rewardedReady = true
+          dispatchAdStatus()
+        }
       }
 
       override fun onUnityAdsFailedToLoad(
@@ -368,32 +630,66 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
         error: UnityAds.UnityAdsLoadError,
         message: String,
       ) {
-        Log.w(UNITY_TAG, "Rewarded failed to load ($placementId): $error - $message")
-        rewardedReady = false
-        dispatchAdStatus()
+        mainHandler.post {
+          Log.w(UNITY_TAG, "Rewarded failed to load ($placementId): $error - $message")
+          rewardedReady = false
+          dispatchAdStatus()
+          scheduleRewardedRetry()
+        }
       }
     }
   }
 
   fun loadInterstitial() {
-    if (!unityInitialized) return
+    if (disposed || !unityInitialized) return
+    cancelRunnable(interRetryRunnable)
     interstitialReady = false
     UnityAds.load(PLACEMENT_INTERSTITIAL, interstitialLoadListener)
   }
 
   fun loadRewarded() {
-    if (!unityInitialized) return
+    if (disposed || !unityInitialized) return
+    cancelRunnable(rewRetryRunnable)
     rewardedReady = false
     UnityAds.load(PLACEMENT_REWARDED, rewardedLoadListener)
   }
 
   fun loadBannerIfNeeded(forceRefresh: Boolean = false) {
-    if (!unityInitialized || bannerLoadInFlight) return
+    if (disposed || !unityInitialized || bannerLoadInFlight) return
     if (!forceRefresh && bannerLoaded) return
     val bv = bannerViewRef ?: return
+    cancelRunnable(bannerRetryRunnable)
+    cancelRunnable(bannerTimeoutRunnable)
     bannerLoadInFlight = true
+    val timeoutTask = Runnable {
+      bannerTimeoutRunnable.value = null
+      if (!disposed && bannerLoadInFlight) {
+        Log.w(UNITY_TAG, "Banner load timed out after ${BANNER_LOAD_TIMEOUT_MS}ms; resetting flag")
+        bannerLoadInFlight = false
+        if (!bannerLoaded && bannerPlacement != "hidden") {
+          val retryDelay = backoffMs(bannerRetryAttempt)
+          bannerRetryAttempt = (bannerRetryAttempt + 1).coerceAtMost(5)
+          val retryTask = Runnable {
+            bannerRetryRunnable.value = null
+            if (!disposed && bannerPlacement != "hidden" && !bannerLoaded) {
+              loadBannerIfNeeded()
+            }
+          }
+          bannerRetryRunnable.value = retryTask
+          mainHandler.postDelayed(retryTask, retryDelay)
+        }
+      }
+    }
+    bannerTimeoutRunnable.value = timeoutTask
+    mainHandler.postDelayed(timeoutTask, BANNER_LOAD_TIMEOUT_MS)
     Log.d(UNITY_TAG, if (forceRefresh) "Refreshing Unity Banner (40s cycle)..." else "Loading Unity Banner...")
-    bv.load()
+    try {
+      bv.load()
+    } catch (e: Exception) {
+      Log.w(UNITY_TAG, "Banner load exception: ${e.message}")
+      cancelRunnable(bannerTimeoutRunnable)
+      bannerLoadInFlight = false
+    }
   }
 
   val bannerView = remember(activity) {
@@ -402,6 +698,9 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
         object : BannerView.Listener() {
           override fun onBannerLoaded(bannerAdView: BannerView?) {
             mainHandler.post {
+              cancelRunnable(bannerTimeoutRunnable)
+              cancelRunnable(bannerRetryRunnable)
+              bannerRetryAttempt = 0
               bannerLoadInFlight = false
               bannerLoaded = true
               Log.d(UNITY_TAG, "Banner loaded: $PLACEMENT_BANNER")
@@ -415,11 +714,24 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
             errorInfo: BannerErrorInfo?,
           ) {
             mainHandler.post {
+              cancelRunnable(bannerTimeoutRunnable)
               bannerLoadInFlight = false
-              // Keep existing visible banner if a background refresh failed transiently
               Log.w(UNITY_TAG, "Banner failed to load: ${errorInfo?.errorMessage}")
               dispatchBannerMetrics()
               dispatchAdStatus()
+              if (!disposed && !bannerLoaded && isAppResumed) {
+                cancelRunnable(bannerRetryRunnable)
+                val retryDelay = backoffMs(bannerRetryAttempt)
+                bannerRetryAttempt = (bannerRetryAttempt + 1).coerceAtMost(5)
+                val retryTask = Runnable {
+                  bannerRetryRunnable.value = null
+                  if (!disposed && isAppResumed && !bannerLoaded) {
+                    loadBannerIfNeeded()
+                  }
+                }
+                bannerRetryRunnable.value = retryTask
+                mainHandler.postDelayed(retryTask, retryDelay)
+              }
             }
           }
 
@@ -435,11 +747,34 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   }
 
   DisposableEffect(bannerView) {
+    disposed = false
     bannerViewRef = bannerView
-    val initListener =
+    lateinit var initListener: IUnityAdsInitializationListener
+    fun initializeUnitySdk() {
+      if (disposed || UnityAds.isInitialized) {
+        if (UnityAds.isInitialized) {
+          unityInitialized = true
+          loadInterstitial()
+          loadRewarded()
+          loadBannerIfNeeded()
+        }
+        return
+      }
+      UnityAds.initialize(
+        activity.applicationContext,
+        UNITY_GAME_ID,
+        false,
+        initListener,
+      )
+    }
+
+    initListener =
       object : IUnityAdsInitializationListener {
         override fun onInitializationComplete() {
           mainHandler.post {
+            if (disposed) return@post
+            initRetryAttempt = 0
+            cancelRunnable(initRetryRunnable)
             Log.d(UNITY_TAG, "Unity Ads initialized (Game ID: $UNITY_GAME_ID, test=false)")
             unityInitialized = true
             loadInterstitial()
@@ -452,25 +787,32 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           error: UnityAds.UnityAdsInitializationError,
           message: String,
         ) {
-          Log.e(UNITY_TAG, "Unity Ads init failed: $error - $message")
+          mainHandler.post {
+            Log.e(UNITY_TAG, "Unity Ads init failed: $error - $message")
+            if (!disposed) {
+              cancelRunnable(initRetryRunnable)
+              val delay = backoffMs(initRetryAttempt)
+              initRetryAttempt = (initRetryAttempt + 1).coerceAtMost(5)
+              val retryTask = Runnable {
+                initRetryRunnable.value = null
+                initializeUnitySdk()
+              }
+              initRetryRunnable.value = retryTask
+              mainHandler.postDelayed(retryTask, delay)
+            }
+          }
         }
       }
 
-    if (!UnityAds.isInitialized) {
-      UnityAds.initialize(
-        activity.applicationContext,
-        UNITY_GAME_ID,
-        false,
-        initListener,
-      )
-    } else {
-      unityInitialized = true
-      loadInterstitial()
-      loadRewarded()
-      loadBannerIfNeeded()
-    }
+    initializeUnitySdk()
 
     onDispose {
+      disposed = true
+      cancelRunnable(bannerTimeoutRunnable)
+      cancelRunnable(bannerRetryRunnable)
+      cancelRunnable(interRetryRunnable)
+      cancelRunnable(rewRetryRunnable)
+      cancelRunnable(initRetryRunnable)
       bannerViewRef = null
       bannerLoaded = false
       bannerLoadInFlight = false
@@ -635,6 +977,17 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           dispatchAdStatus()
         }
       },
+      onRequestNotifPermission = {
+        mainHandler.post { activity.requestNotifPermission() }
+      },
+      onNotifPrefsChanged = {
+        mainHandler.post {
+          webViewRef?.evaluateJavascript(
+            "window.dispatchEvent(new Event('gamebridge:notifprefs'));",
+            null,
+          )
+        }
+      },
       onExitApp = {
         mainHandler.post { onExitApp() }
       },
@@ -642,6 +995,26 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
   }
 
   DisposableEffect(lifecycleOwner, webViewRef) {
+    activity.setNotificationCallbacks(
+      onTarget = { screen, modeId ->
+        val safeScreen = screen.replace("'", "")
+        val safeMode = modeId.replace("'", "")
+        mainHandler.post {
+          webViewRef?.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('gamebridge:openTarget', { detail: { screen: '$safeScreen', modeId: '$safeMode' } }));",
+            null,
+          )
+        }
+      },
+      onPrefsChanged = {
+        mainHandler.post {
+          webViewRef?.evaluateJavascript(
+            "window.dispatchEvent(new Event('gamebridge:notifprefs'));",
+            null,
+          )
+        }
+      },
+    )
     val observer = LifecycleEventObserver { _, event ->
       val wv = webViewRef ?: return@LifecycleEventObserver
       when (event) {
@@ -655,12 +1028,21 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
           activity.hideSystemBarsImmersive()
           wv.onResume()
           wv.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:resume'));", null)
+          wv.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:notifprefs'));", null)
+          if (unityInitialized) {
+            if (!interstitialReady) loadInterstitial()
+            if (!rewardedReady) loadRewarded()
+            if (!bannerLoaded) loadBannerIfNeeded()
+          }
         }
         else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    onDispose {
+      activity.setNotificationCallbacks(null, null)
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
   }
 
   BackHandler(enabled = true) {
@@ -670,7 +1052,6 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
 
   val showBannerContainer = bannerPlacement != "hidden" && bannerLoaded
   val isBannerTop = bannerPlacement == "top" || bannerPlacement == "game_top"
-  val isBannerGameTop = bannerPlacement == "game_top"
 
   Box(
     modifier = Modifier.fillMaxSize().background(Color(0xFF0A49CF)).displayCutoutPadding()
@@ -749,17 +1130,17 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                     "img/default-avatar.jpg" ->
                       R.drawable.img_gm_blue_avatar_1797765042018 to "image/jpeg"
                     "img/cover-gunblaster.jpg" ->
-                      R.drawable.img_cover_gunblaster_1797738721542 to "image/jpeg"
+                      R.drawable.cover_gunblaster_bright_1797902034950 to "image/jpeg"
                     "img/cover-agario.jpg" ->
-                      R.drawable.img_cover_agario_1797738723574 to "image/jpeg"
+                      R.drawable.cover_agario_bright_1797902035563 to "image/jpeg"
                     "img/cover-statewar.jpg" ->
-                      R.drawable.img_cover_statewar_1797738723764 to "image/jpeg"
+                      R.drawable.cover_statewar_bright_1797902050342 to "image/jpeg"
                     "img/cover-ludo.jpg" ->
-                      R.drawable.img_cover_ludo_1797813372900 to "image/jpeg"
+                      R.drawable.cover_ludo_bright_1797902033690 to "image/jpeg"
                     "img/cover-candy.jpg" ->
                       R.drawable.img_cover_candy_1797813374980 to "image/jpeg"
                     "img/cover-blocks.jpg" ->
-                      R.drawable.img_cover_blocks_1797813375598 to "image/jpeg"
+                      R.drawable.cover_blocks_bright_1797902051178 to "image/jpeg"
                     "img/cover-timerush.jpg" ->
                       R.drawable.img_cover_timerush_1797813376441 to "image/jpeg"
                     "img/cover-arrows.jpg" ->
@@ -827,6 +1208,16 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
                 view?.evaluateJavascript(bridgeInjectionScript(), null)
                 dispatchBannerMetrics()
                 dispatchAdStatus()
+                activity.consumePendingTarget()?.let { (screen, modeId) ->
+                  val safeScreen = screen.replace("'", "")
+                  val safeMode = modeId.replace("'", "")
+                  view?.postDelayed({
+                    view.evaluateJavascript(
+                      "window.dispatchEvent(new CustomEvent('gamebridge:openTarget', { detail: { screen: '$safeScreen', modeId: '$safeMode' } }));",
+                      null,
+                    )
+                  }, 1350L)
+                }
               }
             }
 
@@ -843,8 +1234,7 @@ private fun GameMasterHost(activity: Activity, onExitApp: () -> Unit) {
             .fillMaxWidth()
             .then(
               when {
-                isBannerGameTop -> Modifier.statusBarsPadding()
-                isBannerTop -> Modifier.statusBarsPadding().padding(top = HOME_HEADER_OFFSET_DP.dp)
+                isBannerTop -> Modifier.statusBarsPadding()
                 else -> Modifier.navigationBarsPadding().padding(bottom = BOTTOM_NAV_OFFSET_DP.dp)
               }
             )

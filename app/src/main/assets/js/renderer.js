@@ -6585,6 +6585,8 @@ export class GameRenderer {
           scalePop: mon.wobble ? mon.wobble * 0.09 : 0,
           phase: mon.bobPhase || 0,
           type: mon.type,
+          isMegaBoss: Boolean(mon.isMegaBoss),
+          lungeActive: mon.lungeActive || 0,
         },
         timeSec,
         !!mon.isBoss,
@@ -6593,38 +6595,55 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Boss Top Health Bar (Wave 3)
+    // Boss Top Health Bar (Wave 3 — Extra Dramatic for Level 10/20/30 Mega Titans!)
     if (activeBoss) {
-      const barW = Math.min(276, m.w - 44);
+      const isMega = Boolean(activeBoss.isMegaBoss);
+      const barW = Math.min(isMega ? 304 : 276, m.w - 36);
       const barX = m.x + m.w * 0.5 - barW * 0.5;
-      const barY = m.y + 12;
+      const barY = m.y + 10;
       const hpPct = Math.max(0, Math.min(1, activeBoss.hp / Math.max(1, activeBoss.maxHp)));
       ctx.save();
-      roundedRectPath(ctx, barX - 6, barY - 4, barW + 12, 38, 12);
-      ctx.fillStyle = 'rgba(14, 6, 22, 0.88)';
+      if (isMega) {
+        const pulseGlow = 0.45 + 0.35 * Math.sin(timeSec * 8);
+        ctx.shadowColor = `rgba(255, 30, 86, ${pulseGlow})`;
+        ctx.shadowBlur = 16;
+      }
+      roundedRectPath(ctx, barX - 8, barY - 4, barW + 16, isMega ? 44 : 38, 13);
+      ctx.fillStyle = isMega ? 'rgba(38, 4, 24, 0.94)' : 'rgba(14, 6, 22, 0.88)';
       ctx.fill();
-      ctx.strokeStyle = '#FF1E56';
-      ctx.lineWidth = 1.6;
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = isMega ? '#FFE600' : '#FF1E56';
+      ctx.lineWidth = isMega ? 2.4 : 1.6;
       ctx.stroke();
 
-      ctx.fillStyle = '#FFE600';
-      ctx.font = '900 10px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = isMega ? '#FFD82E' : '#FFE600';
+      ctx.font = `900 ${isMega ? 11 : 10}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(activeBoss.name || 'NIGHTMARE OVERLORD', barX + 4, barY + 7);
+      ctx.fillText(
+        isMega ? `MEGA TITAN • ${activeBoss.name || 'APEX DOOM TITAN'}` : activeBoss.name || 'NIGHTMARE OVERLORD',
+        barX + 4,
+        barY + (isMega ? 9 : 7)
+      );
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(`${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`, barX + barW - 4, barY + 7);
+      ctx.fillText(`${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`, barX + barW - 4, barY + (isMega ? 9 : 7));
 
-      roundedRectPath(ctx, barX + 2, barY + 17, barW - 4, 10, 5);
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      roundedRectPath(ctx, barX + 2, barY + (isMega ? 21 : 17), barW - 4, isMega ? 12 : 10, 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
       ctx.fill();
       if (hpPct > 0) {
         const hpGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-        hpGrad.addColorStop(0, '#FF1E56');
-        hpGrad.addColorStop(1, '#FFE600');
-        roundedRectPath(ctx, barX + 3, barY + 18, Math.max(6, (barW - 6) * hpPct), 8, 4);
+        if (isMega) {
+          hpGrad.addColorStop(0, '#9B11FF');
+          hpGrad.addColorStop(0.5, '#FF1E56');
+          hpGrad.addColorStop(1, '#FFE600');
+        } else {
+          hpGrad.addColorStop(0, '#FF1E56');
+          hpGrad.addColorStop(1, '#FFE600');
+        }
+        roundedRectPath(ctx, barX + 3, barY + (isMega ? 22 : 18), Math.max(6, (barW - 6) * hpPct), isMega ? 10 : 8, 5);
         ctx.fillStyle = hpGrad;
         ctx.fill();
       }
@@ -7392,108 +7411,255 @@ export class GameRenderer {
     // Outer bioluminescent / menace aura
     const aura = ctx.createRadialGradient(0, 0, drawR * 0.3, 0, 0, drawR * (isBoss ? 1.9 : scaryMode ? 1.65 : 1.5));
     aura.addColorStop(0, `${m.aura || m.hex}88`);
+    const isMegaBoss = Boolean(m.isMegaBoss);
+    const lunging = (m.lungeActive || 0) > 0;
+    const walkPhase = (m.phase || 0) + timeSec * (isMegaBoss ? 7.5 : isBoss ? 6.5 : scaryMode ? 8.5 : 10.0);
+    const legSwing = Math.sin(walkPhase) * (isBoss ? 0.34 : 0.42);
+    const armSwing = Math.sin(walkPhase + 0.9) * (lunging ? 0.55 : isBoss ? 0.32 : 0.36);
+    const breath = 1 + Math.sin(timeSec * 5 + (m.phase || 0)) * 0.035;
+
     aura.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, drawR * (isBoss ? 1.9 : scaryMode ? 1.65 : 1.5), 0, Math.PI * 2);
+    ctx.arc(0, 0, drawR * (isMegaBoss ? 2.25 : isBoss ? 1.9 : scaryMode ? 1.65 : 1.5), 0, Math.PI * 2);
     ctx.fill();
 
-    // Bat / Demon Wings for Scary Wave 2 Nightmare Beasts & Wave 3 Boss
+    // Mega Titan pulsing danger ring
+    if (isMegaBoss) {
+      ctx.save();
+      ctx.strokeStyle = lunging ? '#FFE600' : 'rgba(255, 30, 86, 0.72)';
+      ctx.lineWidth = lunging ? 3.5 : 2.2;
+      ctx.setLineDash([8, 6]);
+      ctx.rotate(-timeSec * 1.4);
+      ctx.beginPath();
+      ctx.arc(0, 0, drawR * (1.58 + Math.sin(timeSec * 6) * 0.06), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Back / Left Bat or Demon Wings for Wave 2 Nightmare Beasts & Bosses
     if (scaryMode) {
-      const flap = Math.sin(timeSec * (isBoss ? 8 : 11) + (m.phase || 0)) * 0.14;
+      const flap = Math.sin(timeSec * (isMegaBoss ? 10 : isBoss ? 8 : 11) + (m.phase || 0)) * 0.16;
       for (const s of [-1, 1]) {
         ctx.save();
         ctx.scale(s, 1);
         ctx.rotate(flap);
         ctx.beginPath();
-        ctx.moveTo(drawR * 0.45, -drawR * 0.18);
-        ctx.quadraticCurveTo(drawR * 1.15, -drawR * 1.18, drawR * 1.72, -drawR * 0.72);
-        ctx.quadraticCurveTo(drawR * 1.38, -drawR * 0.18, drawR * 1.56, drawR * 0.25);
-        ctx.quadraticCurveTo(drawR * 1.15, drawR * 0.12, drawR * 1.18, drawR * 0.46);
-        ctx.quadraticCurveTo(drawR * 0.85, drawR * 0.22, drawR * 0.55, drawR * 0.42);
+        ctx.moveTo(drawR * 0.38, -drawR * 0.15);
+        ctx.quadraticCurveTo(drawR * 1.15, -drawR * 1.25, drawR * (isMegaBoss ? 1.95 : 1.72), -drawR * 0.72);
+        ctx.quadraticCurveTo(drawR * 1.38, -drawR * 0.14, drawR * (isMegaBoss ? 1.75 : 1.52), drawR * 0.25);
+        ctx.quadraticCurveTo(drawR * 1.15, drawR * 0.14, drawR * 1.2, drawR * 0.46);
+        ctx.quadraticCurveTo(drawR * 0.85, drawR * 0.22, drawR * 0.5, drawR * 0.42);
         ctx.closePath();
-        const wingGrad = ctx.createLinearGradient(drawR * 0.4, -drawR * 0.8, drawR * 1.7, drawR * 0.4);
-        wingGrad.addColorStop(0, m.dark || '#2A0418');
-        wingGrad.addColorStop(1, m.border || '#FF245B');
+        const wingGrad = ctx.createLinearGradient(drawR * 0.38, -drawR * 0.9, drawR * 1.85, drawR * 0.4);
+        wingGrad.addColorStop(0, isMegaBoss ? '#220030' : (m.dark || '#2A0418'));
+        wingGrad.addColorStop(0.65, isMegaBoss ? '#D90452' : (m.border || '#FF245B'));
+        wingGrad.addColorStop(1, isMegaBoss ? '#FFE600' : (m.light || '#FF85A6'));
         ctx.fillStyle = wingGrad;
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.9;
         ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.lineWidth = isBoss ? 2.2 : 1.5;
+        ctx.lineWidth = isMegaBoss ? 2.4 : isBoss ? 2.0 : 1.4;
         ctx.strokeStyle = isBoss ? '#FFE600' : (m.light || '#FF85A6');
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // Rotating spiky germ/monster silhouette
-    ctx.save();
-    ctx.rotate(timeSec * (isBoss ? 0.75 : scaryMode ? -1.1 : 1.15) + (m.phase || 0));
-    ctx.beginPath();
-    const steps = spikes * 2;
-    for (let i = 0; i <= steps; i++) {
-      const ang = (i / steps) * Math.PI * 2;
-      const isTip = i % 2 === 0;
-      const wave = Math.sin(timeSec * 8 + i * 1.3) * drawR * 0.06;
-      const tipMult = scaryMode ? 1.34 : 1.24;
-      const rad = isTip ? drawR * tipMult + wave : drawR * 0.84;
-      const px = Math.cos(ang) * rad;
-      const py = Math.sin(ang) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    const spikeGrad = ctx.createRadialGradient(0, 0, drawR * 0.2, 0, 0, drawR * 1.34);
-    spikeGrad.addColorStop(0, hitFlash > 0.2 ? '#FFFFFF' : m.light);
-    spikeGrad.addColorStop(0.55, hitFlash > 0.2 ? '#FFE600' : m.hex);
-    spikeGrad.addColorStop(1, m.dark);
-    ctx.fillStyle = spikeGrad;
-    ctx.fill();
-    ctx.lineWidth = isBoss ? 3 : 1.9;
-    ctx.strokeStyle = hitFlash > 0.2 ? '#FFFFFF' : scaryMode ? (m.border || '#FF3B6B') : 'rgba(255,255,255,0.75)';
-    ctx.stroke();
-    ctx.restore();
-
-    // Curved Demon Horns for Scary Nightmare Monsters & Boss
+    // 1. Spiked Tail (for Scary Beasts & Bosses)
     if (scaryMode) {
-      for (const s of [-1, 1]) {
-        ctx.fillStyle = isBoss ? '#FFE600' : '#1E0826';
-        ctx.strokeStyle = isBoss ? '#FFFFFF' : (m.border || '#FF3B6B');
+      const tailWag = Math.sin(timeSec * 6.5 + (m.phase || 0)) * drawR * 0.16;
+      ctx.save();
+      ctx.strokeStyle = isMegaBoss ? '#5B0A88' : m.dark;
+      ctx.lineWidth = Math.max(4, drawR * 0.22);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(drawR * 0.52, drawR * 0.25);
+      ctx.quadraticCurveTo(drawR * 1.15, drawR * 0.58 + tailWag, drawR * 1.32, drawR * 0.1 + tailWag);
+      ctx.stroke();
+      ctx.fillStyle = isMegaBoss ? '#FFE600' : (m.border || '#FF245B');
+      ctx.beginPath();
+      ctx.moveTo(drawR * 1.24, drawR * 0.12 + tailWag);
+      ctx.lineTo(drawR * 1.56, drawR * -0.02 + tailWag);
+      ctx.lineTo(drawR * 1.36, drawR * 0.28 + tailWag);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Articulated Stomping Legs & Clawed Feet
+    const drawLeg = (side, angleOffset) => {
+      ctx.save();
+      const hipX = side * drawR * (isBoss ? 0.36 : 0.32);
+      const hipY = drawR * 0.54;
+      ctx.translate(hipX, hipY);
+      ctx.rotate(angleOffset);
+      // Upper muscular leg / shin
+      const legW = drawR * (isBoss ? 0.32 : 0.28);
+      const legH = drawR * (isBoss ? 0.62 : 0.54);
+      const legGrad = ctx.createLinearGradient(-legW * 0.5, 0, legW * 0.5, legH);
+      legGrad.addColorStop(0, hitFlash > 0.2 ? '#FFFFFF' : m.hex);
+      legGrad.addColorStop(1, hitFlash > 0.2 ? '#FFE600' : m.dark);
+      ctx.fillStyle = legGrad;
+      ctx.strokeStyle = isMegaBoss ? '#FFE600' : 'rgba(10, 6, 20, 0.72)';
+      ctx.lineWidth = isBoss ? 2 : 1.4;
+      roundedRectPath(ctx, -legW * 0.5, -drawR * 0.08, legW, legH, legW * 0.45);
+      ctx.fill();
+      ctx.stroke();
+      // Heavy clawed foot facing left (toward player)
+      ctx.fillStyle = isMegaBoss ? '#FFE600' : (scaryMode ? '#1F0828' : m.dark);
+      ctx.beginPath();
+      ctx.ellipse(-drawR * 0.1, legH - drawR * 0.04, legW * 0.85, legW * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Sharp foot claws
+      ctx.fillStyle = '#FFFFFF';
+      for (let c = 0; c < 3; c++) {
+        const cx = -drawR * (0.28 + c * 0.09);
+        const cy = legH - drawR * 0.04;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - drawR * 0.06);
+        ctx.lineTo(cx - drawR * 0.14, cy + drawR * 0.04);
+        ctx.lineTo(cx, cy + drawR * 0.08);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    drawLeg(-1, legSwing);
+    drawLeg(1, -legSwing);
+
+    // 3. Back Arm & Reaching Claws
+    const drawArm = (side, angleOffset, front) => {
+      ctx.save();
+      const shX = side * drawR * (isBoss ? 0.68 : 0.62);
+      const shY = drawR * 0.04;
+      ctx.translate(shX, shY);
+      ctx.rotate((front ? -0.35 : -0.15) + angleOffset);
+      const armW = drawR * (isMegaBoss ? 0.34 : isBoss ? 0.3 : 0.24);
+      const armL = drawR * (isMegaBoss ? 0.82 : isBoss ? 0.74 : 0.6);
+      // Shoulder armor pad for bosses / scary beasts
+      if (scaryMode) {
+        ctx.fillStyle = isMegaBoss ? '#6B00A8' : m.dark;
+        ctx.strokeStyle = isBoss ? '#FFE600' : (m.border || '#FF245B');
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(s * drawR * 0.36, -drawR * 0.65);
-        ctx.quadraticCurveTo(s * drawR * 0.92, -drawR * 0.98, s * drawR * 0.72, -drawR * (isBoss ? 1.52 : 1.32));
-        ctx.quadraticCurveTo(s * drawR * 0.56, -drawR * 0.95, s * drawR * 0.16, -drawR * 0.78);
+        ctx.arc(0, 0, armW * 0.88, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Muscular arm
+      const armGrad = ctx.createLinearGradient(0, -armW * 0.5, -armL, armW * 0.5);
+      armGrad.addColorStop(0, hitFlash > 0.2 ? '#FFFFFF' : m.light);
+      armGrad.addColorStop(0.55, hitFlash > 0.2 ? '#FFE600' : m.hex);
+      armGrad.addColorStop(1, m.dark);
+      ctx.fillStyle = armGrad;
+      ctx.strokeStyle = isMegaBoss ? '#FFE600' : 'rgba(8, 4, 20, 0.75)';
+      ctx.lineWidth = isBoss ? 1.9 : 1.3;
+      roundedRectPath(ctx, side === -1 ? -armL : -armW * 0.2, -armW * 0.45, armL, armW * 0.9, armW * 0.42);
+      ctx.fill();
+      ctx.stroke();
+
+      // Fist + Sharp Slashing Claws pointing left
+      const handX = side === -1 ? -armL : armL - armW * 0.2;
+      ctx.fillStyle = isMegaBoss ? '#FFE600' : '#FFFFFF';
+      for (const cy of [-0.26, 0, 0.26]) {
+        ctx.beginPath();
+        ctx.moveTo(handX, cy * armW * 1.4 - drawR * 0.05);
+        ctx.lineTo(handX + (side === -1 ? -drawR * 0.24 : drawR * 0.2), cy * armW * 1.9);
+        ctx.lineTo(handX, cy * armW * 1.4 + drawR * 0.07);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    drawArm(1, -armSwing * 0.85, false);
+
+    // 4. Muscular Hulking Monster Torso / Head Silhouette (with Dorsal Spines!)
+    ctx.save();
+    ctx.scale(1, breath);
+    // Dorsal / Back Spikes along top ridge
+    const dorsalCount = isMegaBoss ? 7 : isBoss ? 5 : scaryMode ? 4 : 3;
+    ctx.fillStyle = isMegaBoss ? '#FFE600' : (scaryMode ? m.border || '#FF3B6B' : m.light);
+    for (let i = 0; i < dorsalCount; i++) {
+      const t = (i / Math.max(1, dorsalCount - 1)) - 0.5;
+      const sx = t * drawR * 1.1;
+      const sy = -drawR * 0.68;
+      ctx.beginPath();
+      ctx.moveTo(sx - drawR * 0.14, sy + drawR * 0.18);
+      ctx.lineTo(sx + drawR * 0.05, sy - drawR * (isBoss ? 0.48 : 0.34));
+      ctx.lineTo(sx + drawR * 0.16, sy + drawR * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Main armored torso oval
+    const bodyGrad = ctx.createRadialGradient(-drawR * 0.26, -drawR * 0.28, drawR * 0.08, 0, 0, drawR * 1.08);
+    if (isMegaBoss) {
+      bodyGrad.addColorStop(0, '#FFFFFF');
+      bodyGrad.addColorStop(0.18, hitFlash > 0.2 ? '#FFF59D' : '#FF7597');
+      bodyGrad.addColorStop(0.55, hitFlash > 0.2 ? '#FF9500' : '#9B0D3A');
+      bodyGrad.addColorStop(1, '#220030');
+    } else {
+      bodyGrad.addColorStop(0, '#FFFFFF');
+      bodyGrad.addColorStop(0.22, hitFlash > 0.2 ? '#FFF59D' : m.light);
+      bodyGrad.addColorStop(0.66, hitFlash > 0.2 ? '#FF9500' : m.hex);
+      bodyGrad.addColorStop(1, m.dark);
+    }
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, drawR * (isBoss ? 0.94 : 0.88), drawR * (isBoss ? 0.82 : 0.78), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = isMegaBoss ? 3.2 : isBoss ? 2.6 : 1.9;
+    ctx.strokeStyle = hitFlash > 0.2 ? '#FFFFFF' : isMegaBoss ? '#FFE600' : scaryMode ? (m.border || '#FF3B6B') : 'rgba(255,255,255,0.75)';
+    ctx.stroke();
+
+    // Glowing Armor Belly Plates / Chest Core
+    if (isBoss || scaryMode) {
+      ctx.fillStyle = isMegaBoss ? 'rgba(255, 230, 0, 0.22)' : 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(-drawR * 0.06, drawR * 0.34, drawR * 0.44, drawR * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (isMegaBoss) {
+        const coreGlow = 0.7 + 0.3 * Math.sin(timeSec * 10);
+        ctx.fillStyle = `rgba(255, 230, 0, ${coreGlow})`;
+        ctx.beginPath();
+        ctx.arc(-drawR * 0.06, drawR * 0.34, drawR * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Curved Demon Horns for Scary Beasts, Bosses & Mega Titans
+    if (scaryMode || m.type === 'hopper' || m.type === 'boom_germ') {
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = isMegaBoss ? '#FFE600' : isBoss ? '#FFD82E' : '#1E0826';
+        ctx.strokeStyle = isBoss ? '#FFFFFF' : (m.border || '#FF3B6B');
+        ctx.lineWidth = isBoss ? 1.8 : 1.3;
+        ctx.beginPath();
+        ctx.moveTo(s * drawR * 0.34, -drawR * 0.56);
+        ctx.quadraticCurveTo(s * drawR * 0.96, -drawR * 0.98, s * drawR * (isMegaBoss ? 0.88 : 0.72), -drawR * (isMegaBoss ? 1.68 : isBoss ? 1.48 : 1.24));
+        ctx.quadraticCurveTo(s * drawR * 0.54, -drawR * 0.92, s * drawR * 0.14, -drawR * 0.7);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
     }
 
-    // 3D Spherical Core
-    const bodyGrad = ctx.createRadialGradient(-drawR * 0.28, -drawR * 0.3, drawR * 0.08, 0, 0, drawR);
-    bodyGrad.addColorStop(0, '#FFFFFF');
-    bodyGrad.addColorStop(0.24, hitFlash > 0.2 ? '#FFF59D' : m.light);
-    bodyGrad.addColorStop(0.66, hitFlash > 0.2 ? '#FF9500' : m.hex);
-    bodyGrad.addColorStop(1, m.dark);
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, drawR * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
     // Boss Central Golden Crown Spire
     if (isBoss) {
       ctx.fillStyle = '#FFE600';
       ctx.beginPath();
-      ctx.moveTo(-drawR * 0.3, -drawR * 0.78);
-      ctx.lineTo(-drawR * 0.18, -drawR * 1.24);
-      ctx.lineTo(0, -drawR * 1.44);
-      ctx.lineTo(drawR * 0.18, -drawR * 1.24);
-      ctx.lineTo(drawR * 0.3, -drawR * 0.78);
+      ctx.moveTo(-drawR * 0.36, -drawR * 0.68);
+      ctx.lineTo(-drawR * 0.24, -drawR * (isMegaBoss ? 1.32 : 1.18));
+      ctx.lineTo(-drawR * 0.08, -drawR * 0.92);
+      ctx.lineTo(0, -drawR * (isMegaBoss ? 1.56 : 1.36));
+      ctx.lineTo(drawR * 0.08, -drawR * 0.92);
+      ctx.lineTo(drawR * 0.24, -drawR * (isMegaBoss ? 1.32 : 1.18));
+      ctx.lineTo(drawR * 0.36, -drawR * 0.68);
       ctx.closePath();
       ctx.fill();
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.9;
+      ctx.strokeStyle = isMegaBoss ? '#FF1E56' : '#FFFFFF';
       ctx.stroke();
     }
 
@@ -7501,103 +7667,85 @@ export class GameRenderer {
     if (m.type === 'boom_germ') {
       ctx.fillStyle = '#FFE600';
       ctx.beginPath();
-      ctx.arc(0, -drawR * 0.52, drawR * 0.17, 0, Math.PI * 2);
+      ctx.arc(0, -drawR * 0.48, drawR * 0.16, 0, Math.PI * 2);
       ctx.fill();
     } else if (m.type === 'orb_germ') {
       ctx.strokeStyle = '#00F5E9';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, drawR * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, -drawR * 0.04, drawR * 0.56, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Monster Eyes (Fierce Slit Eyes for Scary/Boss, Expressive Eyes for Wave 1)
-    const eyeY = -drawR * 0.12;
-    const eyeXOff = drawR * 0.32;
-    const eyeR = drawR * (isBoss ? 0.22 : 0.23);
+    // Fierce Monster Eyes (Glowing Slit Eyes + Furrowed Brows)
+    const eyeY = -drawR * 0.18;
+    const eyeXOff = drawR * 0.3;
+    const eyeR = drawR * (isMegaBoss ? 0.22 : isBoss ? 0.21 : 0.2);
     for (const sign of [-1, 1]) {
       ctx.fillStyle = scaryMode ? '#14061E' : '#FFFFFF';
       ctx.beginPath();
       ctx.arc(sign * eyeXOff, eyeY, eyeR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = scaryMode ? (m.eye || '#FF1E56') : '#0B0F26';
+      ctx.fillStyle = isMegaBoss ? '#FFE600' : scaryMode ? (m.eye || '#FF1E56') : '#0B0F26';
       ctx.beginPath();
       if (scaryMode) {
-        ctx.ellipse(sign * (eyeXOff - drawR * 0.03), eyeY, eyeR * 0.32, eyeR * 0.72, sign * 0.18, 0, Math.PI * 2);
+        ctx.ellipse(sign * (eyeXOff - drawR * 0.04), eyeY, eyeR * 0.34, eyeR * 0.72, sign * 0.2, 0, Math.PI * 2);
       } else {
-        ctx.arc(sign * (eyeXOff - drawR * 0.04), eyeY + drawR * 0.03, eyeR * 0.54, 0, Math.PI * 2);
+        ctx.arc(sign * (eyeXOff - drawR * 0.04), eyeY + drawR * 0.02, eyeR * 0.56, 0, Math.PI * 2);
       }
       ctx.fill();
 
-      if (!scaryMode) {
-        ctx.fillStyle = m.eye || '#FFE600';
-        ctx.beginPath();
-        ctx.arc(sign * (eyeXOff + drawR * 0.05), eyeY - drawR * 0.06, eyeR * 0.22, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Angry furrowed brow line
-        ctx.strokeStyle = '#090312';
-        ctx.lineWidth = Math.max(2, drawR * 0.09);
-        ctx.beginPath();
-        ctx.moveTo(sign * (eyeXOff - eyeR * 1.05), eyeY - eyeR * 0.85);
-        ctx.lineTo(sign * (eyeXOff + eyeR * 0.75), eyeY - eyeR * 0.35);
-        ctx.stroke();
-      }
-    }
-
-    // Fanged Jaw (Scary Monsters & Boss) or Zig-zag Grin (Wave 1)
-    if (scaryMode) {
-      const mw = drawR * 0.5;
-      const my = drawR * 0.27;
-      ctx.fillStyle = '#180212';
+      // Angry brow line on all monsters so they look genuinely fierce!
+      ctx.strokeStyle = isMegaBoss ? '#FFE600' : '#090312';
+      ctx.lineWidth = Math.max(2, drawR * 0.095);
       ctx.beginPath();
-      ctx.ellipse(0, my + drawR * 0.08, mw, drawR * 0.25, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = m.border || '#FF245B';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-
-      // Glowing Toxic Tongue inside Jaw
-      ctx.fillStyle = isBoss ? '#FF245B' : '#FF5C8D';
-      ctx.beginPath();
-      ctx.ellipse(0, my + drawR * 0.2, mw * 0.45, drawR * 0.09, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Upper & Lower White Sharp Fangs
-      ctx.fillStyle = '#FFFFFF';
-      const fangPos = [-mw * 0.66, -mw * 0.22, mw * 0.22, mw * 0.66];
-      for (const fx of fangPos) {
-        ctx.beginPath();
-        ctx.moveTo(fx - drawR * 0.085, my - drawR * 0.1);
-        ctx.lineTo(fx, my + drawR * 0.14);
-        ctx.lineTo(fx + drawR * 0.085, my - drawR * 0.1);
-        ctx.closePath();
-        ctx.fill();
-      }
-      for (const fx of [-mw * 0.44, 0, mw * 0.44]) {
-        ctx.beginPath();
-        ctx.moveTo(fx - drawR * 0.07, my + drawR * 0.26);
-        ctx.lineTo(fx, my + drawR * 0.07);
-        ctx.lineTo(fx + drawR * 0.07, my + drawR * 0.26);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else {
-      ctx.strokeStyle = '#070B1E';
-      ctx.lineWidth = Math.max(2, drawR * 0.085);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      const mw = drawR * 0.42;
-      const my = drawR * 0.34;
-      ctx.moveTo(-mw, my);
-      ctx.lineTo(-mw * 0.4, my + drawR * 0.11);
-      ctx.lineTo(0, my - drawR * 0.04);
-      ctx.lineTo(mw * 0.4, my + drawR * 0.11);
-      ctx.lineTo(mw, my);
+      ctx.moveTo(sign * (eyeXOff - eyeR * 1.1), eyeY - eyeR * 0.85);
+      ctx.lineTo(sign * (eyeXOff + eyeR * 0.8), eyeY - eyeR * 0.32);
       ctx.stroke();
     }
+
+    // Huge Fanged Monster Jaw
+    const jawOpen = lunging ? 0.32 : scaryMode ? 0.24 : 0.18;
+    const mw = drawR * (isBoss ? 0.52 : 0.44);
+    const my = drawR * 0.16;
+    ctx.fillStyle = '#180212';
+    ctx.beginPath();
+    ctx.ellipse(-drawR * 0.04, my + drawR * 0.07, mw, drawR * jawOpen, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isMegaBoss ? '#FFE600' : scaryMode ? (m.border || '#FF245B') : '#090312';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Glowing Tongue inside Jaw
+    ctx.fillStyle = isMegaBoss ? '#FF1E56' : isBoss ? '#FF245B' : '#FF5C8D';
+    ctx.beginPath();
+    ctx.ellipse(-drawR * 0.04, my + drawR * (jawOpen * 0.72), mw * 0.44, drawR * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Upper & Lower Sharp White Fangs
+    ctx.fillStyle = '#FFFFFF';
+    const fangPos = [-mw * 0.68, -mw * 0.24, mw * 0.2, mw * 0.64];
+    for (const fx of fangPos) {
+      ctx.beginPath();
+      ctx.moveTo(fx - drawR * 0.08, my - drawR * 0.09);
+      ctx.lineTo(fx, my + drawR * 0.12);
+      ctx.lineTo(fx + drawR * 0.08, my - drawR * 0.09);
+      ctx.closePath();
+      ctx.fill();
+    }
+    for (const fx of [-mw * 0.46, -drawR * 0.04, mw * 0.38]) {
+      ctx.beginPath();
+      ctx.moveTo(fx - drawR * 0.065, my + drawR * (jawOpen + 0.02));
+      ctx.lineTo(fx, my + drawR * 0.06);
+      ctx.lineTo(fx + drawR * 0.065, my + drawR * (jawOpen + 0.02));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 5. Front Slashing Arm drawn in front of torso for 3D depth!
+    drawArm(-1, armSwing, true);
 
     // Monster HP Pill above head (for Wave 1 & Wave 2 monsters)
     if (!isBoss && Number.isFinite(m.hp) && Number.isFinite(m.maxHp)) {

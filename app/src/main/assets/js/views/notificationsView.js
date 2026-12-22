@@ -167,14 +167,56 @@ export function installFirebaseNotificationHook(onUpdated) {
   };
 }
 
+export async function syncNativeNotifications() {
+  try {
+    if (!window.GameBridge || typeof window.GameBridge.consumeNativeNotifications !== 'function') {
+      return 0;
+    }
+    const items = window.GameBridge.consumeNativeNotifications();
+    if (!Array.isArray(items) || items.length === 0) return 0;
+    let added = 0;
+    for (const item of items) {
+      if (!item || !item.title) continue;
+      await dbCache.addNotification({
+        id: item.id || `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: item.type || 'daily_challenge',
+        title: String(item.title),
+        message: String(item.message || ''),
+        targetScreen: item.targetScreen || 'home',
+        targetModeId: item.targetModeId || '',
+        read: false,
+        source: 'local_alarm',
+        createdAt: Number(item.createdAt) || Date.now(),
+      });
+      added++;
+    }
+    return added;
+  } catch (_e) {
+    return 0;
+  }
+}
+
+function getNativeNotifPrefs() {
+  try {
+    if (window.GameBridge && typeof window.GameBridge.getNotificationPrefs === 'function') {
+      return window.GameBridge.getNotificationPrefs();
+    }
+  } catch (_e) {
+    // ignore
+  }
+  return { supported: false, hasPermission: false, enabled: false, intervalHours: 3 };
+}
+
 let activeFilter = 'all';
 
 export async function renderNotificationsPage(container, ctx) {
   if (!container) return;
   const { actions } = ctx;
+  await syncNativeNotifications();
   const all = await ensureSeededNotifications();
   const unreadCount = all.filter((n) => !n.read).length;
   const readCount = all.length - unreadCount;
+  const nativePrefs = getNativeNotifPrefs();
 
   // Sync header unread badge & Clear All button state
   const countPill = document.getElementById('notif-page-unread-pill');
@@ -197,7 +239,45 @@ export async function renderNotificationsPage(container, ctx) {
       ? all.filter((n) => n.read)
       : all;
 
+  const phoneCardHtml = nativePrefs.supported
+    ? `
+      <div class="gm-ntf-phone-card">
+        <div class="gm-ntf-phone-top">
+          <div style="min-width:0;">
+            <div class="gm-ntf-phone-title">Phone Game Reminders</div>
+            <div class="gm-ntf-phone-sub">
+              ${
+                !nativePrefs.hasPermission
+                  ? 'Allow notifications so alerts appear on your phone.'
+                  : nativePrefs.enabled
+                  ? `Active &bull; Automatic alert every ${nativePrefs.intervalHours} hours`
+                  : 'Paused &bull; Tap ON for automatic phone alerts'
+              }
+            </div>
+          </div>
+          ${
+            !nativePrefs.hasPermission
+              ? `<button type="button" class="gm-ntf-toggle-btn on" id="btn-ntf-allow">Allow</button>`
+              : `<button type="button" class="gm-ntf-toggle-btn${nativePrefs.enabled ? ' on' : ''}" id="btn-ntf-toggle">${nativePrefs.enabled ? 'ON' : 'OFF'}</button>`
+          }
+        </div>
+        <div class="gm-ntf-phone-row">
+          <div class="gm-ntf-int-group" role="group" aria-label="Reminder interval">
+            ${[2, 3, 6]
+              .map(
+                (h) =>
+                  `<button type="button" class="gm-ntf-int-btn${Number(nativePrefs.intervalHours) === h ? ' active' : ''}" data-ntf-hours="${h}">${h}h</button>`
+              )
+              .join('')}
+          </div>
+          <button type="button" class="gm-ntf-test-btn" id="btn-ntf-test">Send Test Alert</button>
+        </div>
+      </div>
+    `
+    : '';
+
   const filtersHtml = `
+    ${phoneCardHtml}
     <div class="gm-ntf-filters" role="tablist" aria-label="Filter notifications">
       <button type="button" class="gm-ntf-filter-btn${activeFilter === 'all' ? ' active' : ''}" data-ntf-filter="all">
         All <span>${all.length}</span>
@@ -277,6 +357,40 @@ export async function renderNotificationsPage(container, ctx) {
   }
 
   container.innerHTML = `${filtersHtml}${bodyHtml}`;
+
+  container.querySelector('#btn-ntf-allow')?.addEventListener('click', () => {
+    actions.onTap?.();
+    try { window.GameBridge?.requestNotificationPermission?.(); } catch (_e) { /* ignore */ }
+  });
+
+  container.querySelector('#btn-ntf-toggle')?.addEventListener('click', () => {
+    actions.onTap?.();
+    const next = !nativePrefs.enabled;
+    try { window.GameBridge?.setNotificationEnabled?.(next); } catch (_e) { /* ignore */ }
+    actions.toast?.(next ? `Phone reminders ON (every ${nativePrefs.intervalHours}h)` : 'Phone reminders paused');
+    renderNotificationsPage(container, ctx);
+  });
+
+  container.querySelectorAll('[data-ntf-hours]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const h = Number(btn.getAttribute('data-ntf-hours')) || 3;
+      actions.onTap?.();
+      try { window.GameBridge?.setNotificationIntervalHours?.(h); } catch (_e) { /* ignore */ }
+      actions.toast?.(`Reminders set to every ${h} hours`);
+      renderNotificationsPage(container, ctx);
+    });
+  });
+
+  container.querySelector('#btn-ntf-test')?.addEventListener('click', async () => {
+    actions.onTap?.();
+    const ok = Boolean(window.GameBridge?.sendTestNotification?.());
+    if (ok) {
+      actions.toast?.('Phone notification sent! Check your status bar.');
+      await renderNotificationsPage(container, ctx);
+    } else {
+      actions.toast?.('Please allow notification permission first.');
+    }
+  });
 
   container.querySelectorAll('[data-ntf-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {

@@ -63,8 +63,11 @@ function createDefaultSave() {
     trailId: TRAIL_EFFECTS[0].id,
     unlockedTrails: { [TRAIL_EFFECTS[0].id]: true },
     settings: {
+      masterSound: true,
       sound: true,
       music: true,
+      musicVolume: 0.7,
+      sfxVolume: 0.85,
       vibration: true,
       colorBlind: false,
       showFps: true,
@@ -305,8 +308,15 @@ export function sanitizeSave(raw) {
   }
 
   if (raw.settings && typeof raw.settings === 'object') {
+    save.settings.masterSound = typeof raw.settings.masterSound === 'boolean' ? raw.settings.masterSound : def.settings.masterSound;
     save.settings.sound = typeof raw.settings.sound === 'boolean' ? raw.settings.sound : def.settings.sound;
     save.settings.music = typeof raw.settings.music === 'boolean' ? raw.settings.music : def.settings.music;
+    if (typeof raw.settings.musicVolume === 'number' && Number.isFinite(raw.settings.musicVolume)) {
+      save.settings.musicVolume = Math.max(0, Math.min(1, raw.settings.musicVolume));
+    }
+    if (typeof raw.settings.sfxVolume === 'number' && Number.isFinite(raw.settings.sfxVolume)) {
+      save.settings.sfxVolume = Math.max(0, Math.min(1, raw.settings.sfxVolume));
+    }
     save.settings.vibration = typeof raw.settings.vibration === 'boolean' ? raw.settings.vibration : def.settings.vibration;
     save.settings.colorBlind = typeof raw.settings.colorBlind === 'boolean' ? raw.settings.colorBlind : def.settings.colorBlind;
     save.settings.showFps = typeof raw.settings.showFps === 'boolean' ? raw.settings.showFps : def.settings.showFps;
@@ -1203,9 +1213,22 @@ class StorageManager {
       this.data.settings.language = String(value || 'English').trim().slice(0, 24) || 'English';
     } else if (key === 'theme') {
       this.data.settings.theme = value === 'midnight' || value === 'pulse' ? value : 'cyber';
+    } else if (key === 'musicVolume' || key === 'sfxVolume') {
+      const n = Number(value);
+      this.data.settings[key] = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.75;
     } else {
       this.data.settings[key] = Boolean(value);
     }
+    this.persist();
+  }
+
+  resetSoundSettings() {
+    this.data.settings.masterSound = true;
+    this.data.settings.sound = true;
+    this.data.settings.music = true;
+    this.data.settings.musicVolume = 0.7;
+    this.data.settings.sfxVolume = 0.85;
+    this.data.settings.vibration = true;
     this.persist();
   }
 

@@ -71,8 +71,6 @@ export function renderHomeDashboard(container, ctx) {
   const handleTag = `@${(prof.name || 'champion').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'player'}`;
 
   container.innerHTML = `
-    <div class="gm-top-ad-spacer" aria-hidden="true"></div>
-
     <div class="gm-player-card">
       <div class="gm-player-top">
         <button type="button" class="gm-player-avatar-ring" id="gm-home-avatar-btn" aria-label="Edit Profile">

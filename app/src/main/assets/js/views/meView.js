@@ -82,6 +82,11 @@ export async function renderMeDashboard(container, ctx) {
         <span class="gm-menu-text"><strong>Game History</strong><small>${history.length} recent offline sessions</small></span>
         <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
       </button>
+      <button type="button" class="gm-menu-row" id="gm-me-row-sound">
+        <span class="gm-menu-icon purple"><span class="icon">${ICONS.volume}</span></span>
+        <span class="gm-menu-text"><strong>Sound &amp; Audio</strong><small>Master, music, SFX sliders &amp; preview</small></span>
+        <span class="icon gm-menu-chev">${ICONS.chevronRight}</span>
+      </button>
       <button type="button" class="gm-menu-row" id="gm-me-row-settings">
         <span class="gm-menu-icon cyan"><span class="icon">${ICONS.gear}</span></span>
         <span class="gm-menu-text"><strong>Settings</strong><small>Audio, performance, backup &amp; themes</small></span>
@@ -186,6 +191,7 @@ export async function renderMeDashboard(container, ctx) {
   container.querySelector('#gm-me-row-history')?.addEventListener('click', () => {
     document.getElementById('gm-me-history-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
+  container.querySelector('#gm-me-row-sound')?.addEventListener('click', () => actions.openScreen('sound-settings'));
   container.querySelector('#gm-me-row-settings')?.addEventListener('click', () => actions.openSettings());
   container.querySelector('#gm-me-row-support')?.addEventListener('click', () => actions.openPrivacy());
   container.querySelector('#gm-me-row-about')?.addEventListener('click', () => actions.openAbout());

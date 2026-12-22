@@ -127,6 +127,13 @@ export const GUN_BOSS_TITLES = [
   'CRIMSON DOOM KING',
 ];
 
+export const GUN_MEGA_BOSS_TITLES = [
+  'APEX DOOM TITAN',
+  'OMEGA DREAD COLOSSUS',
+  'VOID REAPER EMPEROR',
+  'APOCALYPSE BEHEMOTH',
+];
+
 export const GUN_ARTIFACT_TYPES = [
   {
     id: 'plasma_core',
@@ -235,18 +242,22 @@ export function getGunLevelConfig(level) {
   const wave1Target = Math.min(24, 10 + Math.floor((lvl - 3) * 0.7));
   const wave2Target = Math.min(18, 8 + Math.floor((lvl - 3) * 0.6));
   const targetMonsters = wave1Target + wave2Target + 1;
+  const isMegaBossLevel = lvl % 10 === 0;
   return {
     wave1Target,
     wave2Target,
     targetMonsters,
-    targetScore: 760 + (lvl - 3) * 145,
+    targetScore: (760 + (lvl - 3) * 145) + (isMegaBossLevel ? 450 : 0),
     baseSpeed: Math.min(0.072, 0.044 + (lvl - 3) * 0.0012),
     spawnInterval: Math.max(0.68, 1.08 - (lvl - 3) * 0.012),
     maxOnScreen: Math.min(12, 8 + Math.floor((lvl - 3) / 4)),
     baseHp: Math.min(16, 4 + Math.floor((lvl - 3) / 2.5)),
     hasBoss: true,
-    missionTitle: `Wave 1 (${wave1Target}) -> Nightmare (${wave2Target}) -> Boss!`,
-    difficultyLabel: lvl >= 7 ? 'Extreme' : 'Hard',
+    isMegaBossLevel,
+    missionTitle: isMegaBossLevel
+      ? `LVL ${lvl} MEGA TITAN BOSS! (${wave1Target} -> ${wave2Target} -> TITAN)`
+      : `Wave 1 (${wave1Target}) -> Nightmare (${wave2Target}) -> Boss!`,
+    difficultyLabel: isMegaBossLevel ? 'TITAN' : lvl >= 7 ? 'Extreme' : 'Hard',
   };
 }
 
@@ -298,10 +309,11 @@ function makeMonster(state, forceType = null, customX = 1.05, customY = null, ti
   const type = forceType || pickMonsterTypeForWave(state, wave);
   const style = GUN_MONSTER_TYPES[type] || GUN_MONSTER_TYPES.slime;
   const isBoss = type === 'boss';
+  const isMegaBoss = isBoss && Boolean(cfg.isMegaBossLevel || (state.level > 0 && state.level % 10 === 0));
   const isScary = Boolean(style.isScary || wave >= 2);
 
-  const w = isBoss ? 0.22 : isScary ? 0.15 : 0.125;
-  const h = isBoss ? 0.175 : isScary ? 0.115 : 0.095;
+  const w = isMegaBoss ? 0.28 : isBoss ? 0.225 : isScary ? 0.16 : 0.135;
+  const h = isMegaBoss ? 0.24 : isBoss ? 0.185 : isScary ? 0.13 : 0.105;
   const minY = h * 0.5 + 0.14;
   const maxY = 1 - h * 0.5 - 0.14;
   const y = customY !== null ? customY : minY + nextRand(state) * Math.max(0.05, maxY - minY);
@@ -320,10 +332,13 @@ function makeMonster(state, forceType = null, customX = 1.05, customY = null, ti
   } else if (type === 'acid_stalker') {
     hp = Math.max(4, Math.round(cfg.baseHp * 2.35));
   } else if (type === 'boss') {
-    hp = Math.max(18, cfg.baseHp * 7 + state.level * 4);
+    const baseBossHp = Math.max(18, cfg.baseHp * 7 + state.level * 4);
+    hp = isMegaBoss ? Math.round(baseBossHp * 2.6 + state.level * 6) : baseBossHp;
   }
 
-  const speedMult = isBoss
+  const speedMult = isMegaBoss
+    ? 0.42
+    : isBoss
     ? 0.36
     : type === 'shadow_skull' || type === 'acid_stalker'
     ? 0.86
@@ -331,7 +346,9 @@ function makeMonster(state, forceType = null, customX = 1.05, customY = null, ti
     ? 0.92
     : 1.0;
 
-  const points = isBoss
+  const points = isMegaBoss
+    ? 900 + state.level * 45
+    : isBoss
     ? 280 + state.level * 20
     : isScary
     ? 58
@@ -341,21 +358,35 @@ function makeMonster(state, forceType = null, customX = 1.05, customY = null, ti
     ? 36
     : 24;
 
-  const coinValue = isBoss ? 18 + Math.min(20, state.level) : isScary ? 2 : 1;
+  const coinValue = isMegaBoss
+    ? 60 + Math.min(80, state.level * 2)
+    : isBoss
+    ? 18 + Math.min(20, state.level)
+    : isScary
+    ? 2
+    : 1;
+
+  const bossName = isMegaBoss
+    ? GUN_MEGA_BOSS_TITLES[(Math.floor(state.level / 10) - 1) % GUN_MEGA_BOSS_TITLES.length]
+    : GUN_BOSS_TITLES[(state.level - 1) % GUN_BOSS_TITLES.length];
 
   return {
     id: state.nextId++,
     type,
-    name: isBoss ? GUN_BOSS_TITLES[(state.level - 1) % GUN_BOSS_TITLES.length] : style.name,
+    name: isBoss ? bossName : style.name,
     waveTier: isBoss ? 3 : isScary ? 2 : 1,
     isScary,
     isBoss,
+    isMegaBoss,
     x: customX,
     y,
     w,
     h,
     vx: -cfg.baseSpeed * speedMult,
+    baseVx: -cfg.baseSpeed * speedMult,
     bobPhase: nextRand(state) * Math.PI * 2,
+    lungeTimer: isMegaBoss ? 2.4 : isBoss ? 3.8 : 0,
+    lungeActive: 0,
     knockX: 0,
     knockVx: 0,
     hp,
@@ -809,9 +840,11 @@ function detonateMonstersQueue(state, initialMonsters, events) {
     events.waveChanged = 2;
   } else if (state.wave === 2 && state.wave2Killed >= state.config.wave2Target) {
     state.wave = 3;
-    state.bossCountdown = 1.6;
-    state.waveBannerTimer = 2.1;
-    state.waveBannerText = 'DANGER • BIG BOSS MONSTER COMING!';
+    state.bossCountdown = state.config.isMegaBossLevel ? 2.1 : 1.6;
+    state.waveBannerTimer = 2.6;
+    state.waveBannerText = state.config.isMegaBossLevel
+      ? `DANGER LVL ${state.level} • MEGA TITAN BOSS!`
+      : 'DANGER • BIG BOSS MONSTER COMING!';
     spawnGunArtifact(state, 0.92, 0.64, 'golden_drum');
     events.waveChanged = 3;
   }
@@ -944,9 +977,14 @@ export function stepGunSimulation(state, rawDt) {
     state.bossCountdown = Math.max(0, (state.bossCountdown || 0) - dt);
     if (state.bossCountdown <= 0) {
       state.bossSpawned = true;
-      state.monsters.push(makeMonster(state, 'boss', 1.02, 0.52, 3));
-      state.screenShake = Math.max(state.screenShake || 0, 0.65);
+      const bossMon = makeMonster(state, 'boss', 1.02, 0.52, 3);
+      state.monsters.push(bossMon);
+      state.screenShake = Math.max(state.screenShake || 0, bossMon.isMegaBoss ? 1.0 : 0.65);
       events.bossSpawned = true;
+      events.isMegaBoss = Boolean(bossMon.isMegaBoss);
+      if (bossMon.isMegaBoss) {
+        spawnGunArtifact(state, 0.94, 0.28, 'plasma_core');
+      }
     }
   }
 
@@ -1095,8 +1133,26 @@ export function stepGunSimulation(state, rawDt) {
   // 5. Advance monsters leftward & check Defense Line breach
   for (const mon of state.monsters) {
     if (!mon) continue;
-    mon.x += mon.vx * dt;
-    mon.bobPhase = (mon.bobPhase || 0) + dt * (mon.isBoss ? 3.4 : mon.isScary ? 4.8 : 6.0);
+    let moveMult = 1.0;
+    if (mon.isBoss) {
+      // Menacing lunge surge pulse for Boss & Mega Titan Boss
+      if (mon.lungeActive > 0) {
+        mon.lungeActive = Math.max(0, mon.lungeActive - dt);
+        moveMult = mon.isMegaBoss ? 2.15 : 1.55;
+      } else {
+        mon.lungeTimer = (mon.lungeTimer || 2.8) - dt;
+        if (mon.lungeTimer <= 0 && mon.x > state.dangerX + 0.34) {
+          mon.lungeActive = mon.isMegaBoss ? 0.65 : 0.45;
+          mon.lungeTimer = mon.isMegaBoss ? 2.6 : 4.2;
+          state.screenShake = Math.max(state.screenShake || 0, mon.isMegaBoss ? 0.42 : 0.18);
+        }
+      }
+      // Subtle vertical stalking toward player gun height
+      const dy = (state.gunY || 0.5) - mon.y;
+      mon.y += Math.max(-0.045, Math.min(0.045, dy * (mon.isMegaBoss ? 0.28 : 0.16))) * dt;
+    }
+    mon.x += mon.vx * moveMult * dt;
+    mon.bobPhase = (mon.bobPhase || 0) + dt * (mon.isMegaBoss ? 4.2 : mon.isBoss ? 3.8 : mon.isScary ? 5.6 : 6.8);
     if (mon.knockVx !== 0 || mon.knockX !== 0) {
       mon.knockX += mon.knockVx * dt;
       mon.knockVx -= 0.72 * dt;

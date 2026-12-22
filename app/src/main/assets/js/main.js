@@ -49,7 +49,9 @@ import {
   installFirebaseNotificationHook,
   pushNotificationRecord,
   renderNotificationsPage,
+  syncNativeNotifications,
 } from './views/notificationsView.js';
+import { renderSoundSettings } from './views/soundSettingsView.js';
 
 // Lazy-bound game engine exports (NONE of the 11 engine modules are loaded at startup!)
 let findArrowHint, generateArrowLevel, reviveArrowPlayer, stepArrowAnimations, tapArrowCell, undoArrowMove;
@@ -235,7 +237,8 @@ class ColorSortManiaApp {
     installFirebaseNotificationHook((unread) => {
       this.syncUnreadNotificationsBadge(unread);
     });
-    ensureSeededNotifications()
+    syncNativeNotifications()
+      .then(() => ensureSeededNotifications())
       .then((list) => {
         const unread = list.filter((n) => !n.read).length;
         this.syncUnreadNotificationsBadge(unread);
@@ -305,6 +308,7 @@ class ColorSortManiaApp {
     setHtml('btn-rewards-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-lb-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('btn-notif-back', `<span class="icon">${ICONS.back}</span>`);
+    setHtml('btn-sound-back', `<span class="icon">${ICONS.back}</span>`);
     setHtml('levels-coin-icon', ICONS.coin);
     setHtml('skins-coin-icon', ICONS.coin);
     setHtml('game-coin-icon', ICONS.coin);
@@ -344,9 +348,24 @@ class ColorSortManiaApp {
     // Unlock audio on first user interaction
     const unlockOnce = () => {
       audio.unlock();
+      audio.playIntro();
       window.removeEventListener('pointerdown', unlockOnce, true);
     };
     window.addEventListener('pointerdown', unlockOnce, true);
+
+    $('btn-sound-back')?.addEventListener('click', () => {
+      audio.playTap();
+      this.navigateTo(this.soundReturnTo || 'me');
+    });
+    $('btn-sound-reset-top')?.addEventListener('click', () => {
+      storage.resetSoundSettings();
+      audio.unlock();
+      audio.setMusicMode('arcade');
+      audio.syncMusic();
+      audio.playDailyReward();
+      this.showToast('Sound settings restored to defaults');
+      this.renderSoundSettingsScreen();
+    });
 
     $('btn-notifications')?.addEventListener('click', () => {
       audio.playTap();
@@ -611,7 +630,37 @@ class ColorSortManiaApp {
 
     // Pause / Resume lifecycle
     window.addEventListener('gamebridge:pause', () => this.setPaused(true));
-    window.addEventListener('gamebridge:resume', () => this.setPaused(false));
+    window.addEventListener('gamebridge:resume', () => {
+      this.setPaused(false);
+      syncNativeNotifications()
+        .then((added) => {
+          if (added > 0) {
+            return ensureSeededNotifications().then((list) => {
+              this.syncUnreadNotificationsBadge(list.filter((n) => !n.read).length);
+              if (this.currentScreen === 'notifications') this.renderNotificationsScreen();
+            });
+          }
+          return null;
+        })
+        .catch(() => {});
+    });
+    window.addEventListener('gamebridge:notifprefs', () => {
+      if (this.currentScreen === 'notifications') {
+        this.renderNotificationsScreen();
+      }
+    });
+    window.addEventListener('gamebridge:openTarget', (ev) => {
+      const detail = ev?.detail || {};
+      const screen = String(detail.screen || '').trim();
+      const modeId = String(detail.modeId || '').trim();
+      if (screen === 'game-details' && modeId) {
+        this.detailsModeId = modeId;
+        this.detailsReturnTo = 'games';
+        this.navigateTo('game-details');
+      } else if (screen) {
+        this.navigateTo(screen);
+      }
+    });
     document.addEventListener('visibilitychange', () => {
       this.setPaused(document.hidden);
     });
@@ -668,6 +717,10 @@ class ColorSortManiaApp {
       this.navigateTo(this.notificationsReturnTo || 'home');
       return;
     }
+    if (this.currentScreen === 'sound-settings') {
+      this.navigateTo(this.soundReturnTo || 'me');
+      return;
+    }
     if (this.currentScreen === 'game-details') {
       this.navigateTo(this.detailsReturnTo || 'games');
       return;
@@ -699,6 +752,7 @@ class ColorSortManiaApp {
       leaderboard: $('screen-leaderboard'),
       me: $('screen-me'),
       notifications: $('screen-notifications'),
+      'sound-settings': $('screen-sound-settings'),
       levels: $('screen-levels'),
       skins: $('screen-skins'),
       game: $('screen-game'),
@@ -725,13 +779,14 @@ class ColorSortManiaApp {
       });
     }
 
-    // Show Unity Banner on Home (top below header), during every game (top clean slot), and Me (bottom above nav)
-    const bannerMode =
-      screenName === 'home' ? 'top'
-      : screenName === 'game' ? 'game_top'
-      : screenName === 'me' ? 'bottom'
-      : 'hidden';
+    // Show Unity Banner ONLY in the clean empty top slot during gameplay (no banner on Home!)
+    const bannerMode = screenName === 'game' ? 'game_top' : 'hidden';
     adsBridge.setBannerPlacement(bannerMode);
+
+    if (screenName !== 'splash') {
+      if (screenName === 'game') audio.playGameLaunch();
+      else audio.playTransition();
+    }
 
     if (screenName === 'home') {
       this.renderHome();
@@ -747,6 +802,8 @@ class ColorSortManiaApp {
       this.renderMePage();
     } else if (screenName === 'notifications') {
       this.renderNotificationsScreen();
+    } else if (screenName === 'sound-settings') {
+      this.renderSoundSettingsScreen();
     } else if (screenName === 'skins') {
       this.previewAccum = 0.05;
     } else if (screenName === 'game') {
@@ -760,11 +817,23 @@ class ColorSortManiaApp {
       fpsBadge.style.display =
         screenName === 'game' && storage.data.settings.showFps !== false ? 'block' : 'none';
     }
-    audio.setMusicMode(
-      screenName === 'game' && this.gameState?.modeId === 'gunblaster' && this.gameState?.wave === 3
-        ? 'beatmonsters'
-        : 'arcade'
-    );
+    if (screenName === 'game' && this.gameState?.modeId) {
+      if (this.gameState.modeId === 'gunblaster' && this.gameState.wave === 3) {
+        audio.setMusicMode(this.gameState.config?.isMegaBossLevel ? 'megaboss' : 'beatmonsters');
+      } else {
+        audio.setMusicMode(this.gameState.modeId);
+      }
+    } else if (screenName !== 'sound-settings') {
+      audio.setMusicMode('arcade');
+    }
+  }
+
+  renderSoundSettingsScreen() {
+    renderSoundSettings($('gm-sound-settings-body'), {
+      storage,
+      audio,
+      onToast: (msg) => this.showToast(msg),
+    });
   }
 
   refreshActiveHubPage() {
@@ -6271,16 +6340,20 @@ class ColorSortManiaApp {
       this.updateArcadeHud();
     } else if (events.waveChanged === 3) {
       audio.playBossWarningTick(3);
-      audio.setMusicMode('beatmonsters');
-      this.showToast('WARNING: Big Boss Monster Incoming!');
+      audio.setMusicMode(st.config?.isMegaBossLevel ? 'megaboss' : 'beatmonsters');
+      this.showToast(
+        st.config?.isMegaBossLevel
+          ? `WARNING: LVL ${st.level} MEGA TITAN BOSS INCOMING!`
+          : 'WARNING: Big Boss Monster Incoming!'
+      );
       this.updateArcadeHud();
     }
     if (events.bossSpawned) {
       audio.playBossSpawn();
       const m = this.renderer.computeGunMetrics();
-      this.renderer.spawnShockwave(m.x + m.w * 0.85, m.y + m.h * 0.5, '#FF1E56', 110);
-      this.renderer.spawnSparkles(m.x + m.w * 0.85, m.y + m.h * 0.5, '#FFE600', 22);
-      this.showToast('NIGHTMARE BOSS APPEARED!');
+      this.renderer.spawnShockwave(m.x + m.w * 0.85, m.y + m.h * 0.5, events.isMegaBoss ? '#FFE600' : '#FF1E56', events.isMegaBoss ? 148 : 110);
+      this.renderer.spawnSparkles(m.x + m.w * 0.85, m.y + m.h * 0.5, '#FFE600', events.isMegaBoss ? 34 : 22);
+      this.showToast(events.isMegaBoss ? 'MEGA TITAN BOSS APPEARED!' : 'NIGHTMARE BOSS APPEARED!');
       this.updateArcadeHud();
     }
     if (events.destroyed.length > 0) {
@@ -9069,6 +9142,10 @@ class ColorSortManiaApp {
       <h2 class="modal-title">Settings</h2>
       <p class="modal-sub">Customize audio, graphics, accessibility, GitHub APK builds, and save backup.</p>
       <div class="shop-scroll">
+        <button type="button" class="setting-row" id="btn-open-sound-settings">
+          <span class="setting-label" style="display:flex;align-items:center;gap:8px;"><span class="icon" style="color:#31F0FF;">${ICONS.volume}</span><span>Global Sound Settings</span></span>
+          <span class="rank-chip" style="border-color:#31F0FF;color:#31F0FF;">OPEN</span>
+        </button>
         ${renderToggle('sound', 'Sound Effects', s.sound)}
         ${renderToggle('music', 'Ambient Music', s.music)}
         ${renderToggle('vibration', 'Vibration Haptics', s.vibration)}
@@ -9118,6 +9195,12 @@ class ColorSortManiaApp {
     );
 
     $('btn-set-close').addEventListener('click', () => this.closeModal());
+    $('btn-open-sound-settings')?.addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.soundReturnTo = this.currentScreen || 'home';
+      this.navigateTo('sound-settings');
+    });
 
     const copyText = async (text, okMsg) => {
       try {
