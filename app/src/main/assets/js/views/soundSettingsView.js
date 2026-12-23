@@ -29,7 +29,7 @@ export function renderSoundSettings(container, ctx) {
       <div class="gm-snd-hero-icon"><span class="icon">${ICONS.volume || ICONS.bell}</span></div>
       <div style="flex:1;min-width:0;">
         <div class="gm-snd-hero-title">Master Audio Control</div>
-        <div class="gm-snd-hero-sub">${masterOn ? 'All sound systems active across 14 games' : 'Master audio is currently muted'}</div>
+        <div class="gm-snd-hero-sub">${masterOn ? 'All sound systems active across 16 games' : 'Master audio is currently muted'}</div>
       </div>
       <button type="button" class="gm-toggle-btn${masterOn ? ' on' : ''}" id="snd-toggle-master" aria-label="Master Sound">${masterOn ? 'ON' : 'OFF'}</button>
     </div>

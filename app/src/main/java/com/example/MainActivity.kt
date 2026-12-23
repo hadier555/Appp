@@ -112,10 +112,17 @@ class MainActivity : ComponentActivity() {
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       if (granted) {
         GameNotificationManager.ensureChannels(this)
-        GameNotificationManager.postWelcomeNotificationIfNeeded(this)
-        if (GameNotificationManager.isEnabled(this)) {
-          GameNotificationManager.scheduleNext(this)
+        val wantsTest = GameNotificationManager.consumePendingTestAfterPermission(this)
+        if (wantsTest) {
+          GameNotificationManager.postNextReminder(this, isTest = true)
+        } else {
+          GameNotificationManager.postWelcomeNotificationIfNeeded(this)
         }
+        if (GameNotificationManager.isEnabled(this)) {
+          GameNotificationManager.ensureScheduled(this)
+        }
+      } else {
+        GameNotificationManager.setPendingTestAfterPermission(this, false)
       }
       onNotifPrefsChangedListener?.invoke()
     }
@@ -124,17 +131,14 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     GameNotificationManager.ensureChannels(this)
     if (GameNotificationManager.hasPermission(this)) {
-      GameNotificationManager.postWelcomeNotificationIfNeeded(this)
-      if (GameNotificationManager.isEnabled(this)) {
-        GameNotificationManager.scheduleNext(this)
-      }
+      GameNotificationManager.onAppOpenedOrResumed(this)
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       // Prompt once at launch so real Android reminders can be delivered
       window.decorView.postDelayed({
         if (!isFinishing && !isDestroyed && !GameNotificationManager.hasPermission(this)) {
           requestNotifPermission()
         }
-      }, 1600L)
+      }, 1400L)
     }
     captureLaunchIntent(intent)
 
@@ -186,17 +190,24 @@ class MainActivity : ComponentActivity() {
 
   fun requestNotifPermission() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      if (!GameNotificationManager.hasPermission(this)) {
+      val permGranted =
+        androidx.core.content.ContextCompat.checkSelfPermission(
+          this,
+          Manifest.permission.POST_NOTIFICATIONS,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      if (!permGranted) {
         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      } else if (!GameNotificationManager.hasPermission(this)) {
+        // Permission granted but system app toggle is off -> jump straight to settings
+        GameNotificationManager.openAppNotificationSettings(this)
       } else {
-        GameNotificationManager.postWelcomeNotificationIfNeeded(this)
-        GameNotificationManager.scheduleNext(this)
+        GameNotificationManager.onAppOpenedOrResumed(this)
         onNotifPrefsChangedListener?.invoke()
       }
+    } else if (!GameNotificationManager.hasPermission(this)) {
+      GameNotificationManager.openAppNotificationSettings(this)
     } else {
-      GameNotificationManager.ensureChannels(this)
-      GameNotificationManager.postWelcomeNotificationIfNeeded(this)
-      GameNotificationManager.scheduleNext(this)
+      GameNotificationManager.onAppOpenedOrResumed(this)
       onNotifPrefsChangedListener?.invoke()
     }
   }
@@ -257,8 +268,14 @@ private class NativeJsBridge(
   @JavascriptInterface fun requestNotificationPermission() = onRequestNotifPermission()
 
   @JavascriptInterface
+  fun openNotificationSettings() {
+    GameNotificationManager.openAppNotificationSettings(context)
+  }
+
+  @JavascriptInterface
   fun sendTestNotification(): Boolean {
     if (!GameNotificationManager.hasPermission(context)) {
+      GameNotificationManager.setPendingTestAfterPermission(context, true)
       onRequestNotifPermission()
       return false
     }
@@ -405,6 +422,9 @@ private fun bridgeInjectionScript(): String {
         },
         requestNotificationPermission: function() {
           window._AndroidBridge && window._AndroidBridge.requestNotificationPermission();
+        },
+        openNotificationSettings: function() {
+          window._AndroidBridge && window._AndroidBridge.openNotificationSettings();
         },
         sendTestNotification: function() {
           return Boolean(window._AndroidBridge && window._AndroidBridge.sendTestNotification());
@@ -1026,6 +1046,7 @@ private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
         Lifecycle.Event.ON_RESUME -> {
           isAppResumed = true
           activity.hideSystemBarsImmersive()
+          GameNotificationManager.onAppOpenedOrResumed(activity)
           wv.onResume()
           wv.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:resume'));", null)
           wv.evaluateJavascript("window.dispatchEvent(new Event('gamebridge:notifprefs'));", null)
@@ -1069,6 +1090,10 @@ private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
           overScrollMode = View.OVER_SCROLL_NEVER
           isLongClickable = false
           setOnLongClickListener { true }
+          isVerticalScrollBarEnabled = false
+          isHorizontalScrollBarEnabled = false
+          isScrollbarFadingEnabled = true
+          setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
           settings.apply {
             javaScriptEnabled = true
@@ -1080,6 +1105,9 @@ private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
             displayZoomControls = false
             setSupportMultipleWindows(true)
             cacheMode = WebSettings.LOAD_DEFAULT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+              offscreenPreRaster = true
+            }
           }
 
           addJavascriptInterface(jsBridge, "_AndroidBridge")
@@ -1157,6 +1185,10 @@ private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
                       R.drawable.img_cover_flow_bright_1797857961466 to "image/jpeg"
                     "img/cover-cube2048.jpg" ->
                       R.drawable.img_cover_cube2048_1797813423271 to "image/jpeg"
+                    "img/cover-barahtani.jpg" ->
+                      R.drawable.cover_barahtani_bright_1798029037923 to "image/jpeg"
+                    "img/cover-teentani.jpg" ->
+                      R.drawable.cover_teentani_bright_1798029039258 to "image/jpeg"
                     "img/artifacts-emblem.jpg" ->
                       R.drawable.artifacts_emblem_1797382806767 to "image/jpeg"
                     else -> null to "image/jpeg"

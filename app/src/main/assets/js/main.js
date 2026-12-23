@@ -65,6 +65,7 @@ let canMove, generateLevel, getMoveCountForMode, hasAnyValidMove, isBoardSolved,
 let generateAgarioLevel, getAgarioStats, massToRadius, reviveAgarioPlayer, setAgarioBoost, stepAgarioSimulation;
 let computeEnemyAiMove, findBestPlayerAttackHint, generateStateWarLevel, getStateWarStats, STATE_FACTIONS;
 let applyGunWeaponProfile, generateGunLevel, reviveGunPlayer, stepGunSimulation, triggerGunAirStrike;
+let applyBarahMove, applyTeenMove, barahCanEndChain, barahEndChainTurn, barahLegalMoves, barahLegalMovesForPiece, chooseBarahBotMove, chooseTeenBotMove, createBarahInitialState, createTeenInitialState, findBarahHint, findTeenHint, getTaniDifficultyForLevel, teenLegalMoves, teenLegalMovesForPiece;
 
 function bindEngineExports(group, mod) {
   if (!mod) return;
@@ -101,6 +102,9 @@ function bindEngineExports(group, mod) {
       break;
     case 'arrows':
       ({ findArrowHint, generateArrowLevel, reviveArrowPlayer, stepArrowAnimations, tapArrowCell, undoArrowMove } = mod);
+      break;
+    case 'tani':
+      ({ applyBarahMove, applyTeenMove, barahCanEndChain, barahEndChainTurn, barahLegalMoves, barahLegalMovesForPiece, chooseBarahBotMove, chooseTeenBotMove, createBarahInitialState, createTeenInitialState, findBarahHint, findTeenHint, getTaniDifficultyForLevel, teenLegalMoves, teenLegalMovesForPiece } = mod);
       break;
     default:
       break;
@@ -530,7 +534,11 @@ class ColorSortManiaApp {
     $('btn-candy-hammer').addEventListener('click', () => this.handleCandyHammer());
     $('btn-ludo-setup').addEventListener('click', () => {
       audio.playTap();
-      this.openLudoSetupModal();
+      if (this.gameState?.modeId === 'barahtani' || this.gameState?.modeId === 'teentani') {
+        this.openTaniSetupModal();
+      } else {
+        this.openLudoSetupModal();
+      }
     });
     $('btn-ludo-roll').addEventListener('click', () => this.rollLudoDice(true));
 
@@ -2809,6 +2817,9 @@ class ColorSortManiaApp {
     if (modeId === 'ludo') {
       return this.startLudoMatch(storage.data.ludoSeats, level);
     }
+    if (modeId === 'barahtani' || modeId === 'teentani') {
+      return this.startTaniMatch(modeId, level);
+    }
     const mode = getModeById(modeId);
     const group = gameManager.getEngineGroup(modeId);
     const alreadyLoaded = gameManager.isLoaded(modeId);
@@ -3279,6 +3290,453 @@ class ColorSortManiaApp {
     window.requestAnimationFrame(() => this.renderer.resize());
   }
 
+  async startTaniMatch(modeId, matchLevel = null, options = null) {
+    const mode = getModeById(modeId);
+    const alreadyLoaded = gameManager.isLoaded(modeId);
+    try {
+      if (!alreadyLoaded) this.showGameLoader(mode.name, 12, `Loading ${mode.name}...`);
+      const mod = await gameManager.loadGame(modeId, {
+        performanceMode: Boolean(storage.data.settings.performanceMode),
+        onProgress: (pct, msg) => {
+          if (!alreadyLoaded) this.showGameLoader(mode.name, pct, msg);
+        },
+      });
+      bindEngineExports('tani', mod);
+      if (!alreadyLoaded) this.hideGameLoader();
+    } catch (err) {
+      this.showGameLoader(
+        mode.name,
+        0,
+        err?.message || `Unable to load ${mode.name}.`,
+        true,
+        () => this.startTaniMatch(modeId, matchLevel, options)
+      );
+      return;
+    }
+
+    this.closeModal();
+    this.confetti.stop();
+    this.renderer.clearEffects();
+    adsBridge.resetWinRewardedFlag();
+
+    this.activeModeId = modeId;
+    const level = Math.max(1, matchLevel || storage.data.currentLevel[modeId] || 1);
+    storage.recordRecentlyPlayed(modeId, level);
+    storage.setCurrentLevel(modeId, level);
+
+    const prevOpts = this.taniPrefs?.[modeId] || {};
+    const twoPlayer = options?.twoPlayer ?? prevOpts.twoPlayer ?? false;
+    const difficulty = options?.difficulty || prevOpts.difficulty || getTaniDifficultyForLevel(level);
+    const setupMode = options?.setupMode || prevOpts.setupMode || 'pre_placed';
+    const boardVariant = options?.boardVariant || prevOpts.boardVariant || 'classic_diagonal';
+    const forcedCapture = options?.forcedCapture ?? prevOpts.forcedCapture ?? true;
+    const multiJumpEnabled = options?.multiJumpEnabled ?? prevOpts.multiJumpEnabled ?? true;
+
+    this.taniPrefs = this.taniPrefs || {};
+    this.taniPrefs[modeId] = { twoPlayer, difficulty, setupMode, boardVariant, forcedCapture, multiJumpEnabled };
+
+    const tani = modeId === 'barahtani'
+      ? createBarahInitialState({ setupMode, forcedCapture, multiJumpEnabled })
+      : createTeenInitialState({ boardVariant });
+
+    const skinId = storage.data.selectedSkin[modeId] || mode.skins[0].id;
+    const skin = getSkinById(modeId, skinId);
+
+    this.gameState = {
+      modeId,
+      skinId,
+      level,
+      tani,
+      twoPlayer,
+      difficulty,
+      selectedNode: -1,
+      legalTargets: [],
+      forcedCaptureFrom: [],
+      hintMove: null,
+      moveAnim: null,
+      aiThinking: false,
+      aiThinkTimer: 0,
+      undoStack: [],
+      undosLeft: 99,
+      movesCount: 0,
+      won: false,
+      lost: false,
+      revealed: [],
+    };
+    this.refreshTaniHighlights();
+
+    const gameScreen = $('screen-game');
+    gameScreen.setAttribute('data-light-theme', skin.isLight ? 'true' : 'false');
+    $('game-level-title').textContent = twoPlayer ? '2P Duel' : `Stage ${level}`;
+    $('game-mode-label').textContent = modeId === 'barahtani' ? '12 Tani (Barah Tani)' : '3 Tani (Teen Tani)';
+    $('timer-bar-wrap').classList.remove('visible');
+    $('candy-hud').classList.add('visible');
+
+    $('btn-skip-level').style.display = 'none';
+    $('btn-reveal-all').style.display = 'none';
+    $('btn-undo').style.display = 'flex';
+    $('btn-candy-hammer').style.display = 'none';
+    $('btn-ludo-setup').style.display = 'flex';
+    $('btn-ludo-roll').style.display = 'none';
+    $('btn-agario-split').style.display = 'none';
+    $('btn-agario-eject').style.display = 'none';
+    $('btn-hint').style.display = 'flex';
+    $('btn-extra-tube').style.display = 'none';
+
+    const gameShopBtn = $('btn-game-shop');
+    if (gameShopBtn) {
+      gameShopBtn.innerHTML = `<span class="icon">${ICONS.palette}</span><span>Skins</span>`;
+    }
+
+    this.syncCoinsUI();
+    this.updateArcadeHud();
+    this.updateActionButtons();
+    this.navigateTo('game');
+    window.requestAnimationFrame(() => this.renderer.resize());
+  }
+
+  refreshTaniHighlights() {
+    const st = this.gameState;
+    if (!st || (st.modeId !== 'barahtani' && st.modeId !== 'teentani')) return;
+    const gs = st.tani;
+    const isBarah = st.modeId === 'barahtani';
+    if (!gs || gs.outcome !== 'ongoing') {
+      st.legalTargets = [];
+      st.forcedCaptureFrom = [];
+      return;
+    }
+    if (isBarah) {
+      const legal = barahLegalMoves(gs);
+      const caps = legal.filter((m) => m.captured >= 0);
+      const capSet = [...new Set(caps.map((m) => m.from))];
+      st.forcedCaptureFrom = gs.phase === 'movement' && gs.rules.forcedCapture ? capSet : [];
+      if (gs.chainPieceIndex !== null) {
+        st.selectedNode = gs.chainPieceIndex;
+        st.legalTargets = legal.filter((m) => m.from === gs.chainPieceIndex);
+      } else if (gs.phase === 'placement') {
+        st.legalTargets = legal;
+      } else if (st.selectedNode >= 0) {
+        st.legalTargets = barahLegalMovesForPiece(gs, st.selectedNode);
+      } else {
+        st.legalTargets = [];
+      }
+    } else {
+      st.forcedCaptureFrom = [];
+      if (gs.phase === 'placement') {
+        st.legalTargets = teenLegalMoves(gs);
+      } else if (st.selectedNode >= 0) {
+        st.legalTargets = teenLegalMovesForPiece(gs, st.selectedNode);
+      } else {
+        st.legalTargets = [];
+      }
+    }
+  }
+
+  handleTaniTap(px, py) {
+    const st = this.gameState;
+    if (!st || (st.modeId !== 'barahtani' && st.modeId !== 'teentani')) return;
+    const gs = st.tani;
+    if (!gs || gs.outcome !== 'ongoing' || st.moveAnim || st.aiThinking) return;
+    if (!st.twoPlayer && gs.currentPlayer === 2) return;
+
+    const node = this.renderer.getTaniHitNode(px, py, st);
+    if (node < 0) return;
+    const isBarah = st.modeId === 'barahtani';
+
+    if (gs.phase === 'placement') {
+      const legal = isBarah ? barahLegalMoves(gs) : teenLegalMoves(gs);
+      const move = legal.find((m) => m.to === node);
+      if (move) {
+        this.commitTaniMove(move);
+      } else {
+        audio.playInvalid();
+      }
+      return;
+    }
+
+    // Chain capture lock in Barah Tani
+    if (isBarah && gs.chainPieceIndex !== null) {
+      const move = st.legalTargets.find((m) => m.to === node);
+      if (move) {
+        this.commitTaniMove(move);
+      } else {
+        audio.playInvalid();
+      }
+      return;
+    }
+
+    // Execute move if tapping a highlighted target
+    if (st.selectedNode >= 0) {
+      const move = st.legalTargets.find((m) => m.to === node);
+      if (move) {
+        this.commitTaniMove(move);
+        return;
+      }
+    }
+
+    // Otherwise select own bead
+    if (gs.board[node] === gs.currentPlayer) {
+      const moves = isBarah
+        ? barahLegalMovesForPiece(gs, node)
+        : teenLegalMovesForPiece(gs, node);
+      if (moves.length === 0) {
+        audio.playInvalid();
+        if (isBarah && st.forcedCaptureFrom.length > 0) {
+          this.showToast('Capture is forced! Tap a glowing golden bead.');
+        } else {
+          this.showToast('No open moves for this bead.');
+        }
+        return;
+      }
+      st.selectedNode = node;
+      st.legalTargets = moves;
+      audio.playPick();
+    } else if (st.selectedNode >= 0) {
+      st.selectedNode = -1;
+      st.legalTargets = [];
+    }
+  }
+
+  commitTaniMove(move) {
+    const st = this.gameState;
+    if (!st) return;
+    const isBarah = st.modeId === 'barahtani';
+    const prevPlayer = st.tani.currentPlayer;
+    st.undoStack.push({
+      tani: JSON.parse(JSON.stringify(st.tani)),
+      selectedNode: st.selectedNode,
+    });
+    if (st.undoStack.length > 60) st.undoStack.shift();
+
+    const next = isBarah ? applyBarahMove(st.tani, move) : applyTeenMove(st.tani, move);
+    if (next === st.tani) return;
+
+    const isCap = isBarah && move.captured >= 0;
+    st.tani = next;
+    st.hintMove = null;
+    st.movesCount = next.totalMoves;
+    st.selectedNode = -1;
+    st.legalTargets = [];
+    st.moveAnim = {
+      isPlacement: move.isPlacement,
+      from: move.from,
+      to: move.to,
+      captured: move.captured ?? -1,
+      isCapture: isCap,
+      player: prevPlayer,
+      progress: 0,
+      duration: isCap ? 0.34 : 0.22,
+    };
+
+    if (isCap) {
+      audio.playLudoCapture();
+      const mm = this.renderer.computeTaniMetrics(st.modeId);
+      const cp = mm.nodeXY(move.captured);
+      this.renderer.spawnSparkles(cp.x, cp.y, '#FFE600', 18);
+      this.renderer.spawnShockwave(cp.x, cp.y, '#FFE600', 56);
+    } else {
+      audio.playDrop();
+    }
+    this.updateArcadeHud();
+    this.updateActionButtons();
+  }
+
+  finishTaniMoveAnim() {
+    const st = this.gameState;
+    if (!st) return;
+    const gs = st.tani;
+    this.refreshTaniHighlights();
+    this.updateArcadeHud();
+    this.updateActionButtons();
+
+    if (gs.outcome !== 'ongoing') {
+      st.won = gs.outcome === 'p1_win';
+      st.lost = gs.outcome === 'p2_win';
+      this.openTaniResultModal(gs.outcome);
+      return;
+    }
+
+    if (!st.twoPlayer && gs.currentPlayer === 2) {
+      st.aiThinking = true;
+      st.aiThinkTimer = st.tani.chainPieceIndex !== null ? 0.28 : 0.42;
+      this.updateArcadeHud();
+    }
+  }
+
+  openTaniResultModal(outcome) {
+    const st = this.gameState;
+    if (!st) return;
+    const isBarah = st.modeId === 'barahtani';
+    const gameName = isBarah ? '12 Tani' : '3 Tani';
+    const isP1Win = outcome === 'p1_win';
+    const isDraw = outcome === 'draw';
+    const p2Name = st.twoPlayer ? 'Player 2' : 'AI Bot';
+
+    let coinsEarned = 0;
+    let winMeta = null;
+    if (isP1Win && !st.twoPlayer) {
+      const baseCoins = isBarah ? 60 + Math.min(80, st.level * 4) : 40 + Math.min(50, st.level * 3);
+      winMeta = storage.recordWin(st.modeId, st.level, 3, baseCoins);
+      coinsEarned = winMeta.finalCoins || baseCoins;
+      gameManager.recordSession(st.modeId, st.level, 'win', coinsEarned * 5, 3);
+      audio.playLevelWin();
+      this.confetti.start();
+    } else if (isP1Win && st.twoPlayer) {
+      audio.playLevelWin();
+      this.confetti.start();
+      gameManager.recordSession(st.modeId, st.level, 'win', 100, 3);
+    } else if (isDraw) {
+      audio.playTap();
+      gameManager.recordSession(st.modeId, st.level, 'draw', 20, 1);
+    } else {
+      audio.playInvalid();
+      gameManager.recordSession(st.modeId, st.level, 'lose', 0, 0);
+    }
+
+    const title = isDraw
+      ? 'Match Drawn!'
+      : st.twoPlayer
+      ? `${isP1Win ? 'Player 1' : p2Name} Wins!`
+      : isP1Win
+      ? `${gameName} Victory!`
+      : `${p2Name} Won`;
+    const sub = st.tani.statusNote || (isDraw ? 'Close battle — rematch!' : 'Great strategic play!');
+    const drop = winMeta?.artifactDrop;
+    const artHtml = drop?.artifact
+      ? `<div class="win-artifact-banner" style="border-color:${drop.artifact.hex};">
+          <div class="win-artifact-banner-icon">${renderArtifactSvg(drop.artifact, 42)}</div>
+          <div>
+            <div class="win-artifact-banner-title">${drop.isNew ? 'New Artifact Discovered!' : 'Artifact Refined!'}</div>
+            <div class="win-artifact-banner-name">${escapeHtml(drop.artifact.name)} (${escapeHtml(drop.artifact.tier)})</div>
+          </div>
+        </div>`
+      : '';
+
+    this.openModal(
+      'tani-result',
+      `
+      <div class="modal-icon-badge ${isP1Win ? 'gold' : ''}"><span class="icon">${isP1Win ? ICONS.trophy : ICONS.gamepad}</span></div>
+      <h2 class="modal-title">${escapeHtml(title)}</h2>
+      <p class="modal-subtitle">${escapeHtml(sub)}</p>
+      ${coinsEarned > 0 ? `<div class="reward-pill">+${coinsEarned} Coins</div>` : ''}
+      ${artHtml}
+      <div class="modal-actions">
+        <button id="btn-tani-next" type="button" class="btn-primary">${isP1Win && !st.twoPlayer ? 'NEXT STAGE' : 'PLAY AGAIN'}</button>
+        <button id="btn-tani-opts" type="button" class="btn-secondary">Mode &amp; Difficulty</button>
+        <button id="btn-tani-home" type="button" class="btn-secondary">Home</button>
+      </div>
+      `
+    );
+
+    $('btn-tani-next').addEventListener('click', async () => {
+      audio.playTap();
+      this.closeModal();
+      this.confetti.stop();
+      if (isP1Win && !st.twoPlayer) {
+        await adsBridge.maybeShowInterstitialOnNext(st.level);
+      }
+      this.startTaniMatch(st.modeId, isP1Win && !st.twoPlayer ? st.level + 1 : st.level);
+    });
+    $('btn-tani-opts').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.openTaniSetupModal();
+    });
+    $('btn-tani-home').addEventListener('click', () => {
+      audio.playTap();
+      this.closeModal();
+      this.confetti.stop();
+      this.navigateTo('home');
+    });
+  }
+
+  openTaniSetupModal() {
+    const st = this.gameState;
+    if (!st || (st.modeId !== 'barahtani' && st.modeId !== 'teentani')) return;
+    const isBarah = st.modeId === 'barahtani';
+    const cur = this.taniPrefs?.[st.modeId] || {
+      twoPlayer: st.twoPlayer,
+      difficulty: st.difficulty,
+      setupMode: 'pre_placed',
+      boardVariant: 'classic_diagonal',
+      forcedCapture: true,
+      multiJumpEnabled: true,
+    };
+    const draft = { ...cur };
+
+    const renderSetup = () => {
+      this.openModal(
+        'tani-setup',
+        `
+        <button id="btn-tani-setup-close" type="button" class="modal-close-x" aria-label="Close"><span class="icon">${ICONS.close}</span></button>
+        <h2 class="modal-title">${isBarah ? '12 Tani Setup' : '3 Tani Setup'}</h2>
+        <p class="modal-subtitle">Choose opponent &amp; board rules</p>
+        <div class="ludo-preset-grid">
+          <button type="button" class="ludo-preset-chip${!draft.twoPlayer ? ' active' : ''}" data-tani-opp="ai">vs Smart AI</button>
+          <button type="button" class="ludo-preset-chip${draft.twoPlayer ? ' active' : ''}" data-tani-opp="2p">Local 2P</button>
+        </div>
+        ${!draft.twoPlayer ? `
+        <div class="ludo-preset-grid" style="margin-top:8px;">
+          <button type="button" class="ludo-preset-chip${draft.difficulty === 'easy' ? ' active' : ''}" data-tani-diff="easy">Easy</button>
+          <button type="button" class="ludo-preset-chip${draft.difficulty === 'medium' ? ' active' : ''}" data-tani-diff="medium">Medium</button>
+          <button type="button" class="ludo-preset-chip${draft.difficulty === 'hard' ? ' active' : ''}" data-tani-diff="hard">Hard</button>
+        </div>` : ''}
+        ${isBarah ? `
+        <div class="ludo-preset-grid" style="margin-top:8px;">
+          <button type="button" class="ludo-preset-chip${draft.setupMode === 'pre_placed' ? ' active' : ''}" data-tani-setup="pre_placed">Classic 12v12</button>
+          <button type="button" class="ludo-preset-chip${draft.setupMode === 'placement_first' ? ' active' : ''}" data-tani-setup="placement_first">Place First</button>
+        </div>
+        <div class="ludo-preset-grid" style="margin-top:8px;">
+          <button type="button" class="ludo-preset-chip${draft.forcedCapture ? ' active' : ''}" data-tani-toggle="forcedCapture">Forced Jump: ${draft.forcedCapture ? 'ON' : 'OFF'}</button>
+          <button type="button" class="ludo-preset-chip${draft.multiJumpEnabled ? ' active' : ''}" data-tani-toggle="multiJumpEnabled">Multi-Jump: ${draft.multiJumpEnabled ? 'ON' : 'OFF'}</button>
+        </div>` : `
+        <div class="ludo-preset-grid" style="margin-top:8px;">
+          <button type="button" class="ludo-preset-chip${draft.boardVariant === 'classic_diagonal' ? ' active' : ''}" data-tani-var="classic_diagonal">Classic Diagonal</button>
+          <button type="button" class="ludo-preset-chip${draft.boardVariant === 'orthogonal_only' ? ' active' : ''}" data-tani-var="orthogonal_only">Ortho Lines</button>
+        </div>`}
+        <div class="modal-actions" style="margin-top:14px;">
+          <button id="btn-tani-apply" type="button" class="btn-primary">START MATCH</button>
+        </div>
+        `
+      );
+
+      $('btn-tani-setup-close').addEventListener('click', () => { audio.playTap(); this.closeModal(); });
+      document.querySelectorAll('[data-tani-opp]').forEach((b) => b.addEventListener('click', () => {
+        audio.playTap();
+        draft.twoPlayer = b.getAttribute('data-tani-opp') === '2p';
+        renderSetup();
+      }));
+      document.querySelectorAll('[data-tani-diff]').forEach((b) => b.addEventListener('click', () => {
+        audio.playTap();
+        draft.difficulty = b.getAttribute('data-tani-diff');
+        renderSetup();
+      }));
+      document.querySelectorAll('[data-tani-setup]').forEach((b) => b.addEventListener('click', () => {
+        audio.playTap();
+        draft.setupMode = b.getAttribute('data-tani-setup');
+        renderSetup();
+      }));
+      document.querySelectorAll('[data-tani-var]').forEach((b) => b.addEventListener('click', () => {
+        audio.playTap();
+        draft.boardVariant = b.getAttribute('data-tani-var');
+        renderSetup();
+      }));
+      document.querySelectorAll('[data-tani-toggle]').forEach((b) => b.addEventListener('click', () => {
+        audio.playTap();
+        const k = b.getAttribute('data-tani-toggle');
+        draft[k] = !draft[k];
+        renderSetup();
+      }));
+      $('btn-tani-apply').addEventListener('click', () => {
+        audio.playTap();
+        this.closeModal();
+        this.startTaniMatch(st.modeId, st.level, draft);
+      });
+    };
+
+    renderSetup();
+  }
+
   async startLudoMatch(seatsOverride = null, matchLevel = null) {
     const mode = getModeById('ludo');
     const alreadyLoaded = gameManager.isLoaded('ludo');
@@ -3556,6 +4014,48 @@ class ColorSortManiaApp {
       return;
     }
 
+    if (st.modeId === 'barahtani' || st.modeId === 'teentani') {
+      const isBarah = st.modeId === 'barahtani';
+      const gs = st.tani;
+      const canEndChain = isBarah && gs && barahCanEndChain(gs) && !st.moveAnim && !st.aiThinking && (st.twoPlayer || gs.currentPlayer === 1);
+      const turnLabel = gs?.currentPlayer === 1 ? 'P1 Turn' : st.twoPlayer ? 'P2 Turn' : 'AI Turn';
+      hud.innerHTML = `
+        <div class="arcade-pill-stat" style="color:${gs?.currentPlayer === 1 ? '#F7CCFF' : '#FFE680'};border-color:${gs?.currentPlayer === 1 ? '#D438FF' : '#FFB800'};">
+          <span>${turnLabel}</span>
+        </div>
+        <div style="flex:1;text-align:center;font-size:11.5px;font-weight:800;color:#F8FAFC;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          ${st.twoPlayer ? 'Local 2P Duel' : `${isBarah ? '12 Tani' : '3 Tani'} • ${(st.difficulty || 'medium').toUpperCase()}`}
+        </div>
+        ${canEndChain
+          ? `<button id="btn-tani-end-chain" type="button" class="ludo-speed-pill fast">End Jump</button>`
+          : `<button id="btn-tani-mode-pill" type="button" class="ludo-speed-pill">${st.twoPlayer ? '2P' : 'vs AI'}</button>`}
+      `;
+      const endBtn = $('btn-tani-end-chain');
+      if (endBtn) {
+        endBtn.addEventListener('click', () => {
+          audio.playTap();
+          st.tani = barahEndChainTurn(st.tani);
+          st.selectedNode = -1;
+          this.refreshTaniHighlights();
+          this.updateArcadeHud();
+          if (st.tani.outcome !== 'ongoing') {
+            this.openTaniResultModal(st.tani.outcome);
+          } else if (!st.twoPlayer && st.tani.currentPlayer === 2) {
+            st.aiThinking = true;
+            st.aiThinkTimer = 0.4;
+          }
+        });
+      }
+      const modePill = $('btn-tani-mode-pill');
+      if (modePill) {
+        modePill.addEventListener('click', () => {
+          audio.playTap();
+          this.openTaniSetupModal();
+        });
+      }
+      return;
+    }
+
     if (st.modeId === 'agario') {
       const stats = getAgarioStats(st);
       const pct = Math.max(4, Math.min(100, stats.pct));
@@ -3736,10 +4236,11 @@ class ColorSortManiaApp {
       : `<span class="action-badge">${COIN_PRICES.hint}</span>`;
     hammerBtn.innerHTML = `<span class="icon">${isBlocks ? ICONS.bomb : ICONS.hammer}</span><span class="action-label">${isBlocks ? 'Bomb' : is2048 ? 'Smash' : 'Hammer'}</span>${hammerBadge}`;
 
-    // Ludo Players & Roll buttons
+    // Ludo / Tani Players & Roll buttons
     const ludoSetupBtn = $('btn-ludo-setup');
     if (ludoSetupBtn) {
-      ludoSetupBtn.innerHTML = `<span class="icon">${ICONS.users}</span><span class="action-label">Players</span>`;
+      const isTani = st.modeId === 'barahtani' || st.modeId === 'teentani';
+      ludoSetupBtn.innerHTML = `<span class="icon">${ICONS.users}</span><span class="action-label">${isTani ? 'Mode' : 'Players'}</span>`;
     }
     const ludoRollBtn = $('btn-ludo-roll');
     if (ludoRollBtn && st.modeId === 'ludo') {
@@ -3859,6 +4360,11 @@ class ColorSortManiaApp {
 
     if (st.modeId === 'ludo') {
       this.handleLudoTap(px, py);
+      return;
+    }
+
+    if (st.modeId === 'barahtani' || st.modeId === 'teentani') {
+      this.handleTaniTap(px, py);
       return;
     }
 
@@ -6715,6 +7221,23 @@ class ColorSortManiaApp {
   // -------------------------
   async handleUndo() {
     const st = this.gameState;
+    if (st && (st.modeId === 'barahtani' || st.modeId === 'teentani')) {
+      if (st.moveAnim || st.aiThinking || st.won || st.lost || st.undoStack.length === 0) return;
+      let snap = st.undoStack.pop();
+      // In vs AI mode, also step back over AI's last reply so user gets their own turn back
+      if (!st.twoPlayer && snap?.tani?.currentPlayer === 2 && st.undoStack.length > 0) {
+        snap = st.undoStack.pop();
+      }
+      if (!snap) return;
+      st.tani = snap.tani;
+      st.selectedNode = -1;
+      st.hintMove = null;
+      this.refreshTaniHighlights();
+      this.updateArcadeHud();
+      this.updateActionButtons();
+      audio.playTap();
+      return;
+    }
     const busy = st?.modeId === 'screw' ? st.activeScrewAnims.length > 0 : st?.activeAnim;
     if (!st || busy || st.won || st.lost || st.undoStack.length === 0) return;
 
@@ -6842,6 +7365,22 @@ class ColorSortManiaApp {
         : st?.activeAnim;
     if (!st || busy || st.won || st.lost) return;
     audio.playTap();
+
+    if (st.modeId === 'barahtani' || st.modeId === 'teentani') {
+      if (st.moveAnim || st.aiThinking || st.tani?.outcome !== 'ongoing') return;
+      const hint = st.modeId === 'barahtani' ? findBarahHint(st.tani) : findTeenHint(st.tani);
+      if (hint) {
+        st.hintMove = hint;
+        if (!hint.isPlacement && hint.from >= 0) {
+          st.selectedNode = hint.from;
+          this.refreshTaniHighlights();
+        }
+        this.showToast(hint.isPlacement ? 'Best spot highlighted in gold!' : 'Best move highlighted in gold!');
+      } else {
+        this.showToast('No legal moves available.');
+      }
+      return;
+    }
 
     if (st.modeId === 'gunblaster') {
       const paid = await this.resolveCoinOrAd(
@@ -8953,7 +9492,7 @@ class ColorSortManiaApp {
           <img class="vault-hero-img" src="img/artifacts-emblem.jpg" alt="Artifact Vault" />
           <div style="min-width:0;">
             <div style="font-size:13.5px;font-weight:900;color:#FFFFFF;">${summary.count} / ${summary.total} World Relics Collected</div>
-            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 14 games.</div>
+            <div style="font-size:11px;color:#CFE4FF;margin-top:2px;">Win levels or open Mystery Chests to empower your passive bonuses across all 16 games.</div>
             <div class="vault-bonus-pills">
               <span class="vault-bonus-chip">+${bonuses.coinBonusPct}% Win Coins</span>
               <span class="vault-bonus-chip">+${bonuses.xpBonusPct}% Rank XP</span>
@@ -9608,6 +10147,29 @@ class ColorSortManiaApp {
                 st.botThinkTimer -= ldt;
                 if (st.botThinkTimer <= 0) {
                   this.rollLudoDice(false);
+                }
+              }
+            }
+          }
+        } else if (st.modeId === 'barahtani' || st.modeId === 'teentani') {
+          if (!this.modalOpen && !this.paused && st.tani?.outcome === 'ongoing') {
+            if (st.moveAnim) {
+              st.moveAnim.progress += dt / Math.max(0.1, st.moveAnim.duration);
+              if (st.moveAnim.progress >= 1) {
+                st.moveAnim = null;
+                this.finishTaniMoveAnim();
+              }
+            } else if (st.aiThinking && !st.twoPlayer && st.tani.currentPlayer === 2) {
+              st.aiThinkTimer -= dt;
+              if (st.aiThinkTimer <= 0) {
+                st.aiThinking = false;
+                const mv = st.modeId === 'barahtani'
+                  ? chooseBarahBotMove(st.tani, st.difficulty || 'medium')
+                  : chooseTeenBotMove(st.tani, st.difficulty || 'medium');
+                if (mv) {
+                  this.commitTaniMove(mv);
+                } else {
+                  this.refreshTaniHighlights();
                 }
               }
             }

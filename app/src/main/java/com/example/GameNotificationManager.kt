@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,8 +11,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -26,17 +30,21 @@ object GameNotificationManager {
   private const val KEY_INTERVAL_HOURS = "interval_hours"
   private const val KEY_NEXT_INDEX = "next_index"
   private const val KEY_WELCOME_SENT = "welcome_sent"
+  private const val KEY_NEXT_DUE_AT_MS = "next_due_at_ms"
+  private const val KEY_PENDING_TEST_AFTER_PERM = "pending_test_after_perm"
   private const val KEY_PENDING_HISTORY = "pending_history_json"
 
-  const val CHANNEL_REMINDERS = "gm_game_reminders"
-  const val CHANNEL_REWARDS = "gm_daily_rewards"
-  const val CHANNEL_UPDATES = "gm_updates"
+  // v2 high-importance channels so Android shows heads-up banners with sound & vibration
+  const val CHANNEL_REMINDERS = "gm_game_reminders_v2"
+  const val CHANNEL_REWARDS = "gm_daily_rewards_v2"
+  const val CHANNEL_UPDATES = "gm_updates_v2"
 
   const val EXTRA_OPEN_SCREEN = "gm_open_screen"
   const val EXTRA_OPEN_MODE_ID = "gm_open_mode_id"
 
   private const val ALARM_REQUEST_CODE = 4201
   private const val WELCOME_NOTIF_ID = 7001
+  private const val FIRST_REMINDER_DELAY_MS = 90L * 60L * 1000L // 1.5h for first alert
 
   private data class ReminderTemplate(
     val type: String,
@@ -50,6 +58,14 @@ object GameNotificationManager {
   private val REMINDERS =
     listOf(
       ReminderTemplate(
+        type = "new_game",
+        channelId = CHANNEL_REMINDERS,
+        title = "New Game: 12 Tani (Barah Tani)!",
+        message = "Challenge smart AI or a friend in Local 2P on the glowing 5x5 diagonal board!",
+        targetScreen = "game-details",
+        targetModeId = "barahtani",
+      ),
+      ReminderTemplate(
         type = "daily_challenge",
         channelId = CHANNEL_REMINDERS,
         title = "State War: Ready to Conquer?",
@@ -60,8 +76,8 @@ object GameNotificationManager {
       ReminderTemplate(
         type = "new_game",
         channelId = CHANNEL_REMINDERS,
-        title = "Gun Monsters Wave Is Waiting",
-        message = "Clear 3 monster waves, collect glowing artifacts, and progress your gun unlocks!",
+        title = "Gun Monsters Boss Wave Waiting!",
+        message = "Defeat the Mega Titan Boss, collect glowing artifacts, and earn bonus coins!",
         targetScreen = "game-details",
         targetModeId = "gunblaster",
       ),
@@ -69,8 +85,16 @@ object GameNotificationManager {
         type = "daily_reward",
         channelId = CHANNEL_REWARDS,
         title = "Free Coins & Lucky Spin Ready",
-        message = "Open Game Master to claim your bonus coins and spin the lucky wheel today.",
+        message = "Open Game Master to claim your daily bonus coins and spin the lucky wheel!",
         targetScreen = "rewards",
+      ),
+      ReminderTemplate(
+        type = "new_game",
+        channelId = CHANNEL_REMINDERS,
+        title = "Try 3 Tani (Teen Tani) Duels!",
+        message = "Quick-fire 3x3 strategy battles against AI or 2 players. Play a round now!",
+        targetScreen = "game-details",
+        targetModeId = "teentani",
       ),
       ReminderTemplate(
         type = "game_update",
@@ -92,7 +116,7 @@ object GameNotificationManager {
         type = "daily_challenge",
         channelId = CHANNEL_REMINDERS,
         title = "Snake Arena High Score Call",
-        message = "Can you grow bigger and beat your best score in Snake Arena today?",
+        message = "Grow bigger and beat your best score in Snake Arena today!",
         targetScreen = "game-details",
         targetModeId = "agario",
       ),
@@ -122,7 +146,7 @@ object GameNotificationManager {
       ReminderTemplate(
         type = "game_update",
         channelId = CHANNEL_UPDATES,
-        title = "Arrows Escape Challenge",
+        title = "Arrow Escape Challenge",
         message = "Solve fresh bright arrow puzzles and unlock new milestones today!",
         targetScreen = "game-details",
         targetModeId = "arrows",
@@ -139,7 +163,7 @@ object GameNotificationManager {
         type = "announcement",
         channelId = CHANNEL_UPDATES,
         title = "Unlock Rare Skins & Weapons",
-        message = "Watch quick ads in Armory & Shop to progress unlocks for rare guns and skins!",
+        message = "Watch quick ads in Armory & Shop to unlock rare guns and bright skins!",
         targetScreen = "games",
       ),
     )
@@ -151,6 +175,12 @@ object GameNotificationManager {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val nm =
       context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    val audioAttrs =
+      AudioAttributes.Builder()
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .build()
 
     val reminders =
       NotificationChannel(
@@ -163,30 +193,42 @@ object GameNotificationManager {
           enableLights(true)
           lightColor = Color.parseColor("#168BFF")
           enableVibration(true)
+          vibrationPattern = longArrayOf(0, 180, 90, 180)
+          setSound(soundUri, audioAttrs)
+          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+          setShowBadge(true)
         }
 
     val rewards =
       NotificationChannel(
           CHANNEL_REWARDS,
           "Daily Rewards & Coins",
-          NotificationManager.IMPORTANCE_DEFAULT,
+          NotificationManager.IMPORTANCE_HIGH,
         )
         .apply {
           description = "Alerts for daily rewards, lucky spins, and bonus coins"
           enableLights(true)
           lightColor = Color.parseColor("#FFD82E")
+          enableVibration(true)
+          setSound(soundUri, audioAttrs)
+          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+          setShowBadge(true)
         }
 
     val updates =
       NotificationChannel(
           CHANNEL_UPDATES,
           "Games & Updates",
-          NotificationManager.IMPORTANCE_DEFAULT,
+          NotificationManager.IMPORTANCE_HIGH,
         )
         .apply {
-          description = "New levels, skin unlocks, and Game Master tips"
+          description = "New games, levels, skin unlocks, and Game Master tips"
           enableLights(true)
           lightColor = Color.parseColor("#9747FF")
+          enableVibration(true)
+          setSound(soundUri, audioAttrs)
+          lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+          setShowBadge(true)
         }
 
     nm.createNotificationChannel(reminders)
@@ -195,11 +237,13 @@ object GameNotificationManager {
   }
 
   fun hasPermission(context: Context): Boolean {
+    val systemEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    if (!systemEnabled) return false
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
     } else {
-      NotificationManagerCompat.from(context).areNotificationsEnabled()
+      true
     }
   }
 
@@ -209,7 +253,7 @@ object GameNotificationManager {
     prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     if (enabled) {
       ensureChannels(context)
-      scheduleNext(context)
+      scheduleNext(context, force = true)
     } else {
       cancelScheduled(context)
     }
@@ -222,7 +266,46 @@ object GameNotificationManager {
     val clean = hours.coerceIn(1, 12)
     prefs(context).edit().putInt(KEY_INTERVAL_HOURS, clean).apply()
     if (isEnabled(context)) {
-      scheduleNext(context)
+      scheduleNext(context, force = true)
+    }
+  }
+
+  fun setPendingTestAfterPermission(context: Context, pending: Boolean) {
+    prefs(context).edit().putBoolean(KEY_PENDING_TEST_AFTER_PERM, pending).apply()
+  }
+
+  fun consumePendingTestAfterPermission(context: Context): Boolean {
+    val sp = prefs(context)
+    val flag = sp.getBoolean(KEY_PENDING_TEST_AFTER_PERM, false)
+    if (flag) sp.edit().putBoolean(KEY_PENDING_TEST_AFTER_PERM, false).apply()
+    return flag
+  }
+
+  fun openAppNotificationSettings(context: Context) {
+    try {
+      val intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+          }
+        } else {
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+          }
+        }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    } catch (_: Exception) {
+      try {
+        val fallback =
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+        context.startActivity(fallback)
+      } catch (_: Exception) {
+        // Ignore safely
+      }
     }
   }
 
@@ -233,6 +316,7 @@ object GameNotificationManager {
         put("hasPermission", hasPermission(context))
         put("enabled", isEnabled(context))
         put("intervalHours", getIntervalHours(context))
+        put("nextDueAtMs", prefs(context).getLong(KEY_NEXT_DUE_AT_MS, 0L))
       }
       .toString()
   }
@@ -255,23 +339,70 @@ object GameNotificationManager {
     } catch (_: Exception) {
       // Ignore safely
     }
+    prefs(context).edit().remove(KEY_NEXT_DUE_AT_MS).apply()
   }
 
-  fun scheduleNext(context: Context, delayMsOverride: Long? = null) {
-    if (!isEnabled(context)) return
+  /**
+   * Called on Activity create/resume: checks if a reminder became overdue while the app was closed
+   * and ensures an alarm is scheduled WITHOUT pushing back a valid future alarm!
+   */
+  fun onAppOpenedOrResumed(context: Context) {
     ensureChannels(context)
-    val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    if (!hasPermission(context)) return
+    postWelcomeNotificationIfNeeded(context)
+    if (!isEnabled(context)) return
+
+    val sp = prefs(context)
+    val now = System.currentTimeMillis()
+    val nextDue = sp.getLong(KEY_NEXT_DUE_AT_MS, 0L)
+
+    if (nextDue > 0L && now >= nextDue) {
+      // Catch up if device battery optimization delayed the background alarm
+      postNextReminder(context, isTest = false)
+      return
+    }
+    ensureScheduled(context)
+  }
+
+  fun ensureScheduled(context: Context) {
+    if (!isEnabled(context)) return
+    val now = System.currentTimeMillis()
+    val nextDue = prefs(context).getLong(KEY_NEXT_DUE_AT_MS, 0L)
+    if (nextDue > now + 60_000L) {
+      // Re-register the same trigger time cleanly without pushing it further back
+      scheduleAtWallTime(context, nextDue)
+      return
+    }
+    val delay = if (nextDue == 0L) FIRST_REMINDER_DELAY_MS else (getIntervalHours(context) * 60L * 60L * 1000L)
+    scheduleNext(context, delayMsOverride = delay, force = true)
+  }
+
+  fun scheduleNext(context: Context, delayMsOverride: Long? = null, force: Boolean = true) {
+    if (!isEnabled(context)) return
+    if (!force) {
+      ensureScheduled(context)
+      return
+    }
+    ensureChannels(context)
     val intervalHours = getIntervalHours(context)
     val delayMs = delayMsOverride ?: (intervalHours * 60L * 60L * 1000L)
-    val triggerAt = SystemClock.elapsedRealtime() + delayMs
+    val triggerAtWall = System.currentTimeMillis() + delayMs
+    prefs(context).edit().putLong(KEY_NEXT_DUE_AT_MS, triggerAtWall).apply()
+    scheduleAtWallTime(context, triggerAtWall)
+  }
+
+  private fun scheduleAtWallTime(context: Context, triggerAtWallMs: Long) {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val pi = alarmPendingIntent(context)
     try {
+      am.cancel(pi)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtWallMs, pi)
       } else {
-        am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+        am.set(AlarmManager.RTC_WAKEUP, triggerAtWallMs, pi)
       }
-      Log.d(TAG, "Scheduled next local game reminder in ${delayMs / 60000L} min")
+      val minLeft = ((triggerAtWallMs - System.currentTimeMillis()) / 60000L).coerceAtLeast(1L)
+      Log.d(TAG, "Scheduled next game reminder in ~$minLeft min (RTC_WAKEUP)")
     } catch (e: Exception) {
       Log.w(TAG, "Unable to schedule reminder alarm: ${e.message}")
     }
@@ -320,7 +451,6 @@ object GameNotificationManager {
           put("createdAt", System.currentTimeMillis())
         }
       arr.put(obj)
-      // Cap pending queue at 30 items
       val trimmed =
         if (arr.length() > 30) {
           JSONArray().apply {
@@ -349,7 +479,7 @@ object GameNotificationManager {
   ): Boolean {
     ensureChannels(context)
     if (!hasPermission(context)) {
-      Log.w(TAG, "POST_NOTIFICATIONS permission not granted yet")
+      Log.w(TAG, "Notifications permission or system toggle is OFF")
       return false
     }
 
@@ -360,6 +490,8 @@ object GameNotificationManager {
         null
       }
 
+    val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
     val builder =
       NotificationCompat.Builder(context, template.channelId)
         .setSmallIcon(R.drawable.ic_notif_gm)
@@ -367,10 +499,11 @@ object GameNotificationManager {
         .setContentText(template.message)
         .setStyle(NotificationCompat.BigTextStyle().bigText(template.message))
         .setColor(Color.parseColor("#168BFF"))
-        .setPriority(
-          if (template.channelId == CHANNEL_REMINDERS) NotificationCompat.PRIORITY_HIGH
-          else NotificationCompat.PRIORITY_DEFAULT
-        )
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setDefaults(NotificationCompat.DEFAULT_ALL)
+        .setSound(soundUri)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setAutoCancel(true)
         .setContentIntent(
           buildContentIntent(context, notifId, template.targetScreen, template.targetModeId)
@@ -409,7 +542,7 @@ object GameNotificationManager {
         type = "announcement",
         channelId = CHANNEL_REMINDERS,
         title = "Game Master Reminders Active!",
-        message = "You will get smart game & level alerts every ${getIntervalHours(context)} hours. Tap to play now!",
+        message = "You will get heads-up game & reward alerts every ${getIntervalHours(context)} hours. Tap to play now!",
         targetScreen = "home",
       )
     if (postNotification(context, WELCOME_NOTIF_ID, welcome)) {
@@ -425,10 +558,10 @@ object GameNotificationManager {
     val nextIdx = (idx + 1) % REMINDERS.size
     sp.edit().putInt(KEY_NEXT_INDEX, nextIdx).apply()
 
-    val notifId = 7100 + (idx % 20)
+    val notifId = if (isTest) (7300 + (System.currentTimeMillis() % 1000).toInt()) else (7100 + (idx % 20))
     val posted = postNotification(context, notifId, template)
     if (!isTest && isEnabled(context)) {
-      scheduleNext(context)
+      scheduleNext(context, force = true)
     }
     return posted
   }

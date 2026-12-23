@@ -246,6 +246,8 @@ class AudioController {
       arrows: 'pulse',
       flow: 'pulse',
       screw: 'pulse',
+      barahtani: 'pop',
+      teentani: 'pop',
     };
     return profiles[modeMap[mode] || 'arcade'];
   }

@@ -1411,7 +1411,7 @@ export class GameRenderer {
     const cw = this.canvas.clientWidth;
     const ch = this.canvas.clientHeight;
     if (!cw || !ch) return;
-    const maxDpr = this.performanceMode ? 1 : this.graphicsQuality === 'balanced' ? 1.5 : 2;
+    const maxDpr = this.performanceMode ? 1 : this.graphicsQuality === 'balanced' ? 1.4 : 1.75;
     this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     this.width = cw;
     this.height = ch;
@@ -2005,7 +2005,13 @@ export class GameRenderer {
         ctx.arc(w * last[0], h * last[1], 4, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else if (modeId === 'ludo' || modeId === 'statewar' || modeId === 'agario') {
+    } else if (
+      modeId === 'ludo' ||
+      modeId === 'statewar' ||
+      modeId === 'agario' ||
+      modeId === 'barahtani' ||
+      modeId === 'teentani'
+    ) {
       // Tactical radar rings / Royal arena crests
       const cx = w * 0.5;
       const cy = h * 0.5;
@@ -2292,6 +2298,10 @@ export class GameRenderer {
     }
     if (state.modeId === 'arrows') {
       this.renderArrowEscapeMode(state, dt, timeSec);
+      return;
+    }
+    if (state.modeId === 'barahtani' || state.modeId === 'teentani') {
+      this.renderTaniMode(state, dt, timeSec);
       return;
     }
 
@@ -7397,6 +7407,522 @@ export class GameRenderer {
     this.drawParticlesAndPopups(ctx);
   }
 
+  getTaniTheme(modeId, skinId) {
+    if (skinId === 'tani_maharaja') {
+      return {
+        boardBg: '#3D210E',
+        boardRim: '#FFD84D',
+        boardGlow: 'rgba(255, 210, 77, 0.35)',
+        lineColor: 'rgba(255, 224, 128, 0.85)',
+        lineGlow: 'rgba(255, 196, 61, 0.28)',
+        nodeFill: '#241206',
+        nodeRim: 'rgba(255, 220, 120, 0.72)',
+        p1: { core: '#FF2E63', rim: '#FFB6C9', dark: '#6E0C2B', glow: 'rgba(255,46,99,0.55)', label: 'P1' },
+        p2: { core: '#F7E7CE', rim: '#FFFFFF', dark: '#8C7456', glow: 'rgba(255,236,200,0.5)', label: 'P2' },
+      };
+    }
+    if (skinId === 'tani_neon') {
+      return {
+        boardBg: '#1D094B',
+        boardRim: '#E066FF',
+        boardGlow: 'rgba(212, 56, 255, 0.45)',
+        lineColor: 'rgba(0, 245, 255, 0.9)',
+        lineGlow: 'rgba(212, 56, 255, 0.35)',
+        nodeFill: '#120530',
+        nodeRim: 'rgba(224, 102, 255, 0.78)',
+        p1: { core: '#FF2EA6', rim: '#FFC4E8', dark: '#6B0C47', glow: 'rgba(255,46,166,0.65)', label: 'P1' },
+        p2: { core: '#00F5E9', rim: '#C8FFF9', dark: '#005A5A', glow: 'rgba(0,245,233,0.65)', label: 'P2' },
+      };
+    }
+    if (skinId === 'tani_emerald') {
+      return {
+        boardBg: '#063B2C',
+        boardRim: '#34F5B4',
+        boardGlow: 'rgba(0, 255, 157, 0.35)',
+        lineColor: 'rgba(130, 255, 212, 0.85)',
+        lineGlow: 'rgba(0, 255, 157, 0.25)',
+        nodeFill: '#032018',
+        nodeRim: 'rgba(84, 245, 190, 0.75)',
+        p1: { core: '#168BFF', rim: '#B8E4FF', dark: '#063675', glow: 'rgba(22,139,255,0.6)', label: 'P1' },
+        p2: { core: '#FFE600', rim: '#FFF8B8', dark: '#8A6B00', glow: 'rgba(255,230,0,0.6)', label: 'P2' },
+      };
+    }
+    if (skinId === 'teen_gold') {
+      return {
+        boardBg: '#3B2609',
+        boardRim: '#FFE600',
+        boardGlow: 'rgba(255, 230, 0, 0.38)',
+        lineColor: 'rgba(255, 224, 102, 0.92)',
+        lineGlow: 'rgba(255, 184, 28, 0.32)',
+        nodeFill: '#221404',
+        nodeRim: 'rgba(255, 224, 102, 0.8)',
+        p1: { core: '#FF43B8', rim: '#FFD1EC', dark: '#730F4C', glow: 'rgba(255,67,184,0.6)', label: 'P1' },
+        p2: { core: '#00E5FF', rim: '#D4FAFF', dark: '#05536B', glow: 'rgba(0,229,255,0.6)', label: 'P2' },
+      };
+    }
+    if (skinId === 'teen_magenta') {
+      return {
+        boardBg: '#360B57',
+        boardRim: '#FF43B8',
+        boardGlow: 'rgba(255, 67, 184, 0.42)',
+        lineColor: 'rgba(255, 130, 214, 0.92)',
+        lineGlow: 'rgba(255, 67, 184, 0.34)',
+        nodeFill: '#1B0530',
+        nodeRim: 'rgba(0, 245, 233, 0.8)',
+        p1: { core: '#00F5E9', rim: '#D6FFFC', dark: '#045C58', glow: 'rgba(0,245,233,0.65)', label: 'P1' },
+        p2: { core: '#FFE600', rim: '#FFF8B8', dark: '#8A6B00', glow: 'rgba(255,230,0,0.62)', label: 'P2' },
+      };
+    }
+    if (modeId === 'teentani') {
+      return {
+        boardBg: '#0952A8',
+        boardRim: '#00F5E9',
+        boardGlow: 'rgba(0, 245, 233, 0.42)',
+        lineColor: 'rgba(255, 232, 112, 0.95)',
+        lineGlow: 'rgba(0, 245, 233, 0.35)',
+        nodeFill: '#083273',
+        nodeRim: 'rgba(0, 245, 233, 0.85)',
+        p1: { core: '#FF2EA6', rim: '#FFD1EC', dark: '#730B47', glow: 'rgba(255,46,166,0.65)', label: 'P1' },
+        p2: { core: '#3B9EFF', rim: '#DCEEFF', dark: '#0D3C8F', glow: 'rgba(59,158,255,0.65)', label: 'P2' },
+      };
+    }
+    // Default bright Royal Cyber Glass (Barah Tani / 12 Tani)
+    return {
+      boardBg: '#0B3F9E',
+      boardRim: '#00E5FF',
+      boardGlow: 'rgba(0, 229, 255, 0.45)',
+      lineColor: 'rgba(0, 245, 255, 0.92)',
+      lineGlow: 'rgba(22, 139, 255, 0.35)',
+      nodeFill: '#08266B',
+      nodeRim: 'rgba(130, 242, 255, 0.88)',
+      p1: { core: '#D438FF', rim: '#F7CCFF', dark: '#540B82', glow: 'rgba(212,56,255,0.68)', label: 'P1' },
+      p2: { core: '#FFB800', rim: '#FFF3B8', dark: '#804B00', glow: 'rgba(255,200,0,0.68)', label: 'P2' },
+    };
+  }
+
+  computeTaniMetrics(modeId) {
+    const isTeen = modeId === 'teentani';
+    const gridN = isTeen ? 3 : 5;
+    const w = this.width;
+    const h = this.height;
+    const padX = Math.max(26, w * 0.08);
+    const topReserve = 66;
+    const bottomReserve = 70;
+    const availW = Math.max(180, w - padX * 2);
+    const availH = Math.max(180, h - topReserve - bottomReserve);
+    const side = Math.min(availW, availH, 390);
+    const bx = (w - side) / 2;
+    const by = topReserve + (availH - side) / 2;
+    const innerPad = side * (isTeen ? 0.14 : 0.105);
+    const span = side - innerPad * 2;
+    const step = span / (gridN - 1);
+    const beadR = isTeen ? Math.max(20, step * 0.25) : Math.max(14, step * 0.31);
+    return {
+      isTeen,
+      gridN,
+      bx,
+      by,
+      side,
+      innerPad,
+      step,
+      beadR,
+      nodeXY(idx) {
+        const r = Math.floor(idx / gridN);
+        const c = idx % gridN;
+        return {
+          x: bx + innerPad + c * step,
+          y: by + innerPad + r * step,
+        };
+      },
+    };
+  }
+
+  getTaniHitNode(px, py, state) {
+    if (!state) return -1;
+    const m = this.computeTaniMetrics(state.modeId);
+    const total = m.gridN * m.gridN;
+    const hitR = Math.max(24, m.step * 0.44);
+    let best = -1;
+    let bestD = hitR;
+    for (let i = 0; i < total; i++) {
+      const p = m.nodeXY(i);
+      const d = Math.hypot(px - p.x, py - p.y);
+      if (d <= bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  getTaniEdges(modeId, variant = 'classic_diagonal') {
+    if (modeId === 'teentani') {
+      const ortho = [
+        [0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8],
+        [0, 3], [3, 6], [1, 4], [4, 7], [2, 5], [5, 8],
+      ];
+      if (variant === 'orthogonal_only') return ortho;
+      return ortho.concat([[0, 4], [2, 4], [4, 6], [4, 8]]);
+    }
+    const edges = [];
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        const a = r * 5 + c;
+        if (c + 1 < 5) edges.push([a, a + 1]);
+        if (r + 1 < 5) edges.push([a, a + 5]);
+        if ((r + c) % 2 === 0) {
+          if (r + 1 < 5 && c + 1 < 5) edges.push([a, a + 6]);
+          if (r + 1 < 5 && c - 1 >= 0) edges.push([a, a + 4]);
+        }
+      }
+    }
+    return edges;
+  }
+
+  drawTaniBead(ctx, x, y, r, style, opts = {}) {
+    const { isSelected = false, isChain = false, isPulse = false, lift = 0, timeSec = 0 } = opts;
+    const drawY = y - lift;
+    const scale = isSelected ? 1.16 : isPulse ? 1 + 0.06 * Math.sin(timeSec * 8) : 1;
+    const rr = r * scale;
+
+    ctx.save();
+    // Contact shadow
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.45, rr * 0.85, rr * 0.42, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(4, 10, 32, 0.42)';
+    ctx.fill();
+
+    // Selection or chain halo
+    if (isSelected || isChain) {
+      const hR = rr * (1.42 + 0.08 * Math.sin(timeSec * 10));
+      const halo = ctx.createRadialGradient(x, drawY, rr * 0.4, x, drawY, hR);
+      halo.addColorStop(0, isChain ? 'rgba(255, 230, 0, 0.85)' : 'rgba(0, 245, 233, 0.85)');
+      halo.addColorStop(1, 'rgba(0, 245, 233, 0)');
+      ctx.beginPath();
+      ctx.arc(x, drawY, hR, 0, Math.PI * 2);
+      ctx.fillStyle = halo;
+      ctx.fill();
+    }
+
+    // Outer ambient glow
+    const gOut = ctx.createRadialGradient(x, drawY, rr * 0.25, x, drawY, rr * 1.25);
+    gOut.addColorStop(0, style.glow);
+    gOut.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.beginPath();
+    ctx.arc(x, drawY, rr * 1.25, 0, Math.PI * 2);
+    ctx.fillStyle = gOut;
+    ctx.fill();
+
+    // Metallic rim ring
+    ctx.beginPath();
+    ctx.arc(x, drawY, rr, 0, Math.PI * 2);
+    const rimGrad = ctx.createLinearGradient(x - rr, drawY - rr, x + rr, drawY + rr);
+    rimGrad.addColorStop(0, '#FFFFFF');
+    rimGrad.addColorStop(0.5, style.rim);
+    rimGrad.addColorStop(1, style.dark);
+    ctx.fillStyle = rimGrad;
+    ctx.fill();
+
+    // Inner glossy jewel sphere
+    const innerR = rr * 0.83;
+    const sphere = ctx.createRadialGradient(x - innerR * 0.32, drawY - innerR * 0.35, innerR * 0.1, x, drawY, innerR);
+    sphere.addColorStop(0, '#FFFFFF');
+    sphere.addColorStop(0.28, style.rim);
+    sphere.addColorStop(0.62, style.core);
+    sphere.addColorStop(1, style.dark);
+    ctx.beginPath();
+    ctx.arc(x, drawY, innerR, 0, Math.PI * 2);
+    ctx.fillStyle = sphere;
+    ctx.fill();
+
+    // Crisp specular glint
+    ctx.beginPath();
+    ctx.ellipse(x - innerR * 0.32, drawY - innerR * 0.36, innerR * 0.3, innerR * 0.16, -0.55, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.fill();
+
+    // Tiny crown dot on chain-active bead
+    if (isChain) {
+      ctx.beginPath();
+      ctx.arc(x, drawY, innerR * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFE600';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  renderTaniMode(state, dt, timeSec) {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const skin = getSkinById(state.modeId, state.skinId);
+    const theme = this.getTaniTheme(state.modeId, state.skinId);
+    const m = this.computeTaniMetrics(state.modeId);
+    const gs = state.tani;
+
+    this.drawSkinBackground(ctx, w, h, skin, timeSec, state.modeId);
+    this.updateParticlesAndPopups(dt);
+
+    if (!gs) return;
+
+    // 1. Score/Player status strip above board
+    const p1Count = gs.board.filter((v) => v === 1).length;
+    const p2Count = gs.board.filter((v) => v === 2).length;
+    const topY = Math.max(12, m.by - 48);
+    const pillW = Math.min(156, (m.side - 14) / 2);
+    const drawScorePill = (px, style, title, sub, active) => {
+      ctx.save();
+      roundedRectPath(ctx, px, topY, pillW, 38, 13);
+      ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.2)' : 'rgba(6, 16, 48, 0.56)';
+      ctx.fill();
+      ctx.lineWidth = active ? 2.2 : 1.2;
+      ctx.strokeStyle = active ? style.rim : 'rgba(255,255,255,0.22)';
+      ctx.stroke();
+      this.drawTaniBead(ctx, px + 19, topY + 19, 10, style, { timeSec, isPulse: active });
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 11.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, px + 36, topY + 13);
+      ctx.fillStyle = 'rgba(220, 238, 255, 0.9)';
+      ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+      ctx.fillText(sub, px + 36, topY + 26.5);
+      ctx.restore();
+    };
+
+    const p2Label = state.twoPlayer ? 'Player 2' : `AI (${(state.difficulty || 'medium').toUpperCase()})`;
+    const p1Sub = m.isTeen
+      ? (gs.phase === 'placement' ? `Hand: ${gs.p1InHand}` : `On board: ${p1Count}`)
+      : `Beads: ${p1Count + gs.p1InHand} • Cut: ${gs.p1CapturedCount}`;
+    const p2Sub = m.isTeen
+      ? (gs.phase === 'placement' ? `Hand: ${gs.p2InHand}` : `On board: ${p2Count}`)
+      : `Beads: ${p2Count + gs.p2InHand} • Cut: ${gs.p2CapturedCount}`;
+
+    drawScorePill(m.bx, theme.p1, 'Player 1', p1Sub, gs.outcome === 'ongoing' && gs.currentPlayer === 1);
+    drawScorePill(m.bx + m.side - pillW, theme.p2, p2Label, p2Sub, gs.outcome === 'ongoing' && gs.currentPlayer === 2);
+
+    // 2. Floating Glass / Wood Board Frame
+    ctx.save();
+    ctx.shadowColor = theme.boardGlow;
+    ctx.shadowBlur = 24;
+    roundedRectPath(ctx, m.bx, m.by, m.side, m.side, 24);
+    const bgGrad = ctx.createLinearGradient(m.bx, m.by, m.bx + m.side, m.by + m.side);
+    bgGrad.addColorStop(0, theme.boardBg);
+    bgGrad.addColorStop(1, 'rgba(6, 18, 56, 0.92)');
+    ctx.fillStyle = bgGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Inner recessed bevel
+    ctx.save();
+    roundedRectPath(ctx, m.bx, m.by, m.side, m.side, 24);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = theme.boardRim;
+    ctx.stroke();
+
+    roundedRectPath(ctx, m.bx + 8, m.by + 8, m.side - 16, m.side - 16, 18);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.stroke();
+
+    // Subtle sheen highlight on top half of board
+    const sheen = ctx.createLinearGradient(m.bx, m.by, m.bx, m.by + m.side * 0.45);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    roundedRectPath(ctx, m.bx + 3, m.by + 3, m.side - 6, m.side * 0.48, 20);
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Crisp Glowing Board Edges
+    const edges = this.getTaniEdges(state.modeId, gs.rules?.boardVariant);
+    ctx.save();
+    ctx.lineCap = 'round';
+    // Soft outer glow pass
+    ctx.strokeStyle = theme.lineGlow;
+    ctx.lineWidth = m.isTeen ? 11 : 7;
+    for (const [a, b] of edges) {
+      const pa = m.nodeXY(a);
+      const pb = m.nodeXY(b);
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+    // Crisp core line pass
+    ctx.strokeStyle = theme.lineColor;
+    ctx.lineWidth = m.isTeen ? 4 : 2.8;
+    for (const [a, b] of edges) {
+      const pa = m.nodeXY(a);
+      const pb = m.nodeXY(b);
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. Last-Move subtle golden trail
+    if (gs.lastMove && !gs.lastMove.isPlacement && gs.lastMove.from >= 0) {
+      const pf = m.nodeXY(gs.lastMove.from);
+      const pt = m.nodeXY(gs.lastMove.to);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 230, 0, 0.55)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(pf.x, pf.y);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Intersection Nodes & Target Hints
+    const legalTargets = state.legalTargets || [];
+    const totalNodes = m.gridN * m.gridN;
+    const hintMove = state.hintMove;
+    for (let i = 0; i < totalNodes; i++) {
+      const p = m.nodeXY(i);
+      const isCenter = i === Math.floor(totalNodes / 2);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, isCenter ? 10.5 : 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = theme.nodeFill;
+      ctx.fill();
+      ctx.lineWidth = isCenter ? 2.4 : 1.7;
+      ctx.strokeStyle = isCenter ? '#FFE600' : theme.nodeRim;
+      ctx.stroke();
+
+      // Highlight hint source/destination
+      if (hintMove && (hintMove.to === i || hintMove.from === i)) {
+        const pr = m.beadR * (1.1 + 0.12 * Math.sin(timeSec * 9));
+        ctx.save();
+        ctx.strokeStyle = '#FFE600';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Draw legal target rings on top of intersections
+    for (const mv of legalTargets) {
+      const p = m.nodeXY(mv.to);
+      const isCap = mv.captured !== undefined && mv.captured >= 0;
+      const pulse = 0.85 + 0.18 * Math.sin(timeSec * 8);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, (isCap ? m.beadR * 0.95 : m.beadR * 0.56) * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = isCap ? 'rgba(255, 216, 46, 0.34)' : 'rgba(0, 245, 233, 0.28)';
+      ctx.fill();
+      ctx.lineWidth = isCap ? 3.2 : 2.2;
+      ctx.strokeStyle = isCap ? '#FFE600' : '#00F5E9';
+      ctx.stroke();
+      if (isCap) {
+        const pc = m.nodeXY(mv.captured);
+        ctx.beginPath();
+        ctx.arc(pc.x, pc.y, m.beadR * 1.18, 0, Math.PI * 2);
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#FF3B5C';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 6. Beads (skip animating destination piece until drawn in arc below)
+    const anim = state.moveAnim;
+    const capturableNodes = state.forcedCaptureFrom || [];
+    for (let i = 0; i < totalNodes; i++) {
+      const owner = gs.board[i];
+      if (!owner) continue;
+      if (anim && anim.to === i) continue;
+      const p = m.nodeXY(i);
+      const stObj = owner === 1 ? theme.p1 : theme.p2;
+      const isSelected = state.selectedNode === i;
+      const isChain = gs.chainPieceIndex === i;
+      const mustCap = capturableNodes.includes(i) && gs.outcome === 'ongoing';
+      this.drawTaniBead(ctx, p.x, p.y, m.beadR, stObj, {
+        isSelected,
+        isChain,
+        isPulse: mustCap && !isSelected,
+        lift: isSelected ? 7 : 0,
+        timeSec,
+      });
+      if (mustCap && !isSelected) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, m.beadR * 1.24, 0, Math.PI * 2);
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = 'rgba(255, 230, 0, 0.85)';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 7. Smooth hopping / sliding bead animation
+    if (anim) {
+      const t = Math.max(0, Math.min(1, anim.progress));
+      const ease = 1 - Math.pow(1 - t, 3);
+      const pt = m.nodeXY(anim.to);
+      const pf = anim.isPlacement ? { x: pt.x, y: pt.y - 44 } : m.nodeXY(anim.from);
+      const curX = pf.x + (pt.x - pf.x) * ease;
+      const curY = pf.y + (pt.y - pf.y) * ease;
+      const arc = anim.isCapture ? Math.sin(t * Math.PI) * 34 : Math.sin(t * Math.PI) * 14;
+      const stObj = anim.player === 1 ? theme.p1 : theme.p2;
+      this.drawTaniBead(ctx, curX, curY, m.beadR, stObj, {
+        isSelected: true,
+        lift: arc,
+        timeSec,
+      });
+    }
+
+    // 8. Winning 3-in-a-row beam for Teen Tani
+    if (m.isTeen && gs.winningLine && gs.winningLine.length === 3) {
+      const p0 = m.nodeXY(gs.winningLine[0]);
+      const p2 = m.nodeXY(gs.winningLine[2]);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255, 230, 0, 0.45)';
+      ctx.lineWidth = 18 + Math.sin(timeSec * 12) * 3;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 9. Bottom status note pill
+    const pillH = 28;
+    const footW = Math.min(m.side, 320);
+    const footY = Math.min(h - pillH - 12, m.by + m.side + 16);
+    ctx.save();
+    roundedRectPath(ctx, (w - footW) / 2, footY, footW, pillH, 14);
+    ctx.fillStyle = 'rgba(6, 16, 48, 0.78)';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
+    ctx.stroke();
+    ctx.fillStyle = '#F0F9FF';
+    ctx.font = '800 11.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const statusText = state.aiThinking
+      ? 'AI is thinking...'
+      : (gs.statusNote || (gs.currentPlayer === 1 ? 'Your turn' : 'Opponent turn'));
+    ctx.fillText(statusText, w / 2, footY + pillH / 2 + 0.5);
+    ctx.restore();
+
+    this.drawParticlesAndPopups(ctx);
+  }
+
   drawGermCreature(ctx, x, y, r, m, timeSec, isBoss = false, isScary = false) {
     const hitFlash = m.hitFlash || 0;
     const popScale = 1 + (m.scalePop || 0);
@@ -7996,6 +8522,53 @@ export function renderMiniPreview(canvas, modeId, skinId, timeSec) {
     const sp2 = getOrBuildLudoPawnSprite(skinId, 2, pr, dpr);
     ctx.drawImage(sp0.canvas, sx + q * 0.5 - sp0.logicalSize / 2, sy + q * 0.5 + bob - sp0.logicalSize / 2, sp0.logicalSize, sp0.logicalSize);
     ctx.drawImage(sp2.canvas, sx + side - q * 0.5 - sp2.logicalSize / 2, sy + side - q * 0.5 - bob - sp2.logicalSize / 2, sp2.logicalSize, sp2.logicalSize);
+    return;
+  }
+
+  if (modeId === 'barahtani' || modeId === 'teentani') {
+    const isTeen = modeId === 'teentani';
+    const side = Math.min(w - 22, h - 8, 92);
+    const sx = (w - side) / 2;
+    const sy = (h - side) / 2;
+    const rim = isTeen ? '#00F5E9' : '#D438FF';
+    roundedRectPath(ctx, sx, sy, side, side, 10);
+    ctx.fillStyle = '#0B3F9E';
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const n = isTeen ? 3 : 5;
+    const pad = side * 0.16;
+    const step = (side - pad * 2) / (n - 1);
+    const pt = (r, c) => [sx + pad + c * step, sy + pad + r * step];
+    ctx.strokeStyle = isTeen ? '#FFE600' : '#00F5E9';
+    ctx.lineWidth = isTeen ? 2 : 1.3;
+    for (let i = 0; i < n; i++) {
+      const a = pt(i, 0), b = pt(i, n - 1);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      const c = pt(0, i), d = pt(n - 1, i);
+      ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
+    }
+    const d1 = pt(0, 0), d2 = pt(n - 1, n - 1), d3 = pt(0, n - 1), d4 = pt(n - 1, 0);
+    ctx.beginPath(); ctx.moveTo(d1[0], d1[1]); ctx.lineTo(d2[0], d2[1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(d3[0], d3[1]); ctx.lineTo(d4[0], d4[1]); ctx.stroke();
+
+    const bob = Math.sin(timeSec * 3.8) * 1.5;
+    const br = isTeen ? 6.5 : 4.2;
+    const dots = isTeen
+      ? [[0, 0, '#FF2EA6'], [1, 1, '#FF2EA6'], [2, 2, '#FF2EA6'], [0, 2, '#3B9EFF'], [2, 0, '#3B9EFF']]
+      : [[0, 0, '#FFB800'], [0, 2, '#FFB800'], [1, 1, '#FFB800'], [2, 2, '#D438FF'], [3, 1, '#D438FF'], [4, 4, '#D438FF']];
+    for (const [r, c, col] of dots) {
+      const [px, py] = pt(r, c);
+      ctx.beginPath();
+      ctx.arc(px, py + (col === '#D438FF' || col === '#FF2EA6' ? bob * 0.4 : -bob * 0.4), br, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     return;
   }
 

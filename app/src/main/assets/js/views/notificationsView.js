@@ -112,7 +112,7 @@ export async function ensureSeededNotifications() {
       id: 'seed_achievement',
       type: 'achievement',
       title: 'Achievement Unlocked: Welcome Champion',
-      message: 'You joined Game Master with 14 arcade worlds ready to play, upgrade, and customize.',
+      message: 'You joined Game Master with 16 arcade worlds ready to play, upgrade, and customize.',
       targetScreen: 'me',
       read: true,
       createdAt: now - 10 * hr,
@@ -270,7 +270,11 @@ export async function renderNotificationsPage(container, ctx) {
               )
               .join('')}
           </div>
-          <button type="button" class="gm-ntf-test-btn" id="btn-ntf-test">Send Test Alert</button>
+          ${
+            !nativePrefs.hasPermission
+              ? `<button type="button" class="gm-ntf-test-btn" id="btn-ntf-settings">Settings</button>`
+              : `<button type="button" class="gm-ntf-test-btn" id="btn-ntf-test">Send Test Alert</button>`
+          }
         </div>
       </div>
     `
@@ -363,6 +367,11 @@ export async function renderNotificationsPage(container, ctx) {
     try { window.GameBridge?.requestNotificationPermission?.(); } catch (_e) { /* ignore */ }
   });
 
+  container.querySelector('#btn-ntf-settings')?.addEventListener('click', () => {
+    actions.onTap?.();
+    try { window.GameBridge?.openNotificationSettings?.(); } catch (_e) { /* ignore */ }
+  });
+
   container.querySelector('#btn-ntf-toggle')?.addEventListener('click', () => {
     actions.onTap?.();
     const next = !nativePrefs.enabled;
@@ -385,10 +394,10 @@ export async function renderNotificationsPage(container, ctx) {
     actions.onTap?.();
     const ok = Boolean(window.GameBridge?.sendTestNotification?.());
     if (ok) {
-      actions.toast?.('Phone notification sent! Check your status bar.');
+      actions.toast?.('Heads-up notification sent! Check your status bar.');
       await renderNotificationsPage(container, ctx);
     } else {
-      actions.toast?.('Please allow notification permission first.');
+      actions.toast?.('Enable notifications in Settings to receive alerts.');
     }
   });
 

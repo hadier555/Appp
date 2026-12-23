@@ -21,6 +21,8 @@ const ENGINE_LOADERS = {
   agario: () => import('./agarioEngine.js'),
   gunblaster: () => import('./gunBlasterEngine.js'),
   arrows: () => import('./arrowEngine.js'),
+  barahtani: () => import('./taniEngine.js'),
+  teentani: () => import('./taniEngine.js'),
 };
 
 // Share engine module key for sort variants so unloading/caching stays accurate
@@ -39,10 +41,32 @@ const ENGINE_GROUP = {
   agario: 'agario',
   gunblaster: 'gunblaster',
   arrows: 'arrows',
+  barahtani: 'tani',
+  teentani: 'tani',
 };
 
 // Rich game metadata augmenting config.js without breaking existing properties
 export const GAME_METADATA = {
+  barahtani: {
+    coverUrl: 'img/cover-barahtani.jpg',
+    genre: 'Strategy',
+    popular: true,
+    isNew: true,
+    addedOrder: 15,
+    rating: '4.9',
+    description: 'Master the classic 12 Tani (Barah Tani / 12 Beads) 5x5 diagonal board game. Jump enemy beads in multi-capture chains against smart AI or a friend in Local 2P!',
+    highlights: ['Classic 5x5 Barah Tani', 'Smart AI & Local 2P', 'Multi-Jump Chain Captures'],
+  },
+  teentani: {
+    coverUrl: 'img/cover-teentani.jpg',
+    genre: 'Strategy',
+    popular: true,
+    isNew: true,
+    addedOrder: 16,
+    rating: '4.8',
+    description: 'Quick-fire 3 Tani (Teen Tani) strategic duels on a glowing 3x3 board. Place your 3 gem beads and slide to align a winning row against smart AI or 2P!',
+    highlights: ['Diagonal & Classic Lines', 'Smart AI & Local 2P', 'Fast Tactical Duels'],
+  },
   gunblaster: {
     coverUrl: 'img/cover-gunblaster.jpg',
     genre: 'Action',

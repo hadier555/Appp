@@ -1726,8 +1726,7 @@ body.performance-mode #bottom-nav.bottom-nav {
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: radial-gradient(circle at 50% 35%, rgba(22, 139, 255, 0.94), rgba(6, 26, 98, 0.97));
-  backdrop-filter: blur(8px);
+  background: radial-gradient(circle at 50% 35%, rgba(22, 139, 255, 0.96), rgba(6, 26, 98, 0.985));
   display: none;
   flex-direction: column;
   align-items: center;
@@ -1931,6 +1930,9 @@ body.performance-mode #bottom-nav.bottom-nav {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
   padding-bottom: 18px;
 }
 .gm-ntf-phone-card {
@@ -2232,8 +2234,7 @@ body.performance-mode #bottom-nav.bottom-nav {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: radial-gradient(circle at 50% 42%, rgba(255, 216, 46, 0.28), rgba(6, 26, 98, 0.88));
-  backdrop-filter: blur(6px);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 216, 46, 0.30), rgba(6, 26, 98, 0.93));
   animation: gmFadeIn 220ms ease both;
 }
 .gm-congrats-card {
