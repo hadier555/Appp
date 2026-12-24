@@ -195,6 +195,9 @@ export function renderGameDetails(container, modeId, storage, actions) {
   const stars = storage.getTotalStars(mode.id);
   const best = storage.data.bestScores[mode.id] || 0;
 
+  const isTani = mode.id === 'barahtani' || mode.id === 'teentani';
+  const isBarah = mode.id === 'barahtani';
+
   container.innerHTML = `
     <div class="gm-details-hero">
       ${renderCoverImgTag(mode, 'gm-cover-img', getImmediateCoverUrl(mode.id))}
@@ -203,7 +206,7 @@ export function renderGameDetails(container, modeId, storage, actions) {
         <div style="min-width:0;">
           <span class="gm-badge-pill">${escapeHtml(meta.genre.toUpperCase())}</span>
           <h2 style="margin:6px 0 2px;font-size:24px;font-weight:900;color:#FFFFFF;">${escapeHtml(mode.name)}</h2>
-          <div style="font-size:12px;color:#DCEBFF;">Rating ${escapeHtml(meta.rating)} &bull; ${modeMax} Levels</div>
+          <div style="font-size:12px;color:#DCEBFF;">Rating ${escapeHtml(meta.rating)} &bull; ${isTani ? 'vs Bot &amp; Local 2P' : `${modeMax} Levels`}</div>
         </div>
         <button type="button" class="gm-fav-btn${fav ? ' active' : ''}" style="position:static;" id="gm-details-fav-btn" aria-label="Toggle Favorite">
           <span class="gm-fav-pill" style="width:42px;height:42px;"><span class="icon" style="width:20px;height:20px;">${fav ? ICONS.heartFilled : ICONS.heart}</span></span>
@@ -213,25 +216,25 @@ export function renderGameDetails(container, modeId, storage, actions) {
 
     <div style="display:flex;gap:10px;margin-bottom:14px;">
       <button type="button" class="gm-gold-btn lg" style="flex:1;" id="gm-details-play-btn">
-        <span class="icon">${ICONS.play}</span><span>Play Now (Lv ${curLvl})</span>
+        <span class="icon">${ICONS.play}</span><span>${isTani ? 'Match Setup' : `Play Now (Lv ${curLvl})`}</span>
       </button>
       <button type="button" class="gm-secondary-btn" id="gm-details-levels-btn">
-        <span>Levels</span>
+        <span>${isTani ? 'Rules &amp; Options' : 'Levels'}</span>
       </button>
     </div>
 
     <div class="gm-details-stats">
       <div class="gm-stat-box">
-        <div class="gm-stat-val">${unlocked}/${modeMax}</div>
-        <div class="gm-stat-lbl">PROGRESS</div>
+        <div class="gm-stat-val">${isTani ? 'AI / 2P' : `${unlocked}/${modeMax}`}</div>
+        <div class="gm-stat-lbl">${isTani ? 'MODES' : 'PROGRESS'}</div>
       </div>
       <div class="gm-stat-box">
-        <div class="gm-stat-val" style="color:#FFD82E;">${stars}</div>
-        <div class="gm-stat-lbl">STARS</div>
+        <div class="gm-stat-val" style="color:#FFD82E;">${isTani ? (isBarah ? '5x5' : '3x3') : stars}</div>
+        <div class="gm-stat-lbl">${isTani ? 'BOARD' : 'STARS'}</div>
       </div>
       <div class="gm-stat-box">
-        <div class="gm-stat-val" style="color:#31F0FF;">${best > 0 ? best.toLocaleString() : '-'}</div>
-        <div class="gm-stat-lbl">BEST SCORE</div>
+        <div class="gm-stat-val" style="color:#31F0FF;">${isTani ? '3 AI' : (best > 0 ? best.toLocaleString() : '-')}</div>
+        <div class="gm-stat-lbl">${isTani ? 'DIFFICULTY' : 'BEST SCORE'}</div>
       </div>
     </div>
 

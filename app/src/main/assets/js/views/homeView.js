@@ -44,9 +44,10 @@ export function renderHomeDashboard(container, ctx) {
   const acc = prof.progress;
   const lastModeId = storage.data.lastMode || 'agario';
   const lastMode = getModeById(lastModeId) || GAME_MODES[0];
+  const lastIsTani = lastMode.id === 'barahtani' || lastMode.id === 'teentani';
   const lastLevel = storage.data.currentLevel[lastMode.id] || 1;
   const lastMax = getMaxLevelForMode(lastMode.id);
-  const lastProgressPct = Math.max(4, Math.min(100, Math.round((lastLevel / Math.max(1, lastMax)) * 100)));
+  const lastProgressPct = lastIsTani ? 100 : Math.max(4, Math.min(100, Math.round((lastLevel / Math.max(1, lastMax)) * 100)));
 
   const dailyModeId = storage.getDailyChallengeModeId();
   const dailyMode = getModeById(dailyModeId);
@@ -132,8 +133,8 @@ export function renderHomeDashboard(container, ctx) {
       ${renderCoverImgTag(lastMode, 'gm-continue-thumb', getImmediateCoverUrl(lastMode.id))}
       <div class="gm-continue-meta">
         <div class="gm-continue-title">${escapeHtml(lastMode.name)}</div>
-        <div class="gm-continue-sub">Level ${lastLevel} / ${lastMax} &bull; ${escapeHtml(getGameMeta(lastMode.id).genre)}</div>
-        <div class="gm-mini-progress"><div style="width:${lastProgressPct}%;"></div></div>
+        <div class="gm-continue-sub">${lastIsTani ? 'vs Bot &amp; Local 2P &bull; Board Game' : `Level ${lastLevel} / ${lastMax} &bull; ${escapeHtml(getGameMeta(lastMode.id).genre)}`}</div>
+        ${lastIsTani ? '' : `<div class="gm-mini-progress"><div style="width:${lastProgressPct}%;"></div></div>`}
       </div>
       <button type="button" class="gm-sky-btn" id="gm-continue-play-btn">
         <span>Resume</span><span class="icon">${ICONS.play}</span>

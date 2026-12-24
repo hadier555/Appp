@@ -2719,4 +2719,276 @@ body.reduced-motion .gm-pop-tile {
   transition: none;
 }
 
+/* =========================================================
+   12 TANI (BARAH TANI) & 3 TANI (TEEN TANI) EXACT SUITE UI
+   Bright Electric Blue / Cyan / Violet / Gold Upgraded Theme
+   ========================================================= */
+.tani-suite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tani-head-actions {
+  display: flex;
+  gap: 6px;
+}
+.tani-icon-pill {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(49, 240, 255, 0.55);
+  background: linear-gradient(145deg, rgba(22, 139, 255, 0.38), rgba(108, 60, 255, 0.32));
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 0 10px;
+}
+.tani-section-lbl {
+  font-size: 11.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9EEBFF;
+  margin: 12px 2px 7px;
+  text-align: left;
+}
+.tani-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.tani-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(6, 26, 98, 0.58);
+  color: #E2F1FF;
+  text-align: center;
+  min-height: 82px;
+  justify-content: center;
+}
+.tani-mode-card.active {
+  border-color: #FFD82E;
+  background: linear-gradient(155deg, rgba(22, 139, 255, 0.65), rgba(132, 60, 255, 0.65));
+  color: #FFFFFF;
+  box-shadow: 0 6px 18px rgba(0, 229, 255, 0.26);
+}
+.tani-mode-title {
+  font-size: 13px;
+  font-weight: 900;
+}
+.tani-mode-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(226, 241, 255, 0.85);
+}
+.tani-name-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(6, 26, 98, 0.48);
+  border: 1px solid rgba(49, 240, 255, 0.34);
+}
+.tani-name-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #BCEEFF;
+  text-align: left;
+  display: block;
+  margin-bottom: 3px;
+}
+.tani-name-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(49, 240, 255, 0.48);
+  background: rgba(4, 18, 72, 0.72);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 800;
+  outline: none;
+}
+.tani-name-input:focus {
+  border-color: #FFD82E;
+}
+.tani-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tani-diff-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(6, 26, 98, 0.52);
+  color: #FFFFFF;
+  text-align: left;
+}
+.tani-diff-card.easy.active {
+  border-color: #2EF59A;
+  background: linear-gradient(120deg, rgba(16, 185, 129, 0.42), rgba(6, 62, 130, 0.72));
+}
+.tani-diff-card.medium.active {
+  border-color: #FFD82E;
+  background: linear-gradient(120deg, rgba(245, 180, 0, 0.36), rgba(6, 62, 130, 0.72));
+}
+.tani-diff-card.hard.active {
+  border-color: #FF43B8;
+  background: linear-gradient(120deg, rgba(255, 46, 166, 0.40), rgba(92, 46, 219, 0.72));
+}
+.tani-diff-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  margin-left: 6px;
+}
+.tani-diff-title {
+  font-size: 13px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+}
+.tani-diff-desc {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: rgba(226, 241, 255, 0.85);
+  margin-top: 2px;
+}
+.tani-toggle-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(6, 26, 98, 0.50);
+  border: 1px solid rgba(49, 240, 255, 0.32);
+  color: #FFFFFF;
+  text-align: left;
+  margin-top: 7px;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+.tani-toggle-title {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.tani-toggle-sub {
+  font-size: 10px;
+  color: rgba(214, 238, 255, 0.78);
+}
+.tani-switch {
+  min-width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.tani-switch.on {
+  background: linear-gradient(135deg, #00E5FF, #9747FF);
+  border-color: #FFD82E;
+  color: #FFFFFF;
+}
+.tani-scroll-body {
+  max-height: 62vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  padding-right: 2px;
+  text-align: left;
+}
+.tani-scroll-body::-webkit-scrollbar { display: none; }
+.tani-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.tani-stat-box {
+  padding: 10px 6px;
+  border-radius: 14px;
+  background: rgba(6, 26, 98, 0.62);
+  border: 1px solid rgba(49, 240, 255, 0.38);
+  text-align: center;
+}
+.tani-stat-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #FFFFFF;
+}
+.tani-stat-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #9EEBFF;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+.tani-hist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(6, 26, 98, 0.56);
+  border: 1px solid rgba(49, 240, 255, 0.25);
+  margin-bottom: 6px;
+}
+.tani-hist-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.tani-hist-sub {
+  font-size: 10px;
+  color: rgba(214, 238, 255, 0.8);
+}
+.tani-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 4px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.tani-badge.win { background: rgba(46, 245, 154, 0.24); color: #7CFFC4; border: 1px solid #2EF59A; }
+.tani-badge.loss { background: rgba(255, 77, 109, 0.24); color: #FFA2B3; border: 1px solid #FF4D6D; }
+.tani-badge.draw { background: rgba(255, 216, 46, 0.22); color: #FFE878; border: 1px solid #FFD82E; }
+.tani-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+
 

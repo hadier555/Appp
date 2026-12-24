@@ -7505,12 +7505,12 @@ export class GameRenderer {
     const gridN = isTeen ? 3 : 5;
     const w = this.width;
     const h = this.height;
-    const padX = Math.max(26, w * 0.08);
-    const topReserve = 66;
-    const bottomReserve = 70;
+    const padX = Math.max(20, w * 0.065);
+    const topReserve = 104;
+    const bottomReserve = 76;
     const availW = Math.max(180, w - padX * 2);
     const availH = Math.max(180, h - topReserve - bottomReserve);
-    const side = Math.min(availW, availH, 390);
+    const side = Math.min(availW, availH, 386);
     const bx = (w - side) / 2;
     const by = topReserve + (availH - side) / 2;
     const innerPad = side * (isTeen ? 0.14 : 0.105);
@@ -7665,41 +7665,146 @@ export class GameRenderer {
 
     if (!gs) return;
 
-    // 1. Score/Player status strip above board
+    // 1. Exact Top Opponent Card + Status Strip (matching original Barah Tani / Teen Tani layout)
     const p1Count = gs.board.filter((v) => v === 1).length;
     const p2Count = gs.board.filter((v) => v === 2).length;
-    const topY = Math.max(12, m.by - 48);
-    const pillW = Math.min(156, (m.side - 14) / 2);
-    const drawScorePill = (px, style, title, sub, active) => {
+    const p1Display = String(state.p1Name || 'You').slice(0, 18);
+    const p2Display = state.twoPlayer
+      ? String(state.p2Name || 'Player 2').slice(0, 18)
+      : `Bot (${(state.difficulty || 'medium').toUpperCase()})`;
+    const cardW = Math.min(Math.max(m.side, 250), w - 24);
+    const cardX = (w - cardW) / 2;
+    const cardH = 50;
+
+    const drawPlayerCard = (cy, style, name, subtitle, countLbl, countVal, active, thinking) => {
       ctx.save();
-      roundedRectPath(ctx, px, topY, pillW, 38, 13);
-      ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.2)' : 'rgba(6, 16, 48, 0.56)';
+      if (active) {
+        ctx.shadowColor = style.glow;
+        ctx.shadowBlur = 16;
+      }
+      roundedRectPath(ctx, cardX, cy, cardW, cardH, 16);
+      const grad = ctx.createLinearGradient(cardX, cy, cardX + cardW, cy + cardH);
+      if (active) {
+        grad.addColorStop(0, 'rgba(22, 139, 255, 0.54)');
+        grad.addColorStop(1, 'rgba(108, 60, 255, 0.48)');
+      } else {
+        grad.addColorStop(0, 'rgba(6, 26, 98, 0.68)');
+        grad.addColorStop(1, 'rgba(8, 20, 68, 0.64)');
+      }
+      ctx.fillStyle = grad;
       ctx.fill();
-      ctx.lineWidth = active ? 2.2 : 1.2;
-      ctx.strokeStyle = active ? style.rim : 'rgba(255,255,255,0.22)';
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = active ? 2.4 : 1.2;
+      ctx.strokeStyle = active ? style.rim : 'rgba(120, 214, 255, 0.34)';
       ctx.stroke();
-      this.drawTaniBead(ctx, px + 19, topY + 19, 10, style, { timeSec, isPulse: active });
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 11.5px system-ui, -apple-system, sans-serif';
+
+      // 3D Bead Avatar
+      this.drawTaniBead(ctx, cardX + 26, cy + cardH / 2, 14, style, { timeSec, isPulse: active });
+
+      // Name & Subtitle
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(title, px + 36, topY + 13);
-      ctx.fillStyle = 'rgba(220, 238, 255, 0.9)';
-      ctx.font = '700 10px system-ui, -apple-system, sans-serif';
-      ctx.fillText(sub, px + 36, topY + 26.5);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 13.5px system-ui, -apple-system, sans-serif';
+      ctx.fillText(name, cardX + 50, cy + 17.5);
+      ctx.fillStyle = thinking ? '#FFE878' : 'rgba(214, 238, 255, 0.9)';
+      ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
+      ctx.fillText(thinking ? 'Thinking...' : subtitle, cardX + 50, cy + 34.5);
+
+      // Right count pill (LEFT / PIECES or HAND / BOARD)
+      const badgeW = 62;
+      const badgeH = 36;
+      const bxBadge = cardX + cardW - badgeW - 8;
+      const byBadge = cy + (cardH - badgeH) / 2;
+      roundedRectPath(ctx, bxBadge, byBadge, badgeW, badgeH, 11);
+      ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.18)' : 'rgba(4, 14, 46, 0.56)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = active ? '#FFE600' : 'rgba(120, 214, 255, 0.35)';
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFE878';
+      ctx.font = '900 14px system-ui, -apple-system, sans-serif';
+      ctx.fillText(String(countVal), bxBadge + badgeW / 2, byBadge + 13);
+      ctx.fillStyle = '#BCEEFF';
+      ctx.font = '800 8.5px system-ui, -apple-system, sans-serif';
+      ctx.fillText(countLbl, bxBadge + badgeW / 2, byBadge + 27);
       ctx.restore();
     };
 
-    const p2Label = state.twoPlayer ? 'Player 2' : `AI (${(state.difficulty || 'medium').toUpperCase()})`;
-    const p1Sub = m.isTeen
-      ? (gs.phase === 'placement' ? `Hand: ${gs.p1InHand}` : `On board: ${p1Count}`)
-      : `Beads: ${p1Count + gs.p1InHand} • Cut: ${gs.p1CapturedCount}`;
-    const p2Sub = m.isTeen
-      ? (gs.phase === 'placement' ? `Hand: ${gs.p2InHand}` : `On board: ${p2Count}`)
-      : `Beads: ${p2Count + gs.p2InHand} • Cut: ${gs.p2CapturedCount}`;
+    const p2CountLbl = m.isTeen
+      ? (gs.phase === 'placement' ? 'HAND' : 'BOARD')
+      : (gs.phase === 'placement' ? 'LEFT' : 'PIECES');
+    const p2CountVal = m.isTeen
+      ? (gs.phase === 'placement' ? gs.p2InHand : p2Count)
+      : (gs.phase === 'placement' ? gs.p2InHand : (p2Count + gs.p2InHand));
+    const p2Sub = state.twoPlayer
+      ? (m.isTeen ? 'Local Player 2' : `Captured: ${gs.p2CapturedCount} • Player 2`)
+      : (m.isTeen ? `AI • ${(state.difficulty || 'medium').toUpperCase()}` : `Captured: ${gs.p2CapturedCount} • AI`);
 
-    drawScorePill(m.bx, theme.p1, 'Player 1', p1Sub, gs.outcome === 'ongoing' && gs.currentPlayer === 1);
-    drawScorePill(m.bx + m.side - pillW, theme.p2, p2Label, p2Sub, gs.outcome === 'ongoing' && gs.currentPlayer === 2);
+    const p1CountLbl = p2CountLbl;
+    const p1CountVal = m.isTeen
+      ? (gs.phase === 'placement' ? gs.p1InHand : p1Count)
+      : (gs.phase === 'placement' ? gs.p1InHand : (p1Count + gs.p1InHand));
+    const p1Sub = m.isTeen
+      ? (gs.phase === 'placement' ? 'Tap empty spot to place' : 'Slide to align 3 in a row')
+      : `Captured: ${gs.p1CapturedCount} • Your Beads`;
+
+    const p2Y = Math.max(8, m.by - cardH - 42);
+    drawPlayerCard(
+      p2Y,
+      theme.p2,
+      p2Display,
+      p2Sub,
+      p2CountLbl,
+      p2CountVal,
+      gs.outcome === 'ongoing' && gs.currentPlayer === 2,
+      Boolean(state.aiThinking && gs.currentPlayer === 2)
+    );
+
+    // Status instruction pill directly between Opponent Card & Board
+    const statusH = 26;
+    const statusY = p2Y + cardH + 8;
+    const hasForcedCap = !m.isTeen && gs.phase === 'movement' && gs.rules?.forcedCapture && (state.forcedCaptureFrom || []).length > 0;
+    const statusText = state.aiThinking
+      ? 'Bot is thinking...'
+      : !m.isTeen && gs.chainPieceIndex !== null
+      ? 'Chain jump open! Jump again or tap End Jump.'
+      : hasForcedCap
+      ? 'Capture available! Jump an opponent bead.'
+      : (m.isTeen && gs.phase === 'placement' && gs.rules?.centerRestrictedFirstTurn && gs.totalMoves === 0)
+      ? 'First move cannot take the center!'
+      : gs.phase === 'placement'
+      ? 'Tap any empty glowing point to place'
+      : state.selectedNode >= 0
+      ? 'Tap a glowing target point to move'
+      : (gs.statusNote || `Move ${gs.totalMoves + 1} • Select your bead`);
+    ctx.save();
+    roundedRectPath(ctx, cardX, statusY, cardW, statusH, 13);
+    ctx.fillStyle = hasForcedCap ? 'rgba(255, 46, 166, 0.36)' : 'rgba(6, 20, 68, 0.78)';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = hasForcedCap ? '#FFE600' : 'rgba(0, 229, 255, 0.5)';
+    ctx.stroke();
+    ctx.fillStyle = hasForcedCap ? '#FFF5B8' : '#F0F9FF';
+    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(statusText, w / 2, statusY + statusH / 2 + 0.5);
+    ctx.restore();
+
+    // Save bottom Player 1 card parameters for drawing after board
+    const p1Y = Math.min(h - cardH - 8, m.by + m.side + 14);
+    const drawBottomPlayerCard = () => drawPlayerCard(
+      p1Y,
+      theme.p1,
+      p1Display,
+      p1Sub,
+      p1CountLbl,
+      p1CountVal,
+      gs.outcome === 'ongoing' && gs.currentPlayer === 1,
+      false
+    );
 
     // 2. Floating Glass / Wood Board Frame
     ctx.save();
@@ -7899,26 +8004,8 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 9. Bottom status note pill
-    const pillH = 28;
-    const footW = Math.min(m.side, 320);
-    const footY = Math.min(h - pillH - 12, m.by + m.side + 16);
-    ctx.save();
-    roundedRectPath(ctx, (w - footW) / 2, footY, footW, pillH, 14);
-    ctx.fillStyle = 'rgba(6, 16, 48, 0.78)';
-    ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
-    ctx.stroke();
-    ctx.fillStyle = '#F0F9FF';
-    ctx.font = '800 11.5px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const statusText = state.aiThinking
-      ? 'AI is thinking...'
-      : (gs.statusNote || (gs.currentPlayer === 1 ? 'Your turn' : 'Opponent turn'));
-    ctx.fillText(statusText, w / 2, footY + pillH / 2 + 0.5);
-    ctx.restore();
+    // 9. Bottom Player 1 HUD Card (matching original Barah Tani / Teen Tani layout)
+    drawBottomPlayerCard();
 
     this.drawParticlesAndPopups(ctx);
   }
