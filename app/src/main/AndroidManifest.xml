@@ -31,6 +31,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".tanimasters.TaniMastersActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+            android:exported="false"
+            android:theme="@style/Theme.MyApplication" />
+
         <receiver
             android:name=".GameReminderReceiver"
             android:exported="false" />

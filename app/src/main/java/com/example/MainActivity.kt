@@ -230,6 +230,7 @@ private class NativeJsBridge(
   private val onPreloadRewarded: () -> Unit,
   private val onRequestNotifPermission: () -> Unit,
   private val onNotifPrefsChanged: () -> Unit,
+  private val onOpenTaniMasters: (String) -> Unit,
   private val onExitApp: () -> Unit,
 ) {
   @JavascriptInterface fun showBanner() = onShowBanner()
@@ -286,6 +287,9 @@ private class NativeJsBridge(
 
   @JavascriptInterface
   fun consumeNativeNotifications(): String = GameNotificationManager.consumePendingHistoryJson(context)
+
+  @JavascriptInterface
+  fun openTaniMasters(mode: String) = onOpenTaniMasters(mode)
 
   @JavascriptInterface fun exitApp() = onExitApp()
 
@@ -436,6 +440,9 @@ private fun bridgeInjectionScript(): String {
           } catch (e) {
             return [];
           }
+        },
+        openTaniMasters: function(mode) {
+          window._AndroidBridge && window._AndroidBridge.openTaniMasters(String(mode || 'home'));
         },
         exitApp: function() { window._AndroidBridge && window._AndroidBridge.exitApp(); }
       };
@@ -1008,6 +1015,24 @@ private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
           )
         }
       },
+      onOpenTaniMasters = { mode ->
+        mainHandler.post {
+          val intent = Intent(activity, com.example.tanimasters.TaniMastersActivity::class.java)
+          when (mode) {
+            "barah_tani", "barahtani" ->
+              intent.putExtra(
+                com.example.tanimasters.TaniMastersActivity.EXTRA_START_GAME,
+                com.example.tanimasters.TaniMastersActivity.START_BARAH_TANI,
+              )
+            "teen_tani", "teentani" ->
+              intent.putExtra(
+                com.example.tanimasters.TaniMastersActivity.EXTRA_START_GAME,
+                com.example.tanimasters.TaniMastersActivity.START_TEEN_TANI,
+              )
+          }
+          activity.startActivity(intent)
+        }
+      },
       onExitApp = {
         mainHandler.post { onExitApp() }
       },
@@ -1186,9 +1211,9 @@ private fun GameMasterHost(activity: MainActivity, onExitApp: () -> Unit) {
                     "img/cover-cube2048.jpg" ->
                       R.drawable.img_cover_cube2048_1797813423271 to "image/jpeg"
                     "img/cover-barahtani.jpg" ->
-                      R.drawable.cover_barahtani_bright_1798029037923 to "image/jpeg"
+                      R.drawable.img_barah_tani_card to "image/jpeg"
                     "img/cover-teentani.jpg" ->
-                      R.drawable.cover_teentani_bright_1798029039258 to "image/jpeg"
+                      R.drawable.img_teen_tani_card to "image/jpeg"
                     "img/artifacts-emblem.jpg" ->
                       R.drawable.artifacts_emblem_1797382806767 to "image/jpeg"
                     else -> null to "image/jpeg"

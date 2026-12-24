@@ -58,7 +58,7 @@ let findArrowHint, generateArrowLevel, reviveArrowPlayer, stepArrowAnimations, t
 let blastBlockArea, BLOCK_CALLOUTS, BLOCK_GRID, canPlacePiece, dealBlockTray, findBestBlockHint, generateBlockLevel, hasAnyPiecePlacement, placePieceAndClear;
 let applyCandyClearAndGravity, CANDY_CALLOUTS, CANDY_SIZE, countRemainingJelly, findCandyHint, generateCandyLevel, resolveCandyStep, resolveSpecialComboSwap, shuffleCandyBoard;
 let generateFlowLevel, getFlowStats, isFlowPairConnected;
-let chooseBestBotMove, countFinishedTokens, createLudoPlayers, findOpponentsAtGlobalIndex, getGlobalTrackIndex, getLegalTokenMoves, getMoveHopSteps, getNextActivePlayerIndex, getTokenBoardGridCoord, hasPlayerWon, LUDO_COLORS, LUDO_PRESETS;
+let chooseBestBotMove, countFinishedTokens, createLudoPlayers, findOpponentsAtGlobalIndex, getGlobalTrackIndex, getLegalTokenMoves, getMoveHopSteps, getNextActivePlayerIndex, getTokenBoardGridCoord, hasPlayerWon, LUDO_COLORS, LUDO_PRESETS, SAFE_TRACK_INDICES;
 let findBest2048Hint, generate2048Level, get2048Style, getMaxTile2048, GRID_2048, has2048Moves, shuffle2048Board, slideBoard2048, spawn2048Tile;
 let applyBoxDrain, canTapScrew, generateScrewLevel, hasAnyScrewMove, isPlateAttached, isScrewBoardWon, SCREW_BUFFER_BASE, solveScrewPuzzle;
 let canMove, generateLevel, getMoveCountForMode, hasAnyValidMove, isBoardSolved, isTubeComplete, solvePuzzle;
@@ -86,7 +86,7 @@ function bindEngineExports(group, mod) {
       ({ generateFlowLevel, getFlowStats, isFlowPairConnected } = mod);
       break;
     case 'ludo':
-      ({ chooseBestBotMove, countFinishedTokens, createLudoPlayers, findOpponentsAtGlobalIndex, getGlobalTrackIndex, getLegalTokenMoves, getMoveHopSteps, getNextActivePlayerIndex, getTokenBoardGridCoord, hasPlayerWon, LUDO_COLORS, LUDO_PRESETS } = mod);
+      ({ chooseBestBotMove, countFinishedTokens, createLudoPlayers, findOpponentsAtGlobalIndex, getGlobalTrackIndex, getLegalTokenMoves, getMoveHopSteps, getNextActivePlayerIndex, getTokenBoardGridCoord, hasPlayerWon, LUDO_COLORS, LUDO_PRESETS, SAFE_TRACK_INDICES } = mod);
       break;
     case 'cube2048':
       ({ findBest2048Hint, generate2048Level, get2048Style, getMaxTile2048, GRID_2048, has2048Moves, shuffle2048Board, slideBoard2048, spawn2048Tile } = mod);
@@ -3404,6 +3404,10 @@ class ColorSortManiaApp {
   }
 
   async startTaniMatch(modeId, options = null) {
+    if (window.GameBridge && typeof window.GameBridge.openTaniMasters === 'function') {
+      window.GameBridge.openTaniMasters(modeId === 'teentani' ? 'teen_tani' : 'barah_tani');
+      return;
+    }
     const mode = getModeById(modeId);
     const alreadyLoaded = gameManager.isLoaded(modeId);
     try {
@@ -3972,6 +3976,10 @@ class ColorSortManiaApp {
     const modeId = modeIdOverride || this.activeModeId || 'barahtani';
     if (modeId !== 'barahtani' && modeId !== 'teentani') return;
     this.activeModeId = modeId;
+    if (window.GameBridge && typeof window.GameBridge.openTaniMasters === 'function') {
+      window.GameBridge.openTaniMasters(modeId === 'teentani' ? 'teen_tani' : 'barah_tani');
+      return;
+    }
     const isBarah = modeId === 'barahtani';
     const draft = { ...this.getTaniPrefs(modeId) };
 
@@ -5994,6 +6002,11 @@ class ColorSortManiaApp {
         this.updateActionButtons();
         return;
       }
+      audio.playSixRoll();
+      const dm = this.renderer.computeLudoMetrics();
+      const dr = dm.diceRect;
+      this.renderer.spawnSparkles(dr.x + dr.size / 2, dr.y + dr.size / 2, '#FFD426', 16);
+      this.renderer.spawnPopup(dr.x + dr.size / 2, dr.y - 8, 'SIX! +1', '#FFD426');
     } else {
       st.consecutiveSixes = 0;
     }
@@ -6075,10 +6088,15 @@ class ColorSortManiaApp {
     const fy = m.y + (coord.r + 0.5) * m.cellSize;
 
     let reachedHome = false;
+    // Soft landing ripple ring on every token arrival
+    this.renderer.spawnShockwave(fx, fy, player.hex, m.cellSize * 1.15);
+
     if (anim.targetTo === 56) {
       reachedHome = true;
+      st.ludoShake = 0.75;
       audio.playLudoHome();
-      this.renderer.spawnSparkles(fx, fy, '#FFD426', 24);
+      this.renderer.spawnSparkles(fx, fy, '#FFD426', 28);
+      this.renderer.spawnShockwave(fx, fy, '#FFD426', m.cellSize * 2.4);
       const ludoBoostLv = player.type === 'human' ? storage.getUpgradeLevel('ludo_boost') : 0;
       const homeCoins = ludoBoostLv * 10;
       if (homeCoins > 0) {
@@ -6096,9 +6114,10 @@ class ColorSortManiaApp {
         st.players[cap.playerId].tokens[cap.tokenIdx] = -1;
       }
       if (captures.length > 0) {
+        st.ludoShake = 1.0;
         audio.playLudoCapture();
-        this.renderer.spawnShockwave(fx, fy, player.hex, m.cellSize * 2.2);
-        this.renderer.spawnSparkles(fx, fy, '#FFFFFF', 20);
+        this.renderer.spawnShockwave(fx, fy, player.hex, m.cellSize * 2.4);
+        this.renderer.spawnSparkles(fx, fy, '#FFFFFF', 22);
         const ludoLuckLv = player.type === 'human' ? storage.getUpgradeLevel('ludo_luck') : 0;
         const cutCoins = captures.length * ludoLuckLv * 12;
         if (cutCoins > 0) {
@@ -6111,6 +6130,9 @@ class ColorSortManiaApp {
           cutCoins > 0 ? `CUT! +${cutCoins}c` : 'CUT! +1 ROLL',
           '#FF2E93'
         );
+      } else if (SAFE_TRACK_INDICES.has(gIdx) && anim.targetTo > 0) {
+        audio.playLudoSafeStar();
+        this.renderer.spawnSparkles(fx, fy, '#00E5FF', 12);
       }
     }
 
@@ -6147,6 +6169,9 @@ class ColorSortManiaApp {
     st.phase = 'wait_roll';
     st.statusText = `${nextPlayer.name}'s Turn — ${nextPlayer.type === 'bot' ? 'Bot thinking...' : 'Roll Dice!'}`;
     st.botThinkTimer = nextPlayer.type === 'bot' ? 0.46 : 0;
+    if (nextPlayer.type === 'human') {
+      audio.playLudoTurn();
+    }
     this.updateArcadeHud();
     this.updateActionButtons();
   }
@@ -10521,6 +10546,9 @@ class ColorSortManiaApp {
         } else if (st.modeId === 'ludo') {
           if (!st.won && !this.modalOpen && !this.paused) {
             const ldt = this.ludoFastBots ? dt * 2 : dt;
+            if (st.ludoShake > 0) {
+              st.ludoShake = Math.max(0, st.ludoShake - dt * 3.8);
+            }
             if (st.diceRollAnim) {
               st.diceRollAnim.progress += ldt / st.diceRollAnim.duration;
               st.diceRollAnim.tickAccum += ldt;

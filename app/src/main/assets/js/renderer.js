@@ -3903,16 +3903,24 @@ export class GameRenderer {
       const localT = exact - segIdx;
       const cA = getTokenBoardGridCoord(anim.playerId, anim.tokenIdx, steps[segIdx]);
       const cB = getTokenBoardGridCoord(anim.playerId, anim.tokenIdx, steps[segIdx + 1]);
-      const rPos = cA.r + (cB.r - cA.r) * easeInOutCubic(localT);
-      const cPos = cA.c + (cB.c - cA.c) * easeInOutCubic(localT);
-      const hopArc = Math.sin(localT * Math.PI) * m.cellSize * 0.52;
+      const eT = easeInOutCubic(localT);
+      const rPos = cA.r + (cB.r - cA.r) * eT;
+      const cPos = cA.c + (cB.c - cA.c) * eT;
+      const hopSine = Math.sin(localT * Math.PI);
+      const hopArc = hopSine * m.cellSize * 0.62;
+      const gx = m.x + (cPos + 0.5) * m.cellSize;
+      const gy = m.y + (rPos + 0.5) * m.cellSize;
       positions.push({
         playerId: anim.playerId,
         tokenIdx: anim.tokenIdx,
         prog: steps[segIdx],
-        cx: m.x + (cPos + 0.5) * m.cellSize,
-        cy: m.y + (rPos + 0.5) * m.cellSize - hopArc,
-        scale: 1.18 + Math.sin(localT * Math.PI) * 0.14,
+        cx: gx,
+        cy: gy - hopArc,
+        groundY: gy,
+        hopHeight: hopSine,
+        scale: 1.12 + hopSine * 0.18,
+        squashX: 1 - hopSine * 0.08,
+        squashY: 1 + hopSine * 0.1,
         countOnCell: 1,
         isMoving: true,
       });
@@ -3979,69 +3987,115 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(cx, cy);
 
+    let liftY = 0;
+    let shadowScale = 1;
     if (rollAnim) {
       const p = rollAnim.progress;
-      const wobble = Math.sin(p * Math.PI * 4) * 0.35;
-      const bounce = 1 + Math.sin(p * Math.PI) * 0.22;
+      const bounceCurve = Math.abs(Math.sin(p * Math.PI * 2));
+      liftY = -bounceCurve * 12;
+      shadowScale = 1 - bounceCurve * 0.24;
+      const wobble = Math.sin(p * Math.PI * 5) * (0.42 * (1 - p * 0.45));
+      const pop = 1 + bounceCurve * 0.18;
+      // Dynamic floor shadow under airborne dice
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, size * 0.46, size * 0.48 * shadowScale, size * 0.16 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(3, 10, 32, ${(0.34 * shadowScale).toFixed(2)})`;
+      ctx.fill();
+      ctx.restore();
+      ctx.translate(0, liftY);
       ctx.rotate(wobble);
-      ctx.scale(bounce, bounce);
+      ctx.scale(pop, pop);
     } else if (canRoll) {
-      const pulse = 1 + 0.05 * Math.sin(timeSec * 6);
+      const pulse = 1 + 0.055 * Math.sin(timeSec * 5.8);
       ctx.scale(pulse, pulse);
     }
 
     const hs = size / 2;
-    const cr = size * 0.22;
+    const cr = size * 0.23;
 
     if (canRoll) {
-      const aura = ctx.createRadialGradient(0, 0, hs * 0.4, 0, 0, hs * 1.45);
+      const ringR = hs * (1.28 + 0.14 * Math.sin(timeSec * 6.2));
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = `${accentHex}AA`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+
+      const aura = ctx.createRadialGradient(0, 0, hs * 0.35, 0, 0, hs * 1.55);
       aura.addColorStop(0, `${accentHex}88`);
+      aura.addColorStop(0.65, `${accentHex}2A`);
       aura.addColorStop(1, `${accentHex}00`);
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, 0, hs * 1.45, 0, Math.PI * 2);
+      ctx.arc(0, 0, hs * 1.55, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 3D cube bottom edge
-    roundedRectPath(ctx, -hs + 1, -hs + 3, size, size, cr);
-    ctx.fillStyle = 'rgba(14, 28, 76, 0.24)';
+    // 3D cube extruded bottom ledge
+    roundedRectPath(ctx, -hs + 1.5, -hs + 4, size, size, cr);
+    ctx.fillStyle = 'rgba(10, 20, 56, 0.38)';
     ctx.fill();
 
-    // Pearl/Obsidian glowing cube body
+    // Ivory/Pearl glowing cube body
     roundedRectPath(ctx, -hs, -hs, size, size, cr);
     const bodyGrad = ctx.createLinearGradient(-hs, -hs, hs, hs);
     bodyGrad.addColorStop(0, '#FFFFFF');
-    bodyGrad.addColorStop(0.55, '#E2E8F0');
+    bodyGrad.addColorStop(0.45, '#F1F5F9');
+    bodyGrad.addColorStop(0.85, '#CBD5E1');
     bodyGrad.addColorStop(1, '#94A3B8');
     ctx.fillStyle = bodyGrad;
     ctx.fill();
 
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = canRoll ? accentHex : 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = canRoll ? 2.6 : 1.8;
+    ctx.strokeStyle = canRoll ? accentHex : 'rgba(255,255,255,0.85)';
     ctx.stroke();
 
-    // Inner recessed face
-    const ins = size * 0.14;
+    // Inner recessed polished face
+    const ins = size * 0.13;
     roundedRectPath(ctx, -hs + ins, -hs + ins, size - ins * 2, size - ins * 2, cr * 0.65);
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    const faceGrad = ctx.createRadialGradient(-hs * 0.25, -hs * 0.25, 2, 0, 0, hs);
+    faceGrad.addColorStop(0, '#FFFFFF');
+    faceGrad.addColorStop(1, 'rgba(226, 232, 240, 0.72)');
+    ctx.fillStyle = faceGrad;
+    ctx.fill();
+
+    // Specular corner shine
+    ctx.beginPath();
+    ctx.ellipse(-hs * 0.35, -hs * 0.42, size * 0.18, size * 0.06, -0.45, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.fill();
 
     const showVal = rollAnim ? rollAnim.displayVal : value || 6;
     const pipMap = {
       1: [[0, 0]],
-      2: [[-0.26, -0.26], [0.26, 0.26]],
-      3: [[-0.27, -0.27], [0, 0], [0.27, 0.27]],
-      4: [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]],
-      5: [[-0.26, -0.26], [0.26, -0.26], [0, 0], [-0.26, 0.26], [0.26, 0.26]],
-      6: [[-0.25, -0.28], [0.25, -0.28], [-0.25, 0], [0.25, 0], [-0.25, 0.28], [0.25, 0.28]],
+      2: [[-0.25, -0.25], [0.25, 0.25]],
+      3: [[-0.26, -0.26], [0, 0], [0.26, 0.26]],
+      4: [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]],
+      5: [[-0.25, -0.25], [0.25, -0.25], [0, 0], [-0.25, 0.25], [0.25, 0.25]],
+      6: [[-0.24, -0.28], [0.24, -0.28], [-0.24, 0], [0.24, 0], [-0.24, 0.28], [0.24, 0.28]],
     };
     const pips = pipMap[showVal] || pipMap[6];
-    const pipR = showVal === 1 ? size * 0.125 : size * 0.088;
-    ctx.fillStyle = showVal === 6 ? '#FF2455' : '#0F172A';
+    const pipR = showVal === 1 ? size * 0.13 : size * 0.088;
     for (const [px, py] of pips) {
+      const ppx = px * size;
+      const ppy = py * size;
+      // Subtle lower highlight rim for recessed dimple feel
       ctx.beginPath();
-      ctx.arc(px * size, py * size, pipR, 0, Math.PI * 2);
+      ctx.arc(ppx, ppy + 1, pipR * 1.05, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fill();
+      // Main colored pip pit
+      ctx.beginPath();
+      ctx.arc(ppx, ppy, pipR, 0, Math.PI * 2);
+      ctx.fillStyle = showVal === 6 ? '#E11D48' : showVal === 1 ? '#0284C7' : '#0F172A';
+      ctx.fill();
+      // Tiny inner specular speck
+      ctx.beginPath();
+      ctx.arc(ppx - pipR * 0.28, ppy - pipR * 0.28, pipR * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
       ctx.fill();
     }
 
@@ -4063,7 +4117,7 @@ export class GameRenderer {
     const cs = m.cellSize;
     const activePlayer = state.players[state.currentPlayerIdx];
     const offSig = state.players.map((pl) => (pl.type === 'off' ? '0' : '1')).join('');
-    const ludoCacheKey = `ludo|${skin.id}|${m.side.toFixed(1)}|${this.dpr}|${offSig}`;
+    const ludoCacheKey = `ludoV2|${skin.id}|${m.side.toFixed(1)}|${this.dpr}|${offSig}`;
 
     // 1. Cached Static Ludo Tournament Board Base (60 FPS zero-redraw optimization)
     if (this.boardCacheKey !== ludoCacheKey) {
@@ -4075,9 +4129,49 @@ export class GameRenderer {
       const bctx = bc.getContext('2d');
       bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      roundedRectPath(bctx, pad - 9, pad - 9, m.side + 18, m.side + 18, 22);
-      bctx.fillStyle = isClassic ? '#2D170A' : isCobalt ? '#06153D' : 'rgba(9, 13, 32, 0.94)';
+      // Multi-layer beveled wooden/royal tournament frame
+      const fGrad = bctx.createLinearGradient(0, 0, m.side + pad * 2, m.side + pad * 2);
+      if (isClassic) {
+        fGrad.addColorStop(0, '#6B3A18');
+        fGrad.addColorStop(0.5, '#3D1E0C');
+        fGrad.addColorStop(1, '#241005');
+      } else if (isCobalt) {
+        fGrad.addColorStop(0, '#0D2F7A');
+        fGrad.addColorStop(0.5, '#071B4D');
+        fGrad.addColorStop(1, '#040F2D');
+      } else {
+        fGrad.addColorStop(0, '#233261');
+        fGrad.addColorStop(0.5, '#111938');
+        fGrad.addColorStop(1, '#080D20');
+      }
+      roundedRectPath(bctx, pad - 10, pad - 10, m.side + 20, m.side + 20, 23);
+      bctx.fillStyle = fGrad;
       bctx.fill();
+
+      // Inner gold/cyan metallic trim lip
+      roundedRectPath(bctx, pad - 3, pad - 3, m.side + 6, m.side + 6, 17);
+      bctx.strokeStyle = isClassic ? '#EAB308' : isCobalt ? 'rgba(0,229,255,0.65)' : 'rgba(255,212,38,0.45)';
+      bctx.lineWidth = 2;
+      bctx.stroke();
+
+      // 4 decorative corner brass/chrome bolts
+      const boltOff = pad - 5.5;
+      const boltCoords = [
+        [boltOff, boltOff],
+        [pad + m.side + 5.5, boltOff],
+        [boltOff, pad + m.side + 5.5],
+        [pad + m.side + 5.5, pad + m.side + 5.5],
+      ];
+      for (const [bx, by] of boltCoords) {
+        bctx.beginPath();
+        bctx.arc(bx, by, 3.2, 0, Math.PI * 2);
+        const bg = bctx.createRadialGradient(bx - 1, by - 1, 0.4, bx, by, 3.2);
+        bg.addColorStop(0, '#FFF8CC');
+        bg.addColorStop(0.6, isClassic ? '#EAB308' : '#38BDF8');
+        bg.addColorStop(1, isClassic ? '#854D0E' : '#1E3A8A');
+        bctx.fillStyle = bg;
+        bctx.fill();
+      }
 
       bctx.save();
       roundedRectPath(bctx, pad, pad, m.side, m.side, 14);
@@ -4148,11 +4242,37 @@ export class GameRenderer {
         for (const [hr, hc] of HOME_STRETCH_COORDS[p]) {
           const hx = pad + hc * cs;
           const hy = pad + hr * cs;
-          bctx.fillStyle = isClassic ? `${col.hex}D9` : `${col.hex}8C`;
+          const hGrad = bctx.createLinearGradient(hx, hy, hx + cs, hy + cs);
+          hGrad.addColorStop(0, isClassic ? `${col.hex}EE` : `${col.hex}B0`);
+          hGrad.addColorStop(1, isClassic ? `${col.hex}C4` : `${col.dark}D0`);
+          bctx.fillStyle = hGrad;
           bctx.fillRect(hx, hy, cs, cs);
           bctx.strokeStyle = gridStroke;
           bctx.strokeRect(hx, hy, cs, cs);
         }
+        // Crisp directional entry arrow on each player's home stretch entrance
+        const entryCells = [
+          { r: 7, c: 0, dx: 1, dy: 0 },
+          { r: 0, c: 7, dx: 0, dy: 1 },
+          { r: 7, c: 14, dx: -1, dy: 0 },
+          { r: 14, c: 7, dx: 0, dy: -1 },
+        ];
+        const ec = entryCells[p];
+        const ax = pad + (ec.c + 0.5) * cs;
+        const ay = pad + (ec.r + 0.5) * cs;
+        const ar = cs * 0.25;
+        bctx.save();
+        bctx.translate(ax, ay);
+        bctx.rotate(Math.atan2(ec.dy, ec.dx));
+        bctx.beginPath();
+        bctx.moveTo(ar, 0);
+        bctx.lineTo(-ar * 0.6, -ar * 0.72);
+        bctx.lineTo(-ar * 0.25, 0);
+        bctx.lineTo(-ar * 0.6, ar * 0.72);
+        bctx.closePath();
+        bctx.fillStyle = col.hex;
+        bctx.fill();
+        bctx.restore();
       }
 
       const yardOrigins = [[0, 0], [0, 9], [9, 9], [9, 0]];
@@ -4236,13 +4356,34 @@ export class GameRenderer {
       bctx.restore();
     }
 
+    // Subtle board micro-shake on capture/home finish
+    const shakeMag = !this.reducedMotion && state.ludoShake > 0 ? state.ludoShake * 5.5 : 0;
+    const shakeOx = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+    const shakeOy = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+    ctx.save();
+    if (shakeMag > 0) ctx.translate(shakeOx, shakeOy);
+
     ctx.drawImage(this.boardCacheCanvas, m.x - 12, m.y - 12, m.side + 24, m.side + 24);
 
-    // Dynamic outer turn border & active yard glow
+    // Animated soft shimmer across center finish medallion
+    const centerX = m.x + m.side / 2;
+    const centerY = m.y + m.side / 2;
+    const starPulse = 0.5 + 0.5 * Math.sin(timeSec * 3.8);
     ctx.save();
-    roundedRectPath(ctx, m.x - 9, m.y - 9, m.side + 18, m.side + 18, 22);
-    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, cs * (0.55 + starPulse * 0.14), 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 212, 38, ${(0.18 + starPulse * 0.25).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Dynamic outer turn border & pulsing active yard glow
+    const turnPulse = 0.5 + 0.5 * Math.sin(timeSec * 5.2);
+    ctx.save();
+    roundedRectPath(ctx, m.x - 10, m.y - 10, m.side + 20, m.side + 20, 23);
+    ctx.lineWidth = 2.6 + turnPulse * 1.4;
     ctx.strokeStyle = activePlayer ? activePlayer.hex : skin.accent;
+    ctx.globalAlpha = 0.72 + turnPulse * 0.28;
     ctx.stroke();
 
     if (!state.won && activePlayer && activePlayer.type !== 'off') {
@@ -4253,8 +4394,9 @@ export class GameRenderer {
       const ys = cs * 6;
       const kPad = cs * 0.92;
       roundedRectPath(ctx, yx + kPad, yy + kPad, ys - kPad * 2, ys - kPad * 2, cs * 0.65);
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = 2.6 + turnPulse * 1.2;
       ctx.strokeStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.58 + turnPulse * 0.42;
       ctx.stroke();
     }
     ctx.restore();
@@ -4285,32 +4427,52 @@ export class GameRenderer {
       const r = basePawnR * pt.scale;
       let bobY = 0;
       if (isMovable) {
-        bobY = -Math.abs(Math.sin(timeSec * 6.5)) * 3.5;
-        const pulseR = r * (1.28 + 0.16 * Math.sin(timeSec * 7.5));
+        bobY = -Math.abs(Math.sin(timeSec * 6.5)) * 4.2;
+        const pulseR = r * (1.28 + 0.18 * Math.sin(timeSec * 7.5));
         ctx.save();
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2.6;
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.9;
         ctx.beginPath();
         ctx.arc(pt.cx, pt.cy + bobY, pulseR, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = LUDO_COLORS[pt.playerId].light;
         ctx.lineWidth = 4.5;
-        ctx.globalAlpha = 0.35;
+        ctx.globalAlpha = 0.36;
         ctx.stroke();
         ctx.restore();
       }
 
+      // Dynamic floor shadow underneath hopping tokens
+      if (pt.isMoving && typeof pt.groundY === 'number') {
+        const shScale = 1 - (pt.hopHeight || 0) * 0.38;
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(pt.cx, pt.groundY + r * 0.18, r * 0.85 * shScale, r * 0.38 * shScale, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(3, 8, 28, ${(0.42 * shScale).toFixed(2)})`;
+        ctx.fill();
+        ctx.restore();
+      }
+
       const sp = getOrBuildLudoPawnSprite(skin.id, pt.playerId, r, this.dpr);
-      ctx.drawImage(
-        sp.canvas,
-        pt.cx - sp.logicalSize / 2,
-        pt.cy + bobY - sp.logicalSize / 2,
-        sp.logicalSize,
-        sp.logicalSize
-      );
+      if (pt.isMoving && (pt.squashX || pt.squashY)) {
+        ctx.save();
+        ctx.translate(pt.cx, pt.cy + bobY);
+        ctx.scale(pt.squashX || 1, pt.squashY || 1);
+        ctx.drawImage(sp.canvas, -sp.logicalSize / 2, -sp.logicalSize / 2, sp.logicalSize, sp.logicalSize);
+        ctx.restore();
+      } else {
+        ctx.drawImage(
+          sp.canvas,
+          pt.cx - sp.logicalSize / 2,
+          pt.cy + bobY - sp.logicalSize / 2,
+          sp.logicalSize,
+          sp.logicalSize
+        );
+      }
     }
+    ctx.restore();
 
     // 7. Draw 4 Corner Player / Computer Badges
     for (let p = 0; p < 4; p++) {

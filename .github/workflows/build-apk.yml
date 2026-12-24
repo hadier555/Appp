@@ -39,9 +39,12 @@ jobs:
           fi
           if [ -n "$DEBUG_KEYSTORE_BASE64" ] && [ ! -f debug.keystore ]; then
             printf "%s" "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
+            echo "Loaded persistent debug.keystore from GitHub secret."
           elif [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
+            echo "Loaded persistent debug.keystore from debug.keystore.base64."
           elif [ ! -f debug.keystore ]; then
+            echo "::warning::No persistent keystore found (DEBUG_KEYSTORE_BASE64 secret or debug.keystore.base64 missing). Generating a fresh debug keystore; updating over an older install with a different key requires uninstalling the old app once."
             keytool -genkey -noprompt -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -70,6 +73,10 @@ jobs:
             APK_FILE=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
           fi
           echo "Found APK: $APK_FILE"
+          if [ -z "$APK_FILE" ]; then
+            echo "::error::No debug APK produced!"
+            exit 1
+          fi
           "$BT_DIR/zipalign" -P 16 -f 4 "$APK_FILE" release-apk/CubeMaster-aligned.apk || \
             "$BT_DIR/zipalign" -p -f 4 "$APK_FILE" release-apk/CubeMaster-aligned.apk
           "$BT_DIR/apksigner" sign \
@@ -84,6 +91,11 @@ jobs:
             release-apk/CubeMaster-aligned.apk
           rm -f release-apk/CubeMaster-aligned.apk release-apk/CubeMaster.apk.idsig
           "$BT_DIR/apksigner" verify --min-sdk-version 21 --verbose release-apk/CubeMaster.apk
+          unzip -tq release-apk/CubeMaster.apk
+          if [ -x "$BT_DIR/aapt2" ]; then
+            "$BT_DIR/aapt2" dump badging release-apk/CubeMaster.apk | head -n 10
+          fi
+          ls -lh release-apk/CubeMaster.apk
 
       - name: Upload CubeMaster APK Artifact
         uses: actions/upload-artifact@v4
@@ -102,3 +114,12 @@ jobs:
           files: release-apk/CubeMaster.apk
           overwrite_files: true
           make_latest: true
+
+      - name: Write Direct Download Summary
+        run: |
+          {
+            echo "## Cube Master APK Ready"
+            echo ""
+            echo "Download directly (DO NOT install from inside a ZIP file):"
+            echo "https://github.com/${{ github.repository }}/releases/download/latest-apk/CubeMaster.apk"
+          } >> "$GITHUB_STEP_SUMMARY"

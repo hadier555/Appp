@@ -740,34 +740,52 @@ class AudioController {
 
   playDiceRoll() {
     if (!this.canPlaySfx()) return;
-    // Tactile multi-click crystal/wood dice tumble
-    const ticks = [0, 0.06, 0.13, 0.21, 0.3];
+    // Tactile multi-click crystal/wood dice cup rattle + settle clack
+    const ticks = [0, 0.055, 0.115, 0.18, 0.255, 0.34];
     ticks.forEach((delay, idx) => {
-      const f = 480 + (idx % 3) * 140;
-      this.playTone(f, f * 0.72, 0.042, 'triangle', 0.15, delay, false);
-      this.playNoiseBurst(0.03, 1800 + idx * 250, 2.8, 0.06, delay, 'bandpass');
+      const f = 520 + (idx % 3) * 155 - idx * 18;
+      this.playTone(f, f * 0.68, 0.044, 'triangle', 0.14 + (idx === ticks.length - 1 ? 0.05 : 0), delay, false);
+      this.playNoiseBurst(0.028, 1750 + idx * 210, 3.0, 0.065, delay, 'bandpass');
     });
-    this.vibrate(14);
+    this.vibrate(16);
   }
 
   playLudoHop(stepIdx = 0) {
-    const f = 440 * Math.pow(1.06, Math.min(8, stepIdx));
-    this.playSynthPluck(f, 0.09, 0.15, 0, 3800, false);
+    // Crisp carved-wood pawn tap + ascending melodic ping
+    const f = 430 * Math.pow(1.065, Math.min(8, stepIdx));
+    this.playTone(230 + Math.min(8, stepIdx) * 18, 145, 0.048, 'triangle', 0.14, 0, false);
+    this.playSynthPluck(f, 0.085, 0.13, 0.008, 4200, false);
+    this.vibrate(8);
+  }
+
+  playLudoSafeStar() {
+    if (!this.canPlaySfx()) return;
+    this.playSynthPluck(783.99, 0.16, 0.15, 0, 5400, true);
+    this.playSynthPluck(1174.66, 0.24, 0.16, 0.055, 6000, true);
+    this.vibrate(12);
+  }
+
+  playLudoTurn() {
+    if (!this.canPlaySfx()) return;
+    this.playSynthPluck(587.33, 0.14, 0.12, 0, 4400, true);
+    this.playTone(783.99, 880, 0.09, 'sine', 0.09, 0.045, true);
   }
 
   playLudoCapture() {
-    this.playTone(620, 140, 0.24, 'sawtooth', 0.15, 0, true);
-    this.playSynthPluck(880, 0.18, 0.2, 0.02, 5200, true);
-    this.playNoiseBurst(0.14, 900, 1.4, 0.14, 0.01, 'bandpass');
-    this.vibrate(24);
+    this.playTone(620, 120, 0.26, 'sawtooth', 0.16, 0, true);
+    this.playTone(190, 75, 0.18, 'triangle', 0.22, 0, false);
+    this.playSynthPluck(880, 0.18, 0.22, 0.025, 5400, true);
+    this.playSynthPluck(1174.66, 0.24, 0.18, 0.075, 5800, true);
+    this.playNoiseBurst(0.16, 950, 1.3, 0.15, 0.01, 'bandpass');
+    this.vibrate(28);
   }
 
   playLudoHome() {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
     notes.forEach((n, idx) => {
-      this.playSynthPluck(n, 0.24, 0.18, idx * 0.045, 5000, true);
+      this.playSynthPluck(n, 0.28, 0.19, idx * 0.048, 5600, true);
     });
-    this.vibrate(20);
+    this.vibrate(24);
   }
 
   playSlide2048() {
